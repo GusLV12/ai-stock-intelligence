@@ -134,7 +134,15 @@ export async function apiUpload(path, file, fields = {}) {
 
 // Descarga un archivo con GET (p. ej. CSV de una corrida).
 export async function apiDownloadGet(path) {
-  const res = await fetch(path, { cache: "no-store" });
-  if (!res.ok) throw new ApiError(res.status, `Error ${res.status}`);
+  let res;
+  try {
+    res = await fetch(path, { cache: "no-store" });
+  } catch {
+    throw new ApiError(0, "No se pudo conectar con el servidor.");
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, messageFrom(data, `Error ${res.status}`));
+  }
   return res.blob();
 }

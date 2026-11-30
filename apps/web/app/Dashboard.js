@@ -81,6 +81,7 @@ export default function Dashboard() {
   const [view, setView] = useState("posiciones");
   const [currency, setCurrency] = useState("");
   const [source, setSource] = useState("report");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -133,9 +134,11 @@ export default function Dashboard() {
   }
   const topPositions = [...grouped].sort((a, b) => b[1] - a[1]).slice(0, 3);
 
+  // Un fallo al refrescar no tira la pantalla: se avisa y se conserva lo que ya se veía.
   async function reloadDashboard() {
     const refreshed = await api(`/api/v1/portfolio/dashboard${source === "report" ? "?source=report" : ""}`);
     setState({ status: "ready", data: refreshed });
+    setNotice("");
   }
 
   async function changeSource(next) {
@@ -143,8 +146,10 @@ export default function Dashboard() {
       const refreshed = await api(`/api/v1/portfolio/dashboard${next === "report" ? "?source=report" : ""}`);
       setSource(next);
       setState({ status: "ready", data: refreshed });
+      setNotice("");
     } catch (err) {
-      setState({ status: "error", message: err.message });
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) router.replace("/login");
+      else setNotice(`No se pudo cambiar la fuente de posiciones: ${err.message}. Intenta de nuevo.`);
     }
   }
 
@@ -172,6 +177,8 @@ export default function Dashboard() {
         </p>
       )}
 
+      {notice && <p role="alert" className="notice warn">{notice}</p>}
+
       <nav className="portfolio-tabs" aria-label="Secciones del portafolio">
         <button type="button" aria-pressed={view === "posiciones"} onClick={() => setView("posiciones")}>Posiciones</button>
         <button type="button" aria-pressed={view === "gbm"} onClick={() => setView("gbm")}>Importar y exportar GBM</button>
@@ -194,7 +201,7 @@ export default function Dashboard() {
       {!t ? (
         <div className="card empty">
           <h2>Aún no hay posiciones</h2>
-          <p>Importa tu reporte de GBM o captura una operación para ver tu portafolio aquí.</p>
+          <p>Carga tu reporte XLSX de GBM (y tus PDF de compras y ventas) en «Importar y exportar GBM» para ver tu portafolio aquí.</p>
         </div>
       ) : (
         <>
