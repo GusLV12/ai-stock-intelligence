@@ -49,10 +49,33 @@ def test_compra_negativa_y_confirmacion_negativa_no_se_interpretan_como_venta_va
     data = parse_activity_text([statement])
     assert not data["rows"] and len(data["warnings"]) == 1
     confirmation = """Symbol  Security  A/CType  Action  Execution Time  Quantity  Price  Trade Date  Settle Date  Capacity
-AAA  EMPRESA INC  M  Sell  2:49:00 PM  -2.0  10.0  11/24/2026  11/25/2026  Principal
+AAA  EMPRESA INC  M  Buy  2:49:00 PM  -2.0  10.0  11/24/2026  11/25/2026  Principal
 """
     data = parse_confirmation_text([confirmation])
     assert not data["rows"] and len(data["warnings"]) == 1
+
+
+def test_venta_con_cantidad_negativa_e_importes_entre_parentesis():
+    page = """Symbol  Security  A/CType  Action  Execution Time  Quantity  Price  Trade Date  Settle Date  Capacity
+AAA  EMPRESA INC  M  Sell  10:00:00 AM  -0.5  50.0000  1/15/2026  1/16/2026  Principal
+Principal Amount  ($25.00)
+Commission  $0.10
+Net Amount  ($24.90)
+"""
+    row = parse_confirmation_text([page])["rows"][0]
+    assert row["operation"] == "SELL" and row["quantity"] == "0.5"
+    assert row["net_amount"] == "24.90" and row["commission"] == "0.10"
+
+
+def test_confirmacion_antigua_sin_hora_de_ejecucion():
+    page = """Symbol  Security  A/CType  Action  Quantity  Price  Trade Date  Settle Date  Capacity
+ZZZ  FONDO FICTICIO  ETF DE PRUEBA  M  Buy  0.02500000  400.00  1/10/2024  1/12/2024  Principal
+Principal Amount  $10.00
+Net Amount  $10.00
+"""
+    row = parse_confirmation_text([page])["rows"][0]
+    assert row["ticker"] == "ZZZ" and row["quantity"] == "0.02500000" and row["price"] == "400.00"
+    assert row["execution_time"] is None and row["net_amount"] == "10.00"
 
 
 def test_dividendo_y_retencion_se_muestran_separados():

@@ -19,7 +19,7 @@ ROW = re.compile(
 START_ROW = re.compile(rf"^\s*{DATE}\s+{DATE}\s+")
 CONFIRMATION_ROW = re.compile(
     rf"^\s*(?P<ticker>[A-Z][A-Z0-9.\-]{{0,19}})\s{{2,}}.+?\s{{2,}}"
-    rf"[A-Z]\s{{2,}}(?P<operation>Buy|Sell)\s{{2,}}(?P<time>\S+(?:\s+[AP]M)?)\s{{2,}}"
+    rf"[A-Z]\s{{2,}}(?P<operation>Buy|Sell)\s{{2,}}(?:(?P<time>\S+(?:\s+[AP]M)?)\s{{2,}})?"
     rf"(?P<quantity>{NUMBER})\s{{2,}}(?P<price>{NUMBER})\s{{2,}}"
     rf"(?P<trade>{DATE})\s{{2,}}(?P<settle>{DATE})\s{{2,}}\S+(?:\s+\S+)*\s*$",
     re.IGNORECASE,
@@ -127,7 +127,7 @@ def parse_confirmation_text(pages):
     }
     for page_number, text in enumerate(pages, 1):
         for number, line in enumerate(text.splitlines(), 1):
-            if "Symbol" in line and "Execution Time" in line and "Quantity" in line:
+            if "Symbol" in line and "Action" in line and "Quantity" in line:
                 found = True
                 continue
             match = CONFIRMATION_ROW.match(line)
@@ -135,6 +135,10 @@ def parse_confirmation_text(pages):
                 try:
                     quantity = _number(match["quantity"])
                     price = _number(match["price"])
+                    operation = match["operation"].upper()
+                    # DriveWealth informa las ventas con cantidad negativa; una compra negativa no es válida.
+                    if operation == "SELL":
+                        quantity = abs(quantity)
                     if not quantity.is_finite() or quantity <= 0 or not price.is_finite() or price < 0:
                         raise ValueError("Cantidad o precio inválido")
                     current = {
@@ -145,7 +149,7 @@ def parse_confirmation_text(pages):
                         "execution_time": match["time"],
                         "currency": "USD",
                         "currency_inferred": True,
-                        "operation": match["operation"].upper(),
+                        "operation": operation,
                         "ticker": match["ticker"].upper(),
                         "quantity": str(quantity),
                         "price": str(price),
@@ -167,7 +171,8 @@ def parse_confirmation_text(pages):
                 continue
             fee = CONFIRMATION_FEE.match(line)
             if fee and current is not None:
-                current[fee_names[fee[1].lower()]] = str(_number(fee[2]))
+                # En ventas los importes vienen entre paréntesis; el signo lo da la operación, no el importe.
+                current[fee_names[fee[1].lower()]] = str(abs(_number(fee[2])))
     if not found:
         raise ImportError_("No se encontró una confirmación de operaciones compatible.")
     return {"rows": rows, "warnings": warnings}
@@ -185,6 +190,6 @@ def preview_drivewealth(content):
         raise
     except Exception as exc:
         raise ImportError_("No se pudo leer el PDF de DriveWealth.") from exc
-    if any("Execution Time" in page and "Symbol" in page for page in pages):
+    if any("Symbol" in page and "A/CType" in page and "Action" in page for page in pages):
         return {"document_type": "confirmation", **parse_confirmation_text(pages)}
     return {"document_type": "statement", **parse_activity_text(pages)}
