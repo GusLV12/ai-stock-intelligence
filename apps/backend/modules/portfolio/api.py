@@ -21,9 +21,9 @@ class TransactionSerializer(serializers.ModelSerializer):
         model = Transaction
         fields = [
             "id", "account", "instrument", "operation", "quantity", "price_per_unit", "fees",
-            "currency", "executed_at", "settled_at", "broker_reference", "status", "created_at",
+            "currency", "executed_at", "settled_at", "broker_reference", "status", "origin", "created_at",
         ]  # fmt: skip
-        read_only_fields = ["id", "status", "created_at", "settled_at"]
+        read_only_fields = ["id", "status", "origin", "created_at", "settled_at"]
         extra_kwargs = {"currency": {"required": False}}
 
     def validate_account(self, account):
@@ -125,7 +125,9 @@ class SalesView(APIView):
 
     def get(self, request):
         sales = Transaction.objects.filter(
-            account__owner=request.user, operation=Transaction.Operation.SELL
+            account__owner=request.user,
+            operation=Transaction.Operation.SELL,
+            status=Transaction.Status.CONFIRMED,
         ).order_by("-executed_at", "-id")
         out = []
         for s in sales:

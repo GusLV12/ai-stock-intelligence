@@ -1,0 +1,195 @@
+from datetime import UTC, datetime
+from decimal import Decimal as D
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.db.models import ProtectedError
+
+from modules.accounts.models import InvestmentAccount
+from modules.instruments.models import Instrument
+
+from .models import CashEvent, LotDisposal, Transaction
+from .performance import money_weighted_return
+from .services import (
+    LedgerError,
+    get_position,
+    ledger_cash,
+    record_buy,
+    record_cash_event,
+    record_sell,
+    reverse_cash_event,
+    reverse_transaction,
+)
+
+T1 = datetime(2026, 1, 5, 15, tzinfo=UTC)
+T2 = datetime(2026, 2, 5, 15, tzinfo=UTC)
+T3 = datetime(2026, 3, 5, 15, tzinfo=UTC)
+T4 = datetime(2026, 6, 5, 15, tzinfo=UTC)
+
+
+@pytest.fixture
+def account(db):
+    user = get_user_model().objects.create_user("demo", password="x")
+    return InvestmentAccount.objects.create(owner=user, name="GBM demo", broker="GBM_USA")
+
+
+@pytest.fixture
+def stock(db):
+    return Instrument.objects.create(asset_class="STOCK", name="AAA", market="NASDAQ")
+
+
+# --- efectivo --------------------------------------------------------------------------------
+
+
+def test_dividendo_y_retencion_llevan_su_signo_y_emisora(account, stock):
+    div = record_cash_event(
+        account=account, kind="DIVIDEND", amount=D("2.00"), occurred_at=T1, instrument=stock
+    )
+    ret = record_cash_event(
+        account=account, kind="WITHHOLDING", amount=D("0.60"), occurred_at=T1, instrument=stock
+    )
+    assert div.signed_amount == D("2.00") and ret.signed_amount == D("-0.60")
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"kind": "DIVIDEND", "amount": D(1)},  # sin emisora
+        {"kind": "DEPOSIT", "amount": D(0)},
+        {"kind": "DEPOSIT", "amount": D(-5)},
+        {"kind": "OTRO", "amount": D(1)},
+    ],
+)
+def test_efectivo_rechaza_datos_invalidos(account, kwargs):
+    with pytest.raises(LedgerError):
+        record_cash_event(account=account, occurred_at=T1, **kwargs)
+
+
+def test_deposito_no_lleva_emisora(account, stock):
+    with pytest.raises(LedgerError):
+        record_cash_event(account=account, kind="DEPOSIT", amount=D(5), occurred_at=T1, instrument=stock)
+
+
+def test_movimientos_de_efectivo_no_se_borran(account):
+    ev = record_cash_event(account=account, kind="DEPOSIT", amount=D(5), occurred_at=T1)
+    with pytest.raises(ProtectedError):
+        ev.delete()
+    with pytest.raises(ProtectedError):
+        CashEvent.objects.all().delete()
+
+
+def test_efectivo_del_libro_suma_depositos_compras_ventas_y_dividendos(account, stock):
+    record_cash_event(account=account, kind="DEPOSIT", amount=D(1000), occurred_at=T1)
+    record_buy(account=account, instrument=stock, quantity=D(2), price=D(100), fees=D("0.5"), executed_at=T1)
+    record_sell(account=account, instrument=stock, quantity=D(1), price=D(120), fees=D("0.5"), executed_at=T2)
+    record_cash_event(account=account, kind="DIVIDEND", amount=D(3), occurred_at=T2, instrument=stock)
+    record_cash_event(account=account, kind="WITHHOLDING", amount=D("0.9"), occurred_at=T2, instrument=stock)
+    # 1000 - 200.5 + 119.5 + 3 - 0.9
+    assert ledger_cash(account) == {"amount": D("921.1"), "complete": True}
+
+
+def test_efectivo_del_libro_no_es_completo_con_apertura_o_estimados(account, stock):
+    record_buy(
+        account=account, instrument=stock, quantity=D(1), price=D(10), executed_at=T1, origin="OPENING"
+    )
+    assert ledger_cash(account)["complete"] is False
+
+
+def test_efectivo_ignora_movimientos_revertidos(account):
+    ev = record_cash_event(account=account, kind="DEPOSIT", amount=D(50), occurred_at=T1)
+    reverse_cash_event(ev)
+    assert ledger_cash(account)["amount"] == 0
+    with pytest.raises(LedgerError):
+        reverse_cash_event(ev)
+
+
+# --- reversas --------------------------------------------------------------------------------
+
+
+def test_revertir_compra_sin_ventas_deja_la_posicion_en_cero(account, stock):
+    tx = record_buy(account=account, instrument=stock, quantity=D(2), price=D(100), executed_at=T1)
+    reverse_transaction(tx)
+    tx.refresh_from_db()
+    assert tx.status == "REVERSED" and tx.reversed_at is not None
+    assert get_position(account, stock).quantity == 0
+
+
+def test_no_se_revierte_compra_con_titulos_vendidos(account, stock):
+    buy = record_buy(account=account, instrument=stock, quantity=D(2), price=D(100), executed_at=T1)
+    record_sell(account=account, instrument=stock, quantity=D(1), price=D(120), executed_at=T2)
+    with pytest.raises(LedgerError, match="ya se vendieron"):
+        reverse_transaction(buy)
+
+
+def test_revertir_venta_restaura_lotes_y_borra_la_ganancia_realizada(account, stock):
+    record_buy(account=account, instrument=stock, quantity=D(3), price=D(100), executed_at=T1)
+    sale = record_sell(account=account, instrument=stock, quantity=D(2), price=D(130), executed_at=T2)
+    assert get_position(account, stock).realized_pnl == D(60)
+    reverse_transaction(sale)
+    pos = get_position(account, stock)
+    assert pos.quantity == 3 and pos.realized_pnl == 0
+    assert not LotDisposal.objects.exists()
+    assert Transaction.objects.get(pk=sale.pk).status == "REVERSED"
+
+
+def test_solo_se_revierte_la_ultima_venta_de_la_emisora(account, stock):
+    record_buy(account=account, instrument=stock, quantity=D(5), price=D(100), executed_at=T1)
+    first = record_sell(account=account, instrument=stock, quantity=D(1), price=D(110), executed_at=T2)
+    second = record_sell(account=account, instrument=stock, quantity=D(1), price=D(120), executed_at=T3)
+    with pytest.raises(LedgerError, match="ventas posteriores"):
+        reverse_transaction(first)
+    reverse_transaction(second)
+    reverse_transaction(first)
+    assert get_position(account, stock).quantity == 5
+
+
+def test_revertir_dos_veces_falla(account, stock):
+    tx = record_buy(account=account, instrument=stock, quantity=D(1), price=D(10), executed_at=T1)
+    reverse_transaction(tx)
+    with pytest.raises(LedgerError, match="ya fue revertido"):
+        reverse_transaction(tx)
+
+
+def test_tras_revertir_una_venta_se_puede_insertar_una_compra_anterior(account, stock):
+    record_buy(account=account, instrument=stock, quantity=D(2), price=D(100), executed_at=T2)
+    sale = record_sell(account=account, instrument=stock, quantity=D(1), price=D(110), executed_at=T3)
+    with pytest.raises(LedgerError, match="ventas posteriores"):
+        record_buy(account=account, instrument=stock, quantity=D(1), price=D(90), executed_at=T1)
+    reverse_transaction(sale)
+    record_buy(account=account, instrument=stock, quantity=D(1), price=D(90), executed_at=T1)
+    assert get_position(account, stock).quantity == 3
+
+
+# --- XIRR con dividendos ---------------------------------------------------------------------
+
+
+def test_xirr_incluye_dividendos_y_retenciones(account, stock):
+    record_buy(account=account, instrument=stock, quantity=D(1), price=D(100), executed_at=T1)
+    sin = money_weighted_return([account.id], "USD", D(100), T4, True)
+    record_cash_event(account=account, kind="DIVIDEND", amount=D(5), occurred_at=T2, instrument=stock)
+    con = money_weighted_return([account.id], "USD", D(100), T4, True)
+    assert float(sin["xirr_pct"]) == 0.0 or abs(float(sin["xirr_pct"])) < 0.01
+    assert float(con["xirr_pct"]) > 5
+    record_cash_event(account=account, kind="WITHHOLDING", amount=D(5), occurred_at=T2, instrument=stock)
+    neto = money_weighted_return([account.id], "USD", D(100), T4, True)
+    assert abs(float(neto["xirr_pct"])) < 0.01
+
+
+def test_xirr_ignora_depositos_y_retiros(account, stock):
+    record_buy(account=account, instrument=stock, quantity=D(1), price=D(100), executed_at=T1)
+    antes = money_weighted_return([account.id], "USD", D(110), T4, True)
+    record_cash_event(account=account, kind="DEPOSIT", amount=D(1000), occurred_at=T2)
+    record_cash_event(account=account, kind="WITHDRAWAL", amount=D(300), occurred_at=T3)
+    assert money_weighted_return([account.id], "USD", D(110), T4, True) == antes
+
+
+def test_el_historial_de_ventas_oculta_las_revertidas(account, stock):
+    from rest_framework.test import APIClient
+
+    record_buy(account=account, instrument=stock, quantity=D(2), price=D(100), executed_at=T1)
+    sale = record_sell(account=account, instrument=stock, quantity=D(1), price=D(120), executed_at=T2)
+    client = APIClient()
+    client.force_authenticate(account.owner)
+    assert len(client.get("/api/v1/portfolio/sales").json()) == 1
+    reverse_transaction(sale)
+    assert client.get("/api/v1/portfolio/sales").json() == []

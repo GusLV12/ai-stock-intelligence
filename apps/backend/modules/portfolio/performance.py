@@ -7,7 +7,7 @@ nunca un número que sugiera algo falso). Es una métrica analítica en float, n
 from datetime import datetime
 from decimal import Decimal
 
-from .models import Transaction
+from .models import CashEvent, Transaction
 
 MIN_DAYS = 30  # anualizar periodos muy cortos produce cifras absurdas
 SECONDS_PER_YEAR = 365 * 86400
@@ -66,6 +66,13 @@ def money_weighted_return(
         gross = t.quantity * t.price_per_unit
         amount = -(gross + t.fees) if t.operation == Transaction.Operation.BUY else gross - t.fees
         flows.append((t.executed_at, float(amount)))
+    # Dividendos (entrada) y retenciones (salida) son flujos de la inversión; depósitos y retiros solo mueven
+    # dinero entre el banco y el efectivo del broker, y la compra ya cuenta como aportación.
+    for ev in CashEvent.objects.filter(
+        account_id__in=account_ids, currency=currency, status=Transaction.Status.CONFIRMED,
+        kind__in=[CashEvent.Kind.DIVIDEND, CashEvent.Kind.WITHHOLDING],
+    ):  # fmt: skip
+        flows.append((ev.occurred_at, float(ev.signed_amount)))
     flows.append((terminal_at, float(terminal_value)))
     span_days = (max(f[0] for f in flows) - min(f[0] for f in flows)).days
     if span_days < MIN_DAYS:

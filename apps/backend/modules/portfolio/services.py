@@ -10,11 +10,12 @@ from datetime import datetime
 from decimal import Decimal
 
 from django.db import transaction as db_transaction
+from django.utils import timezone
 
 from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument
 
-from .models import LotDisposal, TaxLot, Transaction
+from .models import CashEvent, LotDisposal, TaxLot, Transaction
 
 ZERO = Decimal(0)
 MONEY_PLACES = Decimal(1).scaleb(-10)
@@ -186,3 +187,97 @@ def get_position(account: InvestmentAccount, instrument: Instrument) -> Position
     )
     average = (cost / quantity).quantize(MONEY_PLACES) if quantity > 0 else None
     return Position(quantity=quantity, cost_basis=cost, average_cost=average, realized_pnl=realized)
+
+
+@db_transaction.atomic
+def record_cash_event(
+    *,
+    account: InvestmentAccount,
+    kind: str,
+    amount: Decimal,
+    occurred_at: datetime,
+    currency: str = "USD",
+    instrument: Instrument | None = None,
+    broker_reference: str = "",
+    origin: str = "IMPORT",
+) -> CashEvent:
+    if kind not in CashEvent.SIGN:
+        raise LedgerError(f"Tipo de movimiento de efectivo desconocido: {kind!r}.")
+    if amount <= 0:
+        raise LedgerError("El importe debe ser mayor que cero (el signo lo da el tipo).")
+    if kind in (CashEvent.Kind.DIVIDEND, CashEvent.Kind.WITHHOLDING) and instrument is None:
+        raise LedgerError("Un dividendo o una retención necesita su emisora.")
+    if kind in (CashEvent.Kind.DEPOSIT, CashEvent.Kind.WITHDRAWAL) and instrument is not None:
+        raise LedgerError("Un depósito o retiro no lleva emisora.")
+    return CashEvent.objects.create(
+        account=account, kind=kind, instrument=instrument, amount=amount, currency=currency,
+        occurred_at=occurred_at, broker_reference=broker_reference, origin=origin,
+    )  # fmt: skip
+
+
+@db_transaction.atomic
+def reverse_transaction(tx: Transaction) -> Transaction:
+    """Corrige un asiento sin borrarlo. Compra: solo si ningún título del lote se ha vendido.
+    Venta: solo si es la última venta de la emisora (si no, el FIFO posterior quedaría inconsistente)."""
+    tx = Transaction.objects.select_for_update().get(pk=tx.pk)
+    if tx.status == Transaction.Status.REVERSED:
+        raise LedgerError("El movimiento ya fue revertido.")
+    if tx.operation == Transaction.Operation.BUY:
+        lot = TaxLot.objects.select_for_update().get(transaction=tx)
+        if lot.quantity_remaining != lot.quantity_acquired:
+            raise LedgerError(
+                "No se puede revertir: ya se vendieron títulos de este lote. Revierte antes la venta."
+            )
+        lot.quantity_remaining = ZERO
+        lot.save(update_fields=["quantity_remaining"])
+    else:
+        later = Transaction.objects.filter(
+            account=tx.account, instrument=tx.instrument, operation=Transaction.Operation.SELL,
+            status=Transaction.Status.CONFIRMED,
+        ).filter(executed_at__gt=tx.executed_at)  # fmt: skip
+        later = later | Transaction.objects.filter(
+            account=tx.account, instrument=tx.instrument, operation=Transaction.Operation.SELL,
+            status=Transaction.Status.CONFIRMED, executed_at=tx.executed_at, id__gt=tx.id,
+        )  # fmt: skip
+        if later.exists():
+            raise LedgerError(
+                "No se puede revertir: hay ventas posteriores de la misma emisora; revierte primero esas."
+            )
+        for disposal in tx.disposals.select_related("lot").select_for_update():
+            lot = disposal.lot
+            lot.quantity_remaining += disposal.quantity
+            lot.save(update_fields=["quantity_remaining"])
+        tx.disposals.all().delete()
+    tx.status = Transaction.Status.REVERSED
+    tx.reversed_at = timezone.now()
+    tx.save(update_fields=["status", "reversed_at"])
+    return tx
+
+
+@db_transaction.atomic
+def reverse_cash_event(event: CashEvent) -> CashEvent:
+    event = CashEvent.objects.select_for_update().get(pk=event.pk)
+    if event.status == Transaction.Status.REVERSED:
+        raise LedgerError("El movimiento de efectivo ya fue revertido.")
+    event.status = Transaction.Status.REVERSED
+    event.reversed_at = timezone.now()
+    event.save(update_fields=["status", "reversed_at"])
+    return event
+
+
+def ledger_cash(account: InvestmentAccount, currency: str = "USD") -> dict:
+    """Efectivo que implica el libro: depósitos + dividendos − retenciones − retiros + ventas netas −
+    compras. `complete` es False si hay aperturas o movimientos inferidos de un reporte: sin las
+    aportaciones reales anteriores, ese saldo no es comparable con el efectivo del broker."""
+    total = ZERO
+    for ev in CashEvent.objects.filter(
+        account=account, currency=currency, status=Transaction.Status.CONFIRMED
+    ):
+        total += ev.signed_amount
+    txs = Transaction.objects.filter(account=account, currency=currency, status=Transaction.Status.CONFIRMED)
+    incomplete = False
+    for t in txs:
+        gross = t.quantity * t.price_per_unit
+        total += gross - t.fees if t.operation == Transaction.Operation.SELL else -(gross + t.fees)
+        incomplete = incomplete or t.origin in (Transaction.Origin.OPENING, Transaction.Origin.SNAPSHOT)
+    return {"amount": total.quantize(MONEY_PLACES), "complete": not incomplete}

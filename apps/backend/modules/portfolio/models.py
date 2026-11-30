@@ -35,8 +35,16 @@ class Transaction(models.Model):
     settled_at = models.DateTimeField(null=True, blank=True)
     broker_reference = models.CharField(max_length=100, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.CONFIRMED)
-    origin = models.CharField(max_length=10, default="MANUAL")  # MANUAL | IMPORT
+
+    class Origin(models.TextChoices):
+        MANUAL = "MANUAL", "Captura manual"
+        IMPORT = "IMPORT", "Importación"
+        OPENING = "OPENING", "Saldo de apertura"
+        SNAPSHOT = "SNAPSHOT", "Inferido de un reporte de posiciones (estimado)"
+
+    origin = models.CharField(max_length=10, choices=Origin.choices, default=Origin.MANUAL)
     created_at = models.DateTimeField(auto_now_add=True)
+    reversed_at = models.DateTimeField(null=True, blank=True)
 
     objects = ImmutableQuerySet.as_manager()
 
@@ -50,6 +58,48 @@ class Transaction(models.Model):
 
     def delete(self, *args, **kwargs):
         raise models.ProtectedError("Los asientos confirmados no se borran; use una reversa.", {self})
+
+
+class CashEvent(models.Model):
+    """Movimiento de efectivo o dividendo. El importe es siempre positivo; el signo lo da el tipo
+    (SIGN). Inmutable como `Transaction`: las correcciones se hacen con una reversa."""
+
+    class Kind(models.TextChoices):
+        DEPOSIT = "DEPOSIT", "Depósito"
+        WITHDRAWAL = "WITHDRAWAL", "Retiro"
+        DIVIDEND = "DIVIDEND", "Dividendo"
+        WITHHOLDING = "WITHHOLDING", "Retención de impuestos"
+
+    SIGN = {"DEPOSIT": 1, "WITHDRAWAL": -1, "DIVIDEND": 1, "WITHHOLDING": -1}
+
+    account = models.ForeignKey(InvestmentAccount, on_delete=models.PROTECT, related_name="cash_events")
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    instrument = models.ForeignKey(
+        Instrument, null=True, blank=True, on_delete=models.PROTECT, related_name="cash_events"
+    )
+    amount = models.DecimalField(**MONEY)
+    currency = models.CharField(max_length=3)
+    occurred_at = models.DateTimeField()
+    broker_reference = models.CharField(max_length=100, blank=True)
+    status = models.CharField(
+        max_length=10, choices=Transaction.Status.choices, default=Transaction.Status.CONFIRMED
+    )
+    origin = models.CharField(max_length=10, choices=Transaction.Origin.choices, default="IMPORT")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reversed_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ImmutableQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["occurred_at", "id"]
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="cash_amount_positive")]
+
+    @property
+    def signed_amount(self):
+        return self.amount * self.SIGN[self.kind]
+
+    def delete(self, *args, **kwargs):
+        raise models.ProtectedError("Los movimientos de efectivo no se borran; use una reversa.", {self})
 
 
 class TaxLot(models.Model):
