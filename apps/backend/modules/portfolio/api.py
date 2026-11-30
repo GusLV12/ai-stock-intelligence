@@ -9,10 +9,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modules.accounts.models import InvestmentAccount
-from modules.instruments.models import Instrument
+from modules.instruments.models import Instrument, InstrumentIdentifier
 
 from .fiscal import sales_for_year, year_summary
-from .models import LotDisposal, TaxLot, Transaction
+from .models import CashEvent, LotDisposal, TaxLot, Transaction
 from .services import LedgerError, get_position, record_buy, record_sell
 
 
@@ -65,6 +65,83 @@ class TransactionsView(APIView):
         return Response(
             TransactionSerializer(tx, context={"request": request}).data, status=status.HTTP_201_CREATED
         )
+
+
+def _n(value):
+    """Decimal legible: sin ceros de relleno ni notación científica."""
+    return format(value.normalize(), "f") if value != 0 else "0"
+
+
+class MovementsView(APIView):
+    """Historial unificado: compras, ventas, dividendos, retenciones y depósitos. Solo lectura.
+    Filtros: account, type (BUY, SELL, DIVIDEND, WITHHOLDING, DEPOSIT, WITHDRAWAL), ticker, limit, offset."""
+
+    TYPES = {"BUY", "SELL", "DIVIDEND", "WITHHOLDING", "DEPOSIT", "WITHDRAWAL"}
+
+    def get(self, request):
+        params = request.query_params
+        account = params.get("account")
+        if account and (
+            not account.isdecimal()
+            or not InvestmentAccount.objects.filter(owner=request.user, pk=int(account)).exists()
+        ):
+            raise NotFound("Cuenta no encontrada.")
+        kind = (params.get("type") or "").upper()
+        if kind and kind not in self.TYPES:
+            raise serializers.ValidationError({"type": "Tipo desconocido."})
+        ticker = (params.get("ticker") or "").strip().upper()
+        try:
+            limit = min(max(int(params.get("limit", 200)), 1), 1000)
+            offset = max(int(params.get("offset", 0)), 0)
+        except ValueError as exc:
+            raise serializers.ValidationError({"limit": "Debe ser un número."}) from exc
+
+        txs = Transaction.objects.filter(account__owner=request.user)
+        cash = CashEvent.objects.filter(account__owner=request.user)
+        if account:
+            txs, cash = txs.filter(account_id=account), cash.filter(account_id=account)
+        if ticker:
+            ids = InstrumentIdentifier.objects.filter(kind="TICKER", value__iexact=ticker).values(
+                "instrument_id"
+            )
+            txs, cash = txs.filter(instrument_id__in=ids), cash.filter(instrument_id__in=ids)
+        if kind in ("BUY", "SELL"):
+            txs, cash = txs.filter(operation=kind), cash.none()
+        elif kind:
+            txs, cash = txs.none(), cash.filter(kind=kind)
+
+        tickers = dict(
+            InstrumentIdentifier.objects.filter(kind="TICKER")
+            .order_by("-id")
+            .values_list("instrument_id", "value")
+        )
+        names = dict(Instrument.objects.values_list("id", "name"))
+        rows = []
+        for t in txs:
+            gross = t.quantity * t.price_per_unit
+            rows.append(
+                {
+                    "id": f"T{t.id}", "type": t.operation, "account": t.account_id,
+                    "ticker": tickers.get(t.instrument_id), "instrument_name": names.get(t.instrument_id),
+                    "date": t.executed_at, "quantity": _n(t.quantity), "price": _n(t.price_per_unit),
+                    "fees": _n(t.fees),
+                    "amount": _n(-(gross + t.fees) if t.operation == "BUY" else gross - t.fees),
+                    "currency": t.currency, "origin": t.origin, "estimated": t.origin == "SNAPSHOT",
+                    "status": t.status, "reference": t.broker_reference,
+                }
+            )  # fmt: skip
+        for e in cash:
+            rows.append(
+                {
+                    "id": f"C{e.id}", "type": e.kind, "account": e.account_id,
+                    "ticker": tickers.get(e.instrument_id), "instrument_name": names.get(e.instrument_id),
+                    "date": e.occurred_at, "quantity": None, "price": None, "fees": None,
+                    "amount": _n(e.signed_amount), "currency": e.currency, "origin": e.origin,
+                    "estimated": False, "status": e.status, "reference": e.broker_reference,
+                }
+            )  # fmt: skip
+        rows.sort(key=lambda r: (r["date"], r["id"]), reverse=True)
+        return Response({"count": len(rows), "results": rows[offset : offset + limit]})
 
 
 def _positions_for(user, account_id=None, account_ids=None):

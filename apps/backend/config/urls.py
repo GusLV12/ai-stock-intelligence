@@ -33,6 +33,7 @@ from modules.intelligence.shocks_api import PresetsView, ScenarioView
 from modules.intelligence.thesis_api import FollowUpView, ThesesView, ThesisDetailView
 from modules.paper import api as paper_api
 from modules.portfolio.api import (
+    MovementsView,
     PositionsView,
     SalesView,
     SummaryView,
@@ -79,6 +80,7 @@ urlpatterns = [
     path("api/v1/ready", observability.ready, name="ready"),
     path("api/v1/", include("modules.core.urls")),
     path("api/v1/portfolio/transactions", TransactionsView.as_view(), name="transactions"),
+    path("api/v1/portfolio/movements", MovementsView.as_view(), name="movements"),
     path("api/v1/portfolio/positions", PositionsView.as_view(), name="positions"),
     path("api/v1/portfolio/dashboard", DashboardView.as_view(), name="dashboard"),
     path("api/v1/portfolio/summary", SummaryView.as_view(), name="summary"),

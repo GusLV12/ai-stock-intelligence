@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import ProtectedError
 
 from modules.accounts.models import InvestmentAccount
-from modules.instruments.models import Instrument
+from modules.instruments.models import Instrument, InstrumentIdentifier
 
 from .models import CashEvent, LotDisposal, Transaction
 from .performance import money_weighted_return
@@ -193,3 +193,45 @@ def test_el_historial_de_ventas_oculta_las_revertidas(account, stock):
     assert len(client.get("/api/v1/portfolio/sales").json()) == 1
     reverse_transaction(sale)
     assert client.get("/api/v1/portfolio/sales").json() == []
+
+
+def test_movimientos_unifica_operaciones_y_efectivo_con_filtros(account, stock):
+    from rest_framework.test import APIClient
+
+    InstrumentIdentifier.objects.create(instrument=stock, kind="TICKER", value="AAA")
+    record_buy(account=account, instrument=stock, quantity=D(2), price=D(100), fees=D("0.5"), executed_at=T1)
+    record_buy(
+        account=account, instrument=stock, quantity=D(1), price=D(90), executed_at=T2, origin="SNAPSHOT"
+    )
+    record_sell(account=account, instrument=stock, quantity=D(1), price=D(120), executed_at=T3)
+    record_cash_event(account=account, kind="DEPOSIT", amount=D(500), occurred_at=T1)
+    record_cash_event(account=account, kind="DIVIDEND", amount=D(3), occurred_at=T3, instrument=stock)
+    client = APIClient()
+    client.force_authenticate(account.owner)
+    todo = client.get("/api/v1/portfolio/movements").json()
+    assert todo["count"] == 5
+    assert [r["type"] for r in todo["results"]][:2] in (["SELL", "DIVIDEND"], ["DIVIDEND", "SELL"])
+    compra = next(r for r in todo["results"] if r["type"] == "BUY" and not r["estimated"])
+    assert compra["amount"] == "-200.5" and compra["ticker"] == "AAA"
+    assert any(r["estimated"] for r in todo["results"])
+    assert client.get("/api/v1/portfolio/movements?type=DEPOSIT").json()["count"] == 1
+    assert client.get("/api/v1/portfolio/movements?type=BUY").json()["count"] == 2
+    assert client.get("/api/v1/portfolio/movements?ticker=aaa").json()["count"] == 4  # sin el depósito
+    assert client.get("/api/v1/portfolio/movements?limit=2&offset=4").json()["results"].__len__() == 1
+    assert client.get("/api/v1/portfolio/movements?type=XYZ").status_code == 400
+    assert client.get("/api/v1/portfolio/movements?account=999").status_code == 404
+    otro = APIClient()
+    otro.force_authenticate(get_user_model().objects.create_user("otro", password="x"))
+    assert otro.get("/api/v1/portfolio/movements").json()["count"] == 0
+    assert otro.get(f"/api/v1/portfolio/movements?account={account.id}").status_code == 404
+
+
+def test_movimientos_muestra_las_reversas_con_su_estado(account, stock):
+    from rest_framework.test import APIClient
+
+    tx = record_buy(account=account, instrument=stock, quantity=D(1), price=D(10), executed_at=T1)
+    reverse_transaction(tx)
+    client = APIClient()
+    client.force_authenticate(account.owner)
+    (row,) = client.get("/api/v1/portfolio/movements").json()["results"]
+    assert row["status"] == "REVERSED"
