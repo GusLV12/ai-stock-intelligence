@@ -45,7 +45,9 @@ test("conciliación GBM accesible en móvil con movimiento reducido", async ({ p
   await page.getByLabel("Archivo XLSX").setInputFiles(path.join(os.tmpdir(), "asi-e2e-gbm_1794613125783.xlsx"));
   await page.getByRole("button", { name: "Cargar y comparar" }).click();
   await expect(page.getByRole("heading", { name: "Resultado de la conciliación" })).toBeVisible();
-  await expect(page.getByText("No se crearon movimientos.")).toBeVisible();
+  await expect(page.getByText("Todavía no se aplica al libro.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cambios detectados para el libro" })).toBeVisible();
+  await expect(page.getByText(/Aplicar \d+ movimiento\(s\) al libro|El libro ya coincide con el reporte/)).toBeVisible();
   await page.getByRole("button", { name: "Posiciones", exact: true }).click();
   await expect(page.getByRole("rowheader", { name: "AAA", exact: true })).toBeVisible();
   expect(errors.filter((e) => !e.includes("400"))).toEqual([]);
@@ -54,7 +56,7 @@ test("conciliación GBM accesible en móvil con movimiento reducido", async ({ p
 test("todas las pantallas cargan con sesión y sin errores de JavaScript", async ({ page }) => {
   const errors = watchErrors(page);
   await login(page);
-  for (const path of ["/tecnico", "/quant", "/paper", "/inteligencia", "/screener", "/fair-value", "/calculadoras", "/asistente", "/ventas"]) {
+  for (const path of ["/tecnico", "/quant", "/paper", "/inteligencia", "/screener", "/fair-value", "/calculadoras", "/asistente", "/ventas", "/movimientos"]) {
     const res = await page.goto(path);
     expect(res.status(), path).toBeLessThan(400);
     await expect(page.getByRole("heading", { level: 1 }).first(), path).toBeVisible();
