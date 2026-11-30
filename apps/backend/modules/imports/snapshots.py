@@ -30,6 +30,19 @@ def _find_instrument(ticker: str) -> Instrument | None:
     return ident.instrument if ident else None
 
 
+def create_instrument_for(ticker: str) -> Instrument:
+    """Emisora nueva de GBM USA (acciones/ETF en USD, con 8 decimales de títulos)."""
+    ins = Instrument.objects.create(
+        asset_class="STOCK",
+        name=ticker,
+        market="USA (GBM)",
+        currency="USD",
+        quantity_scale=GBM_QUANTITY_SCALE,
+    )
+    InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value=ticker)
+    return ins
+
+
 @db_transaction.atomic
 def import_snapshot(
     account: InvestmentAccount, content: bytes, filename: str = "", as_of: datetime | None = None
@@ -136,11 +149,7 @@ def apply_opening_balances(snapshot: PositionSnapshot) -> dict:
             skipped.append({"ticker": line.ticker, "reason": "sin costo promedio o cantidad cero"})
             continue
         if ins is None:
-            ins = Instrument.objects.create(
-                asset_class="STOCK", name=line.ticker, market="USA (GBM)", currency="USD",
-                quantity_scale=GBM_QUANTITY_SCALE,
-            )  # fmt: skip
-            InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value=line.ticker)
+            ins = create_instrument_for(line.ticker)
         elif ins.quantity_scale < GBM_QUANTITY_SCALE:
             ins.quantity_scale = GBM_QUANTITY_SCALE
             ins.save(update_fields=["quantity_scale"])

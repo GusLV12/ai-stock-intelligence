@@ -21,6 +21,8 @@ from modules.imports.api import (
     PositionsImportView,
     SnapshotOpeningView,
     SnapshotReconciliationView,
+    SnapshotSyncPlanView,
+    SnapshotSyncView,
 )
 from modules.instruments.api import InstrumentViewSet
 from modules.intelligence.api import ExposureView, PoliciesView
@@ -169,6 +171,8 @@ urlpatterns = [
     path(
         "api/v1/snapshots/<int:pk>/opening-balances", SnapshotOpeningView.as_view(), name="snapshot-opening"
     ),
+    path("api/v1/snapshots/<int:pk>/sync-plan", SnapshotSyncPlanView.as_view(), name="snapshot-sync-plan"),
+    path("api/v1/snapshots/<int:pk>/sync", SnapshotSyncView.as_view(), name="snapshot-sync"),
     path("api/v1/imports", ImportsView.as_view(), name="imports"),
     path("api/v1/imports/<int:pk>", ImportDetailView.as_view(), name="import-detail"),
     path("api/v1/imports/<int:pk>/confirm", ImportConfirmView.as_view(), name="import-confirm"),

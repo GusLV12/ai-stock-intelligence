@@ -18,6 +18,7 @@ from .models import ImportBatch, PositionSnapshot
 from .pending import pending_sales
 from .services import ImportError_, confirm_import, preview_import
 from .snapshots import apply_opening_balances, import_snapshot, reconcile
+from .sync import apply_snapshot_sync, plan_snapshot_sync, reconcile_cash
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
@@ -126,6 +127,8 @@ def _snapshot_data(snap: PositionSnapshot, rows):
         "as_of": snap.as_of,
         "cash": str(snap.cash_amount) if snap.cash_amount is not None else None,
         "opening_applied_at": snap.opening_applied_at,
+        "synced_at": snap.synced_at,
+        "cash_reconciliation": reconcile_cash(snap),
         "summary": summary,
         "reconciliation": _rec_data(rows),
     }
@@ -262,6 +265,28 @@ class DriveWealthMultiPreviewView(APIView):
             except ImportError_ as exc:
                 documents.append({"index": index, "name": upload.name, "error": str(exc)})
         return Response({"account": account.id, "documents": documents})
+
+
+class SnapshotSyncPlanView(APIView):
+    """Movimientos estimados que llevarían el libro a lo que reporta el XLSX (no escribe nada)."""
+
+    def get(self, request, pk):
+        snap = _get_snapshot(request, pk)
+        try:
+            return Response(plan_snapshot_sync(snap))
+        except (ImportError_, ValueError) as exc:
+            raise serializers.ValidationError({"detail": str(exc)}) from exc
+
+
+class SnapshotSyncView(APIView):
+    def post(self, request, pk):
+        snap = _get_snapshot(request, pk)
+        try:
+            result = apply_snapshot_sync(snap)
+        except (ImportError_, ValueError) as exc:
+            raise serializers.ValidationError({"detail": str(exc)}) from exc
+        snap.refresh_from_db()
+        return Response({"result": result, **_snapshot_data(snap, reconcile(snap))})
 
 
 class SnapshotOpeningView(APIView):

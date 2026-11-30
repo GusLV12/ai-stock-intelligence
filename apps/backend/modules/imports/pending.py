@@ -37,7 +37,7 @@ def pending_sales(account):
                     "previous_as_of": previous.as_of,
                     "current_as_of": current.as_of,
                     "kind": "total" if new == 0 else "parcial",
-                    "status": "pendiente_revision",
+                    "status": "sincronizada" if current.synced_at else "pendiente_revision",
                 }
             )
     return pending

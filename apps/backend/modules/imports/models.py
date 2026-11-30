@@ -72,6 +72,7 @@ class PositionSnapshot(models.Model):
     cash_amount = models.DecimalField(max_digits=38, decimal_places=10, null=True, blank=True)
     cash_currency = models.CharField(max_length=3, default="USD")
     opening_applied_at = models.DateTimeField(null=True, blank=True)
+    synced_at = models.DateTimeField(null=True, blank=True)  # cuándo se llevó al libro (sync.py)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
