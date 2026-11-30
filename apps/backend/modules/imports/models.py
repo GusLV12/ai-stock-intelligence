@@ -1,7 +1,7 @@
 from django.db import models
 
 from modules.accounts.models import InvestmentAccount
-from modules.portfolio.models import Transaction
+from modules.portfolio.models import CashEvent, Transaction
 
 
 class ImportBatch(models.Model):
@@ -35,6 +35,7 @@ class ImportRow(models.Model):
         DISCREPANCY = "DISCREPANCY", "Discrepancia"
         CONFIRMED = "CONFIRMED", "Confirmada"
         LINKED = "LINKED", "Vinculada a captura manual"
+        COVERED = "COVERED", "Cubierta por el saldo de apertura"
 
     batch = models.ForeignKey(ImportBatch, on_delete=models.CASCADE, related_name="rows")
     row_number = models.PositiveIntegerField()
@@ -44,6 +45,7 @@ class ImportRow(models.Model):
     status = models.CharField(max_length=15, choices=Status.choices)
     errors = models.JSONField(default=list)
     transaction = models.ForeignKey(Transaction, null=True, blank=True, on_delete=models.PROTECT)
+    cash_event = models.ForeignKey(CashEvent, null=True, blank=True, on_delete=models.PROTECT)
 
     class Meta:
         ordering = ["batch_id", "row_number"]

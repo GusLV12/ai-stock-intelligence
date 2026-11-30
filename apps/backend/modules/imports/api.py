@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from modules.accounts.models import InvestmentAccount
 
 from .drivewealth import preview_drivewealth
+from .drivewealth_ledger import preview_drivewealth_batch
 from .exports import export_csv, export_json
 from .models import ImportBatch, PositionSnapshot
 from .pending import pending_sales
@@ -265,6 +266,25 @@ class DriveWealthMultiPreviewView(APIView):
             except ImportError_ as exc:
                 documents.append({"index": index, "name": upload.name, "error": str(exc)})
         return Response({"account": account.id, "documents": documents})
+
+
+class DriveWealthImportView(APIView):
+    """Lee uno o varios PDF y deja un lote en vista previa (nada llega al libro hasta confirmar)."""
+
+    parser_classes = [MultiPartParser]
+
+    def post(self, request):
+        account = _own_account(request, request.data.get("account"))
+        files = request.FILES.getlist("files")
+        if not files or len(files) > 60 or sum(f.size for f in files) > 60 * 1024 * 1024:
+            raise serializers.ValidationError({"files": "Adjunta entre 1 y 60 PDF, hasta 60 MB en total."})
+        if any(f.size > MAX_UPLOAD_BYTES for f in files):
+            raise serializers.ValidationError({"files": "Cada PDF debe pesar hasta 5 MB."})
+        try:
+            batch, documents = preview_drivewealth_batch(account, [(f.name, f.read()) for f in files])
+        except ImportError_ as exc:
+            raise serializers.ValidationError({"detail": str(exc)}) from exc
+        return Response({**_batch_data(batch), "documents": documents}, status=status.HTTP_201_CREATED)
 
 
 class SnapshotSyncPlanView(APIView):

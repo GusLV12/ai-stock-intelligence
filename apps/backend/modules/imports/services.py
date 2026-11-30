@@ -206,6 +206,13 @@ def confirm_import(batch: ImportBatch) -> dict:
     batch = ImportBatch.objects.select_for_update().get(pk=batch.pk)
     if batch.status == ImportBatch.Status.CONFIRMED:
         raise ImportError_("El lote ya fue confirmado.")
+    if batch.source == "DRIVEWEALTH_PDF":
+        from .drivewealth_ledger import confirm_drivewealth
+
+        result = confirm_drivewealth(batch)
+        batch.status, batch.confirmed_at = ImportBatch.Status.CONFIRMED, timezone.now()
+        batch.save(update_fields=["status", "confirmed_at"])
+        return result
     S = ImportRow.Status
     rows = list(batch.rows.all())
     blocking = [r for r in rows if r.status in (S.INVALID, S.DISCREPANCY)]

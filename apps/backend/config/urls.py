@@ -11,6 +11,7 @@ from modules.fundamentals.api import ImportView as FundamentalsImportView
 from modules.fundamentals.api import InstrumentFinancialsView
 from modules.fundamentals.screener_api import RunDetailView, RunListView, RunScreenView
 from modules.imports.api import (
+    DriveWealthImportView,
     DriveWealthMultiPreviewView,
     DriveWealthPreviewView,
     ExportView,
@@ -160,6 +161,7 @@ urlpatterns = [
     path("api/v1/imports/positions", PositionsImportView.as_view(), name="import-positions"),
     path("api/v1/imports/pending-sales", PendingSnapshotSalesView.as_view(), name="pending-snapshot-sales"),
     path("api/v1/imports/drivewealth/preview", DriveWealthPreviewView.as_view(), name="drivewealth-preview"),
+    path("api/v1/imports/drivewealth", DriveWealthImportView.as_view(), name="drivewealth-import"),
     path(
         "api/v1/imports/drivewealth/preview-many",
         DriveWealthMultiPreviewView.as_view(),
