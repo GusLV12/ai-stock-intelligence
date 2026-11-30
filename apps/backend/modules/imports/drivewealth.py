@@ -16,6 +16,10 @@ ROW = re.compile(
     rf"(?P<operation>BUY|SELL|DIV|DIVNRA)\s+(?P<ticker>[A-Z][A-Z0-9.\-]{{0,19}})\s+.+?\s+"
     rf"(?P<quantity>{NUMBER})\s+(?P<price>{NUMBER})\s+(?P<amount>{NUMBER})\s*$"
 )
+CASH_ROW = re.compile(
+    rf"^\s*(?P<trade>{DATE})\s+(?P<settle>{DATE})\s+(?P<currency>[A-Z]{{3}})\s+(?P<operation>CDEP)\s+"
+    rf".+?\s+(?P<amount>{NUMBER})\s*$"
+)
 START_ROW = re.compile(rf"^\s*{DATE}\s+{DATE}\s+")
 CONFIRMATION_ROW = re.compile(
     rf"^\s*(?P<ticker>[A-Z][A-Z0-9.\-]{{0,19}})\s{{2,}}.+?\s{{2,}}"
@@ -61,6 +65,30 @@ def parse_activity_text(pages):
             if not activity or not START_ROW.match(line):
                 continue
             match = ROW.match(line)
+            if not match and (cash := CASH_ROW.match(line)):
+                try:
+                    amount = _number(cash["amount"])
+                    if not amount.is_finite() or amount <= 0:
+                        raise ValueError("Importe inválido")
+                    rows.append(
+                        {
+                            "page": page_number,
+                            "line": number,
+                            "trade_date": _date(cash["trade"]),
+                            "settle_date": _date(cash["settle"]),
+                            "currency": cash["currency"],
+                            "operation": "CDEP",
+                            "ticker": None,
+                            "quantity": "0",
+                            "price": "0",
+                            "amount": str(amount),
+                            "fees": None,
+                            "fee_estimate": None,
+                        }
+                    )
+                except (ValueError, InvalidOperation):
+                    warnings.append({"page": page_number, "line": number, "reason": "Depósito ilegible"})
+                continue
             if not match:
                 warnings.append(
                     {"page": page_number, "line": number, "reason": "Fila de actividad no reconocida"}

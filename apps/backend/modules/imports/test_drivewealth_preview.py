@@ -160,3 +160,14 @@ def test_multiples_archivos_avisa_duplicado_sin_eliminar_ejecuciones(monkeypatch
     assert result["documents"][1]["duplicate_of"] == 0
     assert result["documents"][1]["rows"][0]["possible_duplicate"] is True
     assert not Transaction.objects.exists()
+
+
+def test_deposito_en_efectivo_del_estado_se_lee_sin_emisora():
+    page = """ACTIVITY
+01/15/2026 01/15/2026 USD CDEP INSTANT_FUNDING - REF-FICTICIA 5.00
+08/08/2026 08/08/2026 USD CDEP INSTANT_FUNDING - ACCT-1-ABC -5
+"""
+    data = parse_activity_text([page])
+    assert len(data["rows"]) == 1 and len(data["warnings"]) == 1
+    row = data["rows"][0]
+    assert row["operation"] == "CDEP" and row["ticker"] is None and row["amount"] == "5.00"
