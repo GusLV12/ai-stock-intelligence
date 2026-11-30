@@ -12,6 +12,12 @@ const ICONS = {
       <rect x="3" y="16" width="7" height="5" rx="1.5" />
     </>
   ),
+  movimientos: (
+    <>
+      <path d="M4 7h13M13 3l4 4-4 4" />
+      <path d="M20 17H7M11 13l-4 4 4 4" />
+    </>
+  ),
   ventas: (
     <>
       <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
@@ -63,6 +69,7 @@ const ICONS = {
 const GROUPS = [
   [
     ["/", "Portafolio", "portafolio"],
+    ["/movimientos", "Movimientos", "movimientos"],
     ["/ventas", "Ventas por ejercicio", "ventas"],
   ],
   [

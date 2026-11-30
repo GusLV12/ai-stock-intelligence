@@ -1,32 +1,63 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, apiDownloadGet, apiUpload } from "./lib/api";
+import { api, apiDownloadGet, apiUpload, ApiError } from "./lib/api";
 import { MotionPanel } from "./lib/Motion";
 
 const LABELS = { ok: "Coincide", diferencia: "Diferencia", falta_en_libro: "Falta en el libro", falta_en_reporte: "Falta en el reporte" };
+const CASH_LABELS = { ok: "Coincide", diferencia: "Diferencia", no_comparable: "No comparable", sin_dato: "Sin dato" };
+const PENDING_LABELS = { pendiente_revision: "Pendiente de revisión", sincronizada: "Aplicada al libro" };
+const STATUS_LABELS = { VALID: "Se anexará", COVERED: "Cubierta (no se anexa)", DUPLICATE: "Ya anexada", CONFIRMED: "Anexada", INVALID: "Inválida", DISCREPANCY: "Discrepancia" };
+const OP_LABELS = { BUY: "Compra", SELL: "Venta", DIV: "Dividendo", DIVNRA: "Retención", CDEP: "Depósito" };
+const MAX_ROWS = 300;
 
 export default function GbmImport({ onImported }) {
+  const router = useRouter();
   const [accounts, setAccounts] = useState([]);
   const [account, setAccount] = useState("");
   const [file, setFile] = useState(null);
   const [date, setDate] = useState("");
   const [result, setResult] = useState(null);
+  const [plan, setPlan] = useState(null);
+  const [planError, setPlanError] = useState("");
+  const [applied, setApplied] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [warning, setWarning] = useState("");
   const [pending, setPending] = useState([]);
+  const [pendingLoading, setPendingLoading] = useState(false);
   const [pendingError, setPendingError] = useState("");
   const [pdfFiles, setPdfFiles] = useState([]);
-  const [pdfPreview, setPdfPreview] = useState(null);
+  const [pdf, setPdf] = useState(null);
+  const [pdfFilter, setPdfFilter] = useState("VALID");
+  const [pdfResult, setPdfResult] = useState(null);
   const [fixRates, setFixRates] = useState({});
+
+  // Una sesión vencida lleva al inicio de sesión, igual que en el resto de las pantallas.
+  function fail(e) {
+    if (e instanceof ApiError && (e.status === 401 || e.status === 403)) router.replace("/login");
+    else setError(e.message);
+  }
+
+  // Si el reporte ya se guardó, un fallo al refrescar el resumen no debe parecer un fallo de la carga.
+  async function refreshSummary() {
+    try { await onImported?.(); setWarning(""); }
+    catch (e) { setWarning(`Los cambios se guardaron, pero no se pudo actualizar el resumen: ${e.message}`); }
+  }
 
   async function loadPending(id) {
     if (!id) { setPending([]); return; }
+    setPendingLoading(true);
     try {
       const data = await api(`/api/v1/imports/pending-sales?account=${encodeURIComponent(id)}`);
       setPending(data.pending);
       setPendingError("");
-    } catch (e) { setPendingError(e.message); }
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) router.replace("/login");
+      else setPendingError(e.message);
+    } finally { setPendingLoading(false); }
   }
 
   useEffect(() => {
@@ -34,9 +65,14 @@ export default function GbmImport({ onImported }) {
     if (!account) return;
     api(`/api/v1/imports/pending-sales?account=${encodeURIComponent(account)}`)
       .then((data) => { if (active) { setPending(data.pending); setPendingError(""); } })
-      .catch((e) => { if (active) setPendingError(e.message); });
+      .catch((e) => {
+        if (!active) return;
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) router.replace("/login");
+        else setPendingError(e.message);
+      })
+      .finally(() => { if (active) setPendingLoading(false); });
     return () => { active = false; };
-  }, [account]);
+  }, [account, router]);
 
   useEffect(() => {
     let active = true;
@@ -45,22 +81,50 @@ export default function GbmImport({ onImported }) {
       const list = (Array.isArray(data) ? data : data.results ?? []).filter((a) => a.broker === "GBM_USA");
       setAccounts(list);
       if (list.length === 1) setAccount(String(list[0].id));
-    }).catch((e) => { if (active) setError(e.message); });
+    }).catch((e) => { if (active) fail(e); });
     return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  function changeAccount(value) {
+    setAccount(value); setResult(null); setPlan(null); setPlanError(""); setApplied(null);
+    setPdf(null); setPdfResult(null); setPending([]); setPendingLoading(Boolean(value)); setError(""); setWarning("");
+  }
+
+  async function loadPlan(snapshotId) {
+    setPlan(null); setPlanError("");
+    try { setPlan(await api(`/api/v1/snapshots/${snapshotId}/sync-plan`)); }
+    catch (e) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) router.replace("/login");
+      else setPlanError(e.message);
+    }
+  }
 
   async function upload(event) {
     event.preventDefault();
     if (!file || !account) return;
-    setError(""); setResult(null); setBusy(true);
+    setError(""); setWarning(""); setResult(null); setPlan(null); setApplied(null); setBusy(true);
     try {
       const fields = { account };
       if (date) fields.as_of = new Date(date).toISOString();
       const data = await apiUpload("/api/v1/imports/positions", file, fields);
       setResult(data);
-      await onImported();
+      if (!data.synced_at) await loadPlan(data.id);
+      await refreshSummary();
       await loadPending(account);
-    } catch (e) { setError(e.message); }
+    } catch (e) { fail(e); }
+    finally { setBusy(false); }
+  }
+
+  async function applySync() {
+    if (!result) return;
+    setError(""); setBusy(true);
+    try {
+      const data = await api(`/api/v1/snapshots/${result.id}/sync`, { method: "POST" });
+      setResult(data); setPlan(null); setApplied(data.result);
+      await refreshSummary();
+      await loadPending(account);
+    } catch (e) { fail(e); }
     finally { setBusy(false); }
   }
 
@@ -72,16 +136,29 @@ export default function GbmImport({ onImported }) {
       const link = document.createElement("a");
       link.href = url; link.download = `movimientos.${format}`; link.click();
       URL.revokeObjectURL(url);
-    } catch (e) { setError(e.message); }
+    } catch (e) { fail(e); }
   }
 
-  async function previewPdf(event) {
+  async function reviewPdf(event) {
     event.preventDefault();
     if (!account || !pdfFiles.length) return;
-    setBusy(true); setError(""); setPdfPreview(null);
+    setBusy(true); setError(""); setPdf(null); setPdfResult(null);
     try {
-      setPdfPreview(await apiUpload("/api/v1/imports/drivewealth/preview-many", pdfFiles, { account }));
-    } catch (e) { setError(e.message); }
+      setPdf(await apiUpload("/api/v1/imports/drivewealth", pdfFiles, { account }));
+      setPdfFilter("VALID");
+    } catch (e) { fail(e); }
+    finally { setBusy(false); }
+  }
+
+  async function confirmPdf() {
+    if (!pdf) return;
+    setBusy(true); setError("");
+    try {
+      const data = await api(`/api/v1/imports/${pdf.id}/confirm`, { method: "POST" });
+      setPdfResult(data.result); setPdf(null); setPdfFiles([]);
+      await refreshSummary();
+      await loadPending(account);
+    } catch (e) { fail(e); }
     finally { setBusy(false); }
   }
 
@@ -95,16 +172,19 @@ export default function GbmImport({ onImported }) {
     }
   }
 
+  const pdfRows = pdf ? pdf.rows.filter((row) => pdfFilter === "ALL" || row.status === pdfFilter) : [];
+  const toAttach = pdf?.summary?.VALID ?? 0;
+
   return (
     <MotionPanel className="portfolio-import" aria-label="Importar y conciliar GBM">
       <div className="portfolio-section-head">
-        <div><h2>Actualizar con GBM</h2><p className="muted">Carga el detalle de portafolio USA en XLSX para compararlo con el libro.</p></div>
-        <span className="portfolio-tag">1. Cargar · 2. Comparar</span>
+        <div><h2>Actualizar con GBM</h2><p className="muted">Carga el detalle de portafolio USA en XLSX; la app calcula qué compraste y vendiste y lo aplica al libro cuando lo confirmes.</p></div>
+        <span className="portfolio-tag">1. Cargar · 2. Revisar · 3. Aplicar</span>
       </div>
-      <p className="notice">Al cargar se guarda el reporte y se registran sus precios; no se modifican las cantidades del libro. Las diferencias requieren revisión.</p>
+      <p className="notice">Al cargar se guarda el reporte y se registran sus precios. El libro solo cambia cuando aplicas los cambios detectados, que se marcan como estimados hasta anexar tus PDF.</p>
       <form className="portfolio-import-form" onSubmit={upload}>
         <label>Cuenta GBM
-          <select value={account} disabled={busy} onChange={(e) => { setAccount(e.target.value); setResult(null); setPdfPreview(null); setPending([]); }} required>
+          <select value={account} disabled={busy} onChange={(e) => changeAccount(e.target.value)} required>
             <option value="">Selecciona una cuenta</option>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
@@ -113,22 +193,25 @@ export default function GbmImport({ onImported }) {
         <label>Fecha del reporte <span className="muted">(solo si el nombre no la incluye)</span>
           <input type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
-        <button type="submit" disabled={busy || !account || !file}>{busy ? "Cargando…" : "Cargar y comparar"}</button>
+        <button type="submit" disabled={busy || !account || !file}>{busy ? "Procesando…" : "Cargar y comparar"}</button>
       </form>
       {!accounts.length && !error && <p className="muted small">Necesitas una cuenta de GBM Trading USA para importar.</p>}
       {error && <p role="alert" className="notice warn">{error}</p>}
-      {account && <section className="portfolio-reconciliation" aria-label="Cambios pendientes entre reportes">
+      {warning && <p role="status" className="notice warn">{warning}</p>}
+      {account && <section className="portfolio-reconciliation" aria-label="Cambios pendientes entre reportes" aria-busy={pendingLoading}>
         <h3>Posibles ventas pendientes</h3>
-        <p className="muted small">Disminuciones entre reportes consecutivos. Pueden incluir transferencias u otros ajustes; no son ventas registradas ni modifican el libro. Aún no se descuentan los movimientos que ya estén registrados.</p>
+        <p className="muted small">Disminuciones entre reportes consecutivos. Pueden incluir transferencias u otros ajustes. Al aplicar el reporte al libro quedan como «Aplicada al libro»; la venta real se afina al anexar el PDF.</p>
         {pendingError && <p role="alert">No se pudieron consultar los pendientes: {pendingError}</p>}
-        {!pendingError && !pending.length && <p>No se detectaron disminuciones entre reportes comparables. Reportes con la misma fecha no se comparan.</p>}
-        {pending.length > 0 && <div className="tablewrap"><table><thead><tr><th>Emisora</th><th>Tipo</th><th>Disminución</th><th>Reporte anterior</th><th>Reporte posterior</th><th>Estado</th></tr></thead>
-          <tbody>{pending.map((item) => <tr key={item.id}><th scope="row">{item.ticker}</th><td>{item.kind === "total" ? "Ausente en el reporte" : "Disminución parcial"}</td><td>{item.quantity}</td><td>{new Date(item.previous_as_of).toLocaleString("es-MX")}</td><td>{new Date(item.current_as_of).toLocaleString("es-MX")}</td><td>Pendiente de revisión</td></tr>)}</tbody>
+        {pendingLoading && <p role="status">Consultando…</p>}
+        {!pendingLoading && !pendingError && !pending.length && <p>No se detectaron disminuciones entre reportes comparables. Reportes con la misma fecha no se comparan.</p>}
+        {!pendingLoading && pending.length > 0 && <div className="tablewrap"><table><thead><tr><th>Emisora</th><th>Tipo</th><th>Disminución</th><th>Reporte anterior</th><th>Reporte posterior</th><th>Estado</th></tr></thead>
+          <tbody>{pending.map((item) => <tr key={item.id}><th scope="row">{item.ticker}</th><td>{item.kind === "total" ? "Ausente en el reporte" : "Disminución parcial"}</td><td>{item.quantity}</td><td>{new Date(item.previous_as_of).toLocaleString("es-MX")}</td><td>{new Date(item.current_as_of).toLocaleString("es-MX")}</td><td>{PENDING_LABELS[item.status] ?? item.status}</td></tr>)}</tbody>
         </table></div>}
       </section>}
       {result && <MotionPanel className="portfolio-reconciliation" role="status">
         <h3>Resultado de la conciliación</h3>
-        <p className="muted small">Reporte del {new Date(result.as_of).toLocaleString("es-MX")}. No se crearon movimientos.</p>
+        <p className="muted small">Reporte del {new Date(result.as_of).toLocaleString("es-MX")}. {result.synced_at ? "Ya está aplicado al libro." : "Todavía no se aplica al libro."}</p>
+        {applied && <p className="notice">Libro actualizado: {applied.created.length} movimiento(s) estimado(s) registrado(s). Revísalos en <Link href="/movimientos">Movimientos</Link>.</p>}
         <div className="tablewrap"><table><caption className="sr">Comparación del reporte con el libro</caption>
           <thead><tr><th>Emisora</th><th>Reportado</th><th>En el libro</th><th>Diferencia</th><th>Estado</th></tr></thead>
           <tbody>{result.reconciliation.map((row, i) => <tr key={`${row.ticker}-${i}`}>
@@ -136,27 +219,60 @@ export default function GbmImport({ onImported }) {
             <td>{row.quantity_diff}</td><td>{LABELS[row.status] ?? row.status}</td>
           </tr>)}</tbody>
         </table></div>
+        {result.synced_at && result.reconciliation.some((row) => row.status === "diferencia") && <p className="muted small">Una «Diferencia» con cantidades iguales es de costo: GBM promedia el costo y el libro usa FIFO.</p>}
+        {result.cash_reconciliation && <p className="muted small">Efectivo: {CASH_LABELS[result.cash_reconciliation.status] ?? result.cash_reconciliation.status}. Reportado {result.cash_reconciliation.reported ?? "—"} USD; {result.cash_reconciliation.reason ?? `libro ${result.cash_reconciliation.ledger} USD`}</p>}
       </MotionPanel>}
-      <section className="portfolio-reconciliation" aria-label="Revisar PDF DriveWealth">
-        <h3>Revisar estado o confirmación de DriveWealth</h3>
-        <p className="muted small">Vista previa únicamente: el documento no crea movimientos. El estado mensual y las confirmaciones pueden contener varias ejecuciones de una orden.</p>
-        <form className="portfolio-import-form" onSubmit={previewPdf}>
-          <label>Archivos PDF<input type="file" accept="application/pdf,.pdf" multiple onChange={(e) => { setPdfFiles(Array.from(e.target.files ?? [])); setPdfPreview(null); }} required /></label>
+      {result && !result.synced_at && <section className="portfolio-reconciliation" aria-label="Cambios detectados" aria-busy={busy}>
+        <h3>Cambios detectados para el libro</h3>
+        {planError && <p role="alert" className="notice warn">{planError}</p>}
+        {plan && !plan.moves.length && <p>El libro ya coincide con el reporte; no hay compras ni ventas que registrar.</p>}
+        {plan && plan.moves.length > 0 && <>
+          <p className="muted small">{plan.note}</p>
+          <div className="tablewrap"><table><caption className="sr">Compras y ventas estimadas</caption>
+            <thead><tr><th>Acción</th><th>Emisora</th><th>Títulos</th><th>Precio estimado</th><th>Base del precio</th><th>Libro → reporte</th></tr></thead>
+            <tbody>{plan.moves.map((m) => <tr key={`${m.ticker}-${m.action}`}>
+              <td>{m.action === "BUY" ? "Compra" : "Venta"} <small className="src">Estimado</small></td><th scope="row">{m.ticker}{m.new_instrument && <small className="src">Emisora nueva</small>}</th>
+              <td>{m.quantity}</td><td>{m.price}</td><td>{m.price_basis}</td><td>{m.ledger_quantity} → {m.reported_quantity}</td>
+            </tr>)}</tbody>
+          </table></div>
+          <button type="button" disabled={busy} onClick={applySync}>{busy ? "Aplicando…" : `Aplicar ${plan.moves.length} movimiento(s) al libro`}</button>
+        </>}
+      </section>}
+      <section className="portfolio-reconciliation" aria-label="Anexar PDF de DriveWealth">
+        <h3>Anexar compras, ventas y dividendos de tus PDF</h3>
+        <p className="muted small">Carga tus estados de cuenta y confirmaciones de DriveWealth. Primero se revisan; nada llega al libro hasta que lo anexes. Lo anterior al saldo de apertura ya está incluido en tus cantidades y no se vuelve a sumar; los dividendos y depósitos sí se anexan.</p>
+        <form className="portfolio-import-form" onSubmit={reviewPdf}>
+          <label>Archivos PDF<input type="file" accept="application/pdf,.pdf" multiple onChange={(e) => { setPdfFiles(Array.from(e.target.files ?? [])); setPdf(null); setPdfResult(null); }} required /></label>
           <button type="submit" disabled={busy || !account || !pdfFiles.length}>{busy ? "Revisando…" : "Revisar PDF"}</button>
         </form>
-        {pdfPreview?.documents.map((doc) => <div role="status" key={doc.index}>
-          <h4>{doc.name}</h4>
-          {doc.duplicate_of != null && <p className="notice warn">Este archivo es idéntico a otro de la selección.</p>}
-          {doc.error ? <p role="alert">No se pudo revisar: {doc.error}</p> : <>
-          <p>Documento: {doc.document_type === "confirmation" ? "confirmación de operaciones" : "estado de cuenta"}. {doc.rows.length} operaciones reconocidas; {doc.warnings.length} filas requieren revisión.</p>
-          <p className="muted small">Las comisiones ausentes no son cero. La estimación del 0.25 % es una referencia y puede cambiar.</p>
-          <p className="muted small">El FIX es diario y no acredita el tipo de cambio fiscal aplicable ni el de la hora de ejecución.</p>
-          <div className="tablewrap"><table><thead><tr><th>Fecha</th><th>Liquidación</th><th>Tipo</th><th>Emisora</th><th>Títulos</th><th>Precio</th><th>Importe / neto</th><th>Comisión</th><th>Otros cargos / créditos</th><th>FIX fecha</th><th>Coincidencia posible</th></tr></thead>
-            <tbody>{doc.rows.map((row) => <tr key={`${row.page}-${row.line}`}><td>{row.trade_date}</td><td>{row.settle_date}</td><td>{{BUY: "Compra", SELL: "Venta", DIV: "Dividendo", DIVNRA: "Retención"}[row.operation] ?? row.operation}{row.possible_duplicate && <small className="src">Posible duplicado; revisar</small>}</td><th scope="row">{row.ticker}</th><td>{row.quantity}</td><td>{row.price} {row.currency}{row.currency_inferred && <small className="src">Moneda por verificar</small>}</td><td>{row.net_amount ?? row.amount ?? "—"}</td><td>{row.commission ?? (row.fee_estimate ? `Estimada: ${row.fee_estimate}` : "No identificada")}</td><td>{row.transaction_fee ?? "—"} / {row.other_fees_credits ?? "—"}</td><td>{fixRates[row.trade_date]?.available ? `${fixRates[row.trade_date].rate} MXN/USD · ${row.trade_date}` : fixRates[row.trade_date]?.reason ?? <button type="button" disabled={fixRates[row.trade_date]?.loading} onClick={() => lookupFix(row.trade_date)}>{fixRates[row.trade_date]?.loading ? "Consultando…" : "Consultar"}</button>}</td><td>{row.candidates.length ? `${row.candidates.length} pendiente(s) por revisar` : "Sin coincidencia"}</td></tr>)}</tbody>
-          </table></div>
-          {doc.warnings.length > 0 && <p>Hay filas de actividad que el lector no interpretó; revisa el documento original antes de usar los datos.</p>}
-          </>}
-        </div>)}
+        {!account && pdfFiles.length > 0 && <p className="muted small">Selecciona una cuenta GBM arriba para revisar los PDF.</p>}
+        {pdfResult && <p role="status" className="notice">Anexado: {pdfResult.created} operación(es), {pdfResult.cash_events} dividendo(s), retención(es) o depósito(s){pdfResult.replaced ? `, ${pdfResult.replaced} movimiento(s) estimado(s) reemplazado(s)` : ""}; {pdfResult.covered} cubierta(s) por la apertura y {pdfResult.skipped_duplicates} duplicada(s) omitida(s). Revísalo en <Link href="/movimientos">Movimientos</Link>.</p>}
+        {pdf && <div role="status">
+          <h4>Documentos</h4>
+          <ul className="small">{pdf.documents.map((doc, i) => <li key={`${doc.sha256}-${i}`}>{doc.name}: {doc.error ? `no se pudo leer (${doc.error})` : doc.duplicate_of ? "idéntico a otro de la selección" : `${doc.type === "confirmation" ? "confirmación" : "estado de cuenta"}, ${doc.rows} fila(s), ${doc.warnings} sin interpretar`}</li>)}</ul>
+          <p>{Object.entries(pdf.summary).map(([key, count]) => `${STATUS_LABELS[key] ?? key}: ${count}`).join(" · ")}</p>
+          <label>Mostrar
+            <select value={pdfFilter} onChange={(e) => setPdfFilter(e.target.value)}>
+              <option value="VALID">Se anexarán</option><option value="COVERED">Cubiertas</option><option value="DUPLICATE">Ya anexadas</option><option value="ALL">Todas</option>
+            </select>
+          </label>
+          {pdfRows.length === 0 ? <p className="muted">No hay filas con este filtro.</p> : <div className="tablewrap"><table><caption className="sr">Eventos leídos de los PDF</caption>
+            <thead><tr><th>Fecha</th><th>Tipo</th><th>Emisora</th><th>Títulos</th><th>Precio</th><th>Comisión</th><th>Importe</th><th>FIX</th><th>Estado</th></tr></thead>
+            <tbody>{pdfRows.slice(0, MAX_ROWS).map((row) => {
+              const d = row.data;
+              const trade = d.kind === "TRADE";
+              return <tr key={row.row}>
+                <td>{d.trade_date}{d.time_inferred && <small className="src">Hora inferida</small>}</td><td>{OP_LABELS[d.operation] ?? d.operation}</td><th scope="row">{d.ticker ?? "—"}</th>
+                <td>{trade ? d.quantity : "—"}</td><td>{trade ? d.price : "—"}</td><td>{trade ? d.fees : "—"}</td><td>{d.amount ?? "—"}</td>
+                <td>{fixRates[d.trade_date]?.available ? `${fixRates[d.trade_date].rate} MXN/USD` : fixRates[d.trade_date]?.reason ?? <button type="button" className="ghost" disabled={fixRates[d.trade_date]?.loading} onClick={() => lookupFix(d.trade_date)}>{fixRates[d.trade_date]?.loading ? "Consultando…" : "Consultar"}</button>}</td>
+                <td>{STATUS_LABELS[row.status] ?? row.status}{row.errors?.[0] && <small className="src">{row.errors[0]}</small>}</td>
+              </tr>;
+            })}</tbody>
+          </table></div>}
+          {pdfRows.length > MAX_ROWS && <p className="muted small">Mostrando las primeras {MAX_ROWS} de {pdfRows.length} filas.</p>}
+          <p className="muted small">La comisión de los estados se deriva del importe (el estado ya la incluye); la de las confirmaciones viene desglosada. El FIX es diario y no es el tipo de cambio fiscal.</p>
+          <button type="button" disabled={busy || !toAttach} onClick={confirmPdf}>{busy ? "Anexando…" : toAttach ? `Anexar ${toAttach} evento(s) al libro` : "No hay nada nuevo que anexar"}</button>
+        </div>}
       </section>
       <div className="portfolio-export"><div><h3>Exportar movimientos</h3><p className="muted small">CSV para volver a importar o JSON para consulta. No sustituyen un respaldo completo.</p></div>
         <div className="actions"><button type="button" className="ghost" disabled={!account} onClick={() => download("csv")}>Descargar CSV</button>
