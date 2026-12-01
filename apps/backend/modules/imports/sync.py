@@ -17,7 +17,14 @@ from modules.pricing.services import latest_price
 
 from .models import PositionSnapshot
 from .services import ImportError_
-from .snapshots import GBM_QUANTITY_SCALE, QTY_TOLERANCE, _find_instrument, create_instrument_for, reconcile
+from .snapshots import (
+    GBM_QUANTITY_SCALE,
+    QTY_TOLERANCE,
+    _find_instrument,
+    create_instrument_for,
+    ingest_prices,
+    reconcile,
+)
 
 ZERO = Decimal(0)
 CASH_TOLERANCE = Decimal("0.05")
@@ -159,6 +166,9 @@ def apply_snapshot_sync(snapshot: PositionSnapshot) -> dict:
     bad = [r["ticker"] for r in reconcile(snapshot) if abs(r["quantity_diff"]) > QTY_TOLERANCE]
     if bad:
         raise ImportError_("La sincronización no cuadra con el reporte: " + ", ".join(sorted(set(bad))))
+    ingest_prices(
+        snapshot
+    )  # las emisoras nuevas ya existen: guardar sus precios del reporte (base de ventas futuras)
     snapshot.synced_at = timezone.now()
     snapshot.save(update_fields=["synced_at"])
     return {"created": created, "summary": plan["summary"]}

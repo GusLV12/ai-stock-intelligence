@@ -232,3 +232,15 @@ def test_el_historial_de_ventas_de_una_venta_inferida_queda_marcado(account):
     sale = Transaction.objects.get(operation="SELL")
     assert sale.origin == "SNAPSHOT" and sale.broker_reference == f"SNAPSHOT-{s.id}-AAA"
     assert datetime.now(UTC) > sale.created_at - timedelta(minutes=1)
+
+
+def test_los_precios_del_reporte_se_guardan_al_sincronizar_emisoras_nuevas(account):
+    from modules.pricing.services import latest_price
+
+    s1 = snap(account, [row("AAA", 2, "$10.00", price="$12.50"), row("BBB", 1, "$5.00", price="$6.00")], D1)
+    apply_snapshot_sync(s1)
+    assert latest_price(Instrument.objects.get(name="AAA")).price == D("12.50")
+    # BBB desaparece del siguiente reporte: se vende al último precio conocido, no al costo.
+    s2 = snap(account, [row("AAA", 2, "$10.00", price="$13.00")], D2)
+    (move,) = plan_snapshot_sync(s2)["moves"]
+    assert (move["ticker"], D(move["price"])) == ("BBB", D("6.00")) and "GBM_REPORT" in move["price_basis"]
