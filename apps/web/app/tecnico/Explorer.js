@@ -62,7 +62,7 @@ export default function Explorer({ symbols, onSelect, refreshVersion }) {
           {!result.rows.length && <p className="muted small">Ninguna emisora coincide con estos filtros.</p>}
           <motion.ul className="technical-result-list" initial={{ opacity: 0.85 }} animate={{ opacity: 1 }}>{result.rows.map((r) => <li key={r.instrument_id}>
             <button className="technical-result" type="button" onClick={() => onSelect(r.instrument_id)}>
-              <strong>{r.ticker}</strong><span>{Number(r.last_close).toLocaleString("en-US", { maximumFractionDigits: 2 })} {r.currency}</span>
+              <strong>{r.ticker}</strong><span>{Number(r.last_close).toLocaleString("es-MX", { maximumFractionDigits: 2 })} {r.currency}</span>
               <span className={r.change_pct == null ? "" : r.change_pct >= 0 ? "pos" : "neg"}>{r.change_pct == null ? "—" : `${r.change_pct >= 0 ? "+" : ""}${r.change_pct.toFixed(2)}%`}</span>
               <small className={r.freshness.stale ? "technical-stale" : "muted"}>{r.freshness.provider} · {r.freshness.last_bar} · {r.freshness.age_days} d{r.freshness.stale ? " · desactualizado" : ""}</small>
             </button>

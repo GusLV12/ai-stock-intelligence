@@ -27,7 +27,7 @@ const CHART_COLORS = ["#8a65ff", "#31c9b1", "#edbb43", "#f07890", "#67a6f4", "#a
 const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
 const pct = (v, d = 1) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)}%`);
 const pctRaw = (v, d = 2) => (v == null ? "—" : `${Number(v).toFixed(d)}%`);
-const usd = (v) => (v == null ? "—" : Number(v).toLocaleString("en-US", { style: "currency", currency: "USD" }));
+const usd = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { style: "currency", currency: "USD" }));
 
 function parsePairs(value) {
   const parsed = {};

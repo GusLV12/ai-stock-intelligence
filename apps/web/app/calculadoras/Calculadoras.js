@@ -8,7 +8,7 @@ import { api, apiDownload, ApiError, pctToDecimal as pct } from "../lib/api";
 const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
 const list = (v) => String(v ?? "").split(/[,\s]+/).filter(Boolean).map((x) => x.replace(",", "."));
 const pctOut = (v) => (v == null ? "—" : `${(Number(v) * 100).toFixed(2)}%`);
-const money = (v) => (v == null ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const money = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
 function Field({ label, name, hint, placeholder }) {
   return (

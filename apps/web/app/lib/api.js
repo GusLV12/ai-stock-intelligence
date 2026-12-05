@@ -50,14 +50,14 @@ export async function api(path, { method = "GET", body } = {}) {
   return data;
 }
 
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "USD" });
 
 export function fmtMoney(value, currency = "USD") {
   if (value == null) return "—";
   const n = Number(value);
   return currency === "USD"
     ? money.format(n)
-    : new Intl.NumberFormat("en-US", { style: "currency", currency }).format(n);
+    : new Intl.NumberFormat("es-MX", { style: "currency", currency }).format(n);
 }
 
 // Signo explícito + flecha: la ganancia/pérdida no depende solo del color.
@@ -66,7 +66,7 @@ export function fmtSigned(value, suffix = "") {
   const n = Number(value);
   const arrow = n > 0 ? "▲" : n < 0 ? "▼" : "•";
   const sign = n > 0 ? "+" : n < 0 ? "−" : "";
-  return `${arrow} ${sign}${Math.abs(n).toLocaleString("en-US", {
+  return `${arrow} ${sign}${Math.abs(n).toLocaleString("es-MX", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}${suffix}`;

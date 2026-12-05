@@ -9,7 +9,7 @@ import "./screener.css";
 
 const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
 const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toFixed(1)}%`);
-const fmtNum = (v) => (v == null ? "—" : Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 }));
+const fmtNum = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { maximumFractionDigits: 2 }));
 
 const TEMPLATE =
   "ticker,fiscal_year,period_end,published_at,currency,revenue,gross_profit,operating_income,net_income,cfo,capex,ebitda,total_assets,current_assets,current_liabilities,long_term_debt,total_debt,cash,shares_outstanding\n" +

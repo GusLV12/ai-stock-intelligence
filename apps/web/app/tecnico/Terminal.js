@@ -12,7 +12,7 @@ import SymbolSearch from "./SymbolSearch";
 
 const TABS = [["daily", "Diario"], ["intraday", "Intradía"], ["plan", "Plan de operación"], ["alerts", "Alertas"], ["liquidity", "Liquidez"]];
 const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
-const money = (v) => (v == null ? "—" : Number(v).toLocaleString("en-US", { maximumFractionDigits: 4 }));
+const money = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { maximumFractionDigits: 4 }));
 const SIGNAL_IDS = ["breakout", "reclaim_ma", "oversold", "oversold_bounce", "trend_up", "macd_bull_cross", "volume_spike", "near_level"];
 
 function useGuard() {
@@ -448,8 +448,8 @@ function Alerts({ symbols }) {
 
 /* -------------------------------- Liquidez -------------------------------- */
 const TIER_LABEL = { alta: "alta", media: "media", baja: "baja", "muy baja": "muy baja" };
-const fmtInt = (v) => (v == null ? "—" : Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 }));
-const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toLocaleString("en-US", { maximumFractionDigits: 3 })} %`);
+const fmtInt = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { maximumFractionDigits: 0 }));
+const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toLocaleString("es-MX", { maximumFractionDigits: 3 })} %`);
 
 function SpreadCell({ s }) {
   if (!s || s.bps == null) return <span className="muted">no evaluable</span>;

@@ -7,7 +7,7 @@ import { createChart, LineSeries } from "lightweight-charts";
 import { api, ApiError } from "../lib/api";
 import { chartPalette } from "../lib/chartTheme";
 
-const money = (v) => (v == null ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const money = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const pct = (v, d = 2) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)} %`);
 const qty = (v) => (v == null ? "—" : String(v).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, ""));
 const STATUS = { FILLED: "Ejecutada", REJECTED: "Rechazada", PENDING: "Pendiente", CANCELLED: "Cancelada", EXPIRED: "Vencida" };
