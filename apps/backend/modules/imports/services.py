@@ -89,8 +89,8 @@ def _normalize(raw: dict, instrument_lookup) -> tuple[dict, Instrument]:
         raise ValueError("executed_at: debe incluir zona horaria (ej. 2026-01-05T15:00:00Z)")
     currency = (raw.get("currency") or instrument.currency).strip().upper()
     origin = (raw.get("origin") or "IMPORT").strip().upper()
-    if origin not in ("IMPORT", "MANUAL", "OPENING"):
-        raise ValueError("origin: debe ser IMPORT, MANUAL u OPENING")
+    if origin not in ("IMPORT", "MANUAL", "OPENING", "SNAPSHOT"):
+        raise ValueError("origin: debe ser IMPORT, MANUAL, OPENING o SNAPSHOT")
     if origin == "OPENING" and operation != "BUY":
         raise ValueError("origin: un saldo de apertura debe ser una compra")
     normalized = {
@@ -267,7 +267,8 @@ def _confirm_import(batch: ImportBatch) -> dict:
             account=batch.account, instrument=instrument, quantity=Decimal(n["quantity"]),
             price=Decimal(n["price"]), fees=Decimal(n["fees"]), currency=n["currency"],
             executed_at=datetime.fromisoformat(n["executed_at"]),
-            broker_reference=n["broker_reference"], origin="OPENING" if n.get("origin") == "OPENING" else "IMPORT",
+            broker_reference=n["broker_reference"],
+            origin=n["origin"] if n.get("origin") in ("OPENING", "SNAPSHOT") else "IMPORT",
         )  # fmt: skip
         row.status, row.transaction = S.CONFIRMED, tx
         row.save(update_fields=["status", "transaction"])
