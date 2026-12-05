@@ -46,7 +46,7 @@ def snap(account, rows, when, cash="$0.010"):
 def test_libro_vacio_crea_emisoras_y_compras_estimadas(account):
     s = snap(account, [row("AAA", 2.5, "$100.00"), row("BBB", 4, "$20.50")], D1)
     plan = plan_snapshot_sync(s)
-    assert plan["summary"] == {"buys": 2, "sells": 0, "new_instruments": 2}
+    assert plan["summary"] == {"buys": 2, "sells": 0, "new_instruments": 2, "blocked": 0}
     assert all(m["estimated"] for m in plan["moves"])
     assert not Transaction.objects.exists()  # el plan no escribe
     apply_snapshot_sync(s)

@@ -9,7 +9,7 @@ import { MotionPanel } from "./lib/Motion";
 const LABELS = { ok: "Coincide", diferencia: "Diferencia", falta_en_libro: "Falta en el libro", falta_en_reporte: "Falta en el reporte" };
 const CASH_LABELS = { ok: "Coincide", diferencia: "Diferencia", no_comparable: "No comparable", sin_dato: "Sin dato" };
 const PENDING_LABELS = { pendiente_revision: "Pendiente de revisión", sincronizada: "Aplicada al libro" };
-const STATUS_LABELS = { VALID: "Se anexará", COVERED: "Cubierta (no se anexa)", DUPLICATE: "Ya anexada", CONFIRMED: "Anexada", INVALID: "Inválida", DISCREPANCY: "Discrepancia" };
+const STATUS_LABELS = { VALID: "Se anexará", COVERED: "Cubierta (no se anexa)", DUPLICATE: "Ya anexada", CONFIRMED: "Anexada", INVALID: "Inválida", DISCREPANCY: "Requiere revisión" };
 const OP_LABELS = { BUY: "Compra", SELL: "Venta", DIV: "Dividendo", DIVNRA: "Retención", CDEP: "Depósito" };
 const MAX_ROWS = 300;
 
@@ -231,11 +231,11 @@ export default function GbmImport({ onImported }) {
           <div className="tablewrap"><table><caption className="sr">Compras y ventas estimadas</caption>
             <thead><tr><th>Acción</th><th>Emisora</th><th>Títulos</th><th>Precio estimado</th><th>Base del precio</th><th>Libro → reporte</th></tr></thead>
             <tbody>{plan.moves.map((m) => <tr key={`${m.ticker}-${m.action}`}>
-              <td>{m.action === "BUY" ? "Compra" : "Venta"} <small className="src">Estimado</small></td><th scope="row">{m.ticker}{m.new_instrument && <small className="src">Emisora nueva</small>}</th>
-              <td>{m.quantity}</td><td>{m.price}</td><td>{m.price_basis}</td><td>{m.ledger_quantity} → {m.reported_quantity}</td>
+              <td>{m.action === "BUY" ? "Compra" : "Venta"} <small className="src">{m.blocked ? "No se aplicará" : "Estimado"}</small></td><th scope="row">{m.ticker}{m.new_instrument && <small className="src">Emisora nueva</small>}</th>
+              <td>{m.quantity}</td><td>{m.price ?? "—"}</td><td>{m.blocked ?? m.price_basis}</td><td>{m.ledger_quantity} → {m.reported_quantity}</td>
             </tr>)}</tbody>
           </table></div>
-          <button type="button" disabled={busy} onClick={applySync}>{busy ? "Aplicando…" : `Aplicar ${plan.moves.length} movimiento(s) al libro`}</button>
+          <button type="button" disabled={busy || !plan.moves.some((m) => !m.blocked)} onClick={applySync}>{busy ? "Aplicando…" : `Aplicar ${plan.moves.filter((m) => !m.blocked).length} movimiento(s) al libro`}</button>
         </>}
       </section>}
       <section className="portfolio-reconciliation" aria-label="Anexar PDF de DriveWealth">
@@ -246,6 +246,7 @@ export default function GbmImport({ onImported }) {
           <button type="submit" disabled={busy || !account || !pdfFiles.length}>{busy ? "Revisando…" : "Revisar PDF"}</button>
         </form>
         {!account && pdfFiles.length > 0 && <p className="muted small">Selecciona una cuenta GBM arriba para revisar los PDF.</p>}
+        {pdfResult?.discrepancies > 0 && <p role="status" className="notice warn">{pdfResult.discrepancies} operación(es) quedaron sin anexar porque requieren revisión. Vuelve a cargar los PDF cuando tengas los que faltan.</p>}
         {pdfResult && <p role="status" className="notice">Anexado: {pdfResult.created} operación(es), {pdfResult.cash_events} dividendo(s), retención(es) o depósito(s){pdfResult.replaced ? `, ${pdfResult.replaced} movimiento(s) estimado(s) reemplazado(s)` : ""}; {pdfResult.covered} cubierta(s) por la apertura y {pdfResult.skipped_duplicates} duplicada(s) omitida(s). Revísalo en <Link href="/movimientos">Movimientos</Link>.</p>}
         {pdf && <div role="status">
           <h4>Documentos</h4>
@@ -253,7 +254,7 @@ export default function GbmImport({ onImported }) {
           <p>{Object.entries(pdf.summary).map(([key, count]) => `${STATUS_LABELS[key] ?? key}: ${count}`).join(" · ")}</p>
           <label>Mostrar
             <select value={pdfFilter} onChange={(e) => setPdfFilter(e.target.value)}>
-              <option value="VALID">Se anexarán</option><option value="COVERED">Cubiertas</option><option value="DUPLICATE">Ya anexadas</option><option value="ALL">Todas</option>
+              <option value="VALID">Se anexarán</option><option value="COVERED">Cubiertas</option><option value="DISCREPANCY">Requieren revisión</option><option value="DUPLICATE">Ya anexadas</option><option value="ALL">Todas</option>
             </select>
           </label>
           {pdfRows.length === 0 ? <p className="muted">No hay filas con este filtro.</p> : <div className="tablewrap"><table><caption className="sr">Eventos leídos de los PDF</caption>

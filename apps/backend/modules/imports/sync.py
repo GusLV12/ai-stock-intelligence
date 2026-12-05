@@ -37,6 +37,11 @@ def _validate(snapshot: PositionSnapshot) -> None:
         raise ImportError_("Este formato solo aplica a cuentas de GBM Trading USA.")
     if snapshot.synced_at:
         raise ImportError_("Este reporte ya se sincronizó con el libro.")
+    newer = PositionSnapshot.objects.filter(
+        account=snapshot.account, synced_at__isnull=False, as_of__gt=snapshot.as_of
+    )
+    if newer.exists():  # aunque no haya generado movimientos, ya es la verdad más reciente
+        raise ImportError_("Ya hay movimientos o reportes aplicados posteriores a este reporte.")
     later = Transaction.objects.filter(
         account=snapshot.account, status=Transaction.Status.CONFIRMED, executed_at__gt=snapshot.as_of
     )
@@ -61,8 +66,11 @@ def plan_snapshot_sync(snapshot: PositionSnapshot) -> dict:
         if abs(diff) <= QTY_TOLERANCE:
             continue
         if diff > 0:
-            price, how = _estimate_buy_price(line, pos, diff)
-            moves.append(_move(line.ticker, "BUY", diff, price, how, ledger_q, line.quantity, ins is None))
+            blocked = _blocked_reason(line, pos, diff)
+            price, how = (None, "") if blocked else _estimate_buy_price(line, pos, diff)
+            move = _move(line.ticker, "BUY", diff, price, how, ledger_q, line.quantity, ins is None)
+            move["blocked"] = blocked
+            moves.append(move)
         else:
             price, how = _estimate_sell_price(ins, pos, line.market_price)
             moves.append(_move(line.ticker, "SELL", -diff, price, how, ledger_q, line.quantity, False))
@@ -90,9 +98,10 @@ def plan_snapshot_sync(snapshot: PositionSnapshot) -> dict:
         "as_of": snapshot.as_of,
         "moves": moves,
         "summary": {
-            "buys": sum(m["action"] == "BUY" for m in moves),
-            "sells": sum(m["action"] == "SELL" for m in moves),
+            "buys": sum(m["action"] == "BUY" and not m["blocked"] for m in moves),
+            "sells": sum(m["action"] == "SELL" and not m["blocked"] for m in moves),
             "new_instruments": sum(m["new_instrument"] for m in moves),
+            "blocked": sum(bool(m["blocked"]) for m in moves),
         },
         "note": (
             "Movimientos estimados: la fecha es la del reporte y el precio se infiere del costo promedio "
@@ -106,13 +115,27 @@ def _move(ticker, action, quantity, price, how, ledger_q, reported_q, new_instru
         "ticker": ticker,
         "action": action,
         "quantity": str(quantity),
-        "price": str(price),
+        "price": None if price is None else str(price),
         "price_basis": how,
+        "blocked": None,
         "estimated": True,
         "ledger_quantity": str(ledger_q),
         "reported_quantity": str(reported_q),
         "new_instrument": new_instrument,
     }
+
+
+def _blocked_reason(line, pos, diff: Decimal) -> str | None:
+    """Aumentos que no se pueden explicar como una compra: split o costo implícito imposible."""
+    if pos is None or pos.quantity == 0 or line.average_cost is None:
+        return None
+    reported_cost = line.quantity * line.average_cost
+    factor = line.quantity / pos.quantity
+    if factor >= Decimal("1.5") and abs(reported_cost - pos.cost_basis) <= pos.cost_basis / 100:
+        return f"Posible split ({factor:.2f}x títulos con el mismo costo total): no se registra como compra."
+    if reported_cost - pos.cost_basis <= 0:
+        return "El costo reportado no alcanza a explicar los títulos nuevos: revisa la emisora."
+    return None
 
 
 def _estimate_buy_price(line, pos, diff: Decimal) -> tuple[Decimal, str]:
@@ -145,7 +168,8 @@ def apply_snapshot_sync(snapshot: PositionSnapshot) -> dict:
     plan = plan_snapshot_sync(snapshot)
     created = []
     # Primero las ventas: liberan lotes y no chocan con compras del mismo reporte.
-    for move in plan["moves"]:
+    skipped = {m["ticker"] for m in plan["moves"] if m["blocked"]}
+    for move in (m for m in plan["moves"] if not m["blocked"]):
         ins = _find_instrument(move["ticker"])
         if ins is None:
             ins = create_instrument_for(move["ticker"])
@@ -163,14 +187,19 @@ def apply_snapshot_sync(snapshot: PositionSnapshot) -> dict:
             raise ImportError_(f"{move['ticker']}: {exc}") from exc
         created.append({"ticker": move["ticker"], "action": move["action"], "transaction": tx.id})
     # El resultado debe coincidir en cantidades con el reporte; si no, se deshace todo.
-    bad = [r["ticker"] for r in reconcile(snapshot) if abs(r["quantity_diff"]) > QTY_TOLERANCE]
+    bad = [
+        r["ticker"]
+        for r in reconcile(snapshot)
+        if abs(r["quantity_diff"]) > QTY_TOLERANCE and r["ticker"] not in skipped
+    ]
     if bad:
         raise ImportError_("La sincronización no cuadra con el reporte: " + ", ".join(sorted(set(bad))))
     ingest_prices(
         snapshot
     )  # las emisoras nuevas ya existen: guardar sus precios del reporte (base de ventas futuras)
-    snapshot.synced_at = timezone.now()
-    snapshot.save(update_fields=["synced_at"])
+    if not skipped:  # con emisoras sin resolver el reporte sigue pendiente
+        snapshot.synced_at = timezone.now()
+        snapshot.save(update_fields=["synced_at"])
     return {"created": created, "summary": plan["summary"]}
 
 
