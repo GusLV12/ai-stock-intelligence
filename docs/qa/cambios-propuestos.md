@@ -1,8 +1,20 @@
 # Cambios que se deben hacer (portafolio y anexión)
 
-Estado al 2026-12-05. Nada de lo listado aquí está corregido todavía.
+Las tablas de abajo describen cada fallo tal como se encontró el 2026-12-05. Estado actual:
 
-**Recomendación: no aplicar el XLSX ni los PDF a la base real hasta resolver el bloque A.**
+| Punto | Estado | Detalle |
+|---|---|---|
+| A1–A5, A8 | Corregido | Regresiones en `modules/imports/test_regresiones_auditoria.py` |
+| A3, A6, A7 | Corregido | `test_regresiones_sync.py`. A6 y A7 se muestran como «No se aplicará»; no hay captura manual de splits |
+| B1–B4 | Corregido | `modules/portfolio/test_regresiones_cifras.py`. En B2 la marca va en «pendientes»; no se agregó columna de origen |
+| B5 | Pendiente | Depende de D1 |
+| C1–C3 | Corregido | El efectivo se exporta solo en JSON; el CSV sigue siendo de operaciones |
+| C4 | Corregido | La reversa conserva `LotDisposal`; solo cuentan las de ventas confirmadas (`test_efectivo_reversa.py`). Sin migración |
+| C5, C6, D1–D3, E | Pendiente | Esperan decisión |
+
+Verificado tras las correcciones: caja negra sintética 46/46, e2e 32/32, `eslint` y `ruff check` sin errores, y ensayo sobre una copia
+de la base real con el mismo resultado que antes (6 movimientos del XLSX, 21 operaciones y 80 eventos de efectivo de los PDF). La caja
+negra todavía no tiene casos propios para A1–A8.
 
 ## Cómo leer
 
