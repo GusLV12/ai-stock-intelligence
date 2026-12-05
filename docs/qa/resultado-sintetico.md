@@ -1,4 +1,4 @@
-# Resultado de la corrida de caja negra (2026-12-01 00:05 UTC)
+# Resultado de la corrida de caja negra (2026-12-05 23:34 UTC)
 
 Casos: 46 · Aprobados: 46 · Fallidos: 0
 
@@ -21,7 +21,7 @@ Casos: 46 · Aprobados: 46 · Fallidos: 0
 | BB-18 | RF-25 | un reporte anterior a movimientos registrados no se sincroniza | True | True | ✅ |
 | BB-19 | RF-21 | plan del reporte 2: compra AAA, ventas BBB y CCC, emisora nueva DDD | {'AAA': ('BUY', '1', '135'), 'BBB': ('SELL', '2.5', '19'), 'CCC': ('SELL', '1.23456789', '55'), 'DDD': ('BUY', '2', '30')} | {'BBB': ('SELL', '2.5', '19'), 'CCC': ('SELL', '1.23456789', '55'), 'AAA': ('BUY', '1', '135'), 'DDD': ('BUY', '2', '30')} | ✅ |
 | BB-19 | RF-22 | al aplicar, cantidades del libro = reporte 2 (sin diferencias) | {'ok'} | {'ok'} | ✅ |
-| BB-19 | RF-22 | las ventas pendientes quedan aplicadas al libro | {'sincronizada'} | {'sincronizada'} | ✅ |
+| BB-19 | RF-22 | las bajas quedan explicadas por ventas estimadas del libro | {'estimada'} | {'estimada'} | ✅ |
 | BB-20 | RF-31 | BBB: costo FIFO 51.25, ingreso 47.50, resultado −3.75 | ('51.25', '47.5', '-3.75') | ('51.25', '47.5', '-3.75') | ✅ |
 | BB-20 | RF-31 | CCC: costo 61.7283945, ingreso 67.90123395, resultado 6.17283945 | 61.72839450/67.90123395/6.17283945 | 61.7283945000000/67.9012339500000/6.1728394500000 | ✅ |
 | BB-21 | RF-27 | una diferencia de 1e-8 títulos no genera movimientos | [] | [] | ✅ |

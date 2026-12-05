@@ -435,8 +435,8 @@ def run_synthetic(c, other):
     check(
         "BB-19",
         "RF-22",
-        "las ventas pendientes quedan aplicadas al libro",
-        {"sincronizada"},
+        "las bajas quedan explicadas por ventas estimadas del libro",
+        {"estimada"},
         {p["status"] for p in pend["pending"]} if s_pd == 200 else None,
     )
 
