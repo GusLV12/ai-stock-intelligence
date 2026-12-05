@@ -137,3 +137,28 @@ class LotDisposal(models.Model):
     @property
     def realized_pnl(self):
         return self.net_proceeds - self.cost_basis
+
+
+class StockSplit(models.Model):
+    """Split (o split inverso) de una emisora en una cuenta: multiplica los títulos de los lotes abiertos sin
+    cambiar su costo total. `lots_before` guarda las cantidades previas para poder revertirlo exactamente."""
+
+    account = models.ForeignKey(InvestmentAccount, on_delete=models.PROTECT, related_name="splits")
+    instrument = models.ForeignKey(Instrument, on_delete=models.PROTECT, related_name="splits")
+    ratio = models.DecimalField(**QTY)  # títulos nuevos por cada título anterior (2 = 2:1; 0.1 = 1:10)
+    effective_at = models.DateTimeField()
+    lots_before = models.JSONField()
+    status = models.CharField(
+        max_length=10, choices=Transaction.Status.choices, default=Transaction.Status.CONFIRMED
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    reversed_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ImmutableQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["effective_at", "id"]
+        constraints = [models.CheckConstraint(condition=Q(ratio__gt=0), name="split_ratio_positive")]
+
+    def delete(self, *args, **kwargs):
+        raise models.ProtectedError("Un split no se borra; use una reversa.", {self})

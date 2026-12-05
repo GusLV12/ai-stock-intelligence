@@ -7,7 +7,7 @@ Este es el resultado CONTABLE. El cálculo fiscal (MXN, costo promedio actualiza
 
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 
 from django.db import transaction as db_transaction
 from django.utils import timezone
@@ -15,7 +15,7 @@ from django.utils import timezone
 from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument
 
-from .models import CashEvent, LotDisposal, TaxLot, Transaction
+from .models import CashEvent, LotDisposal, StockSplit, TaxLot, Transaction
 
 ZERO = Decimal(0)
 MONEY_PLACES = Decimal(1).scaleb(-10)
@@ -52,6 +52,14 @@ def _check_later_sales(account: InvestmentAccount, instrument: Instrument, execu
         executed_at__gt=executed_at,
     ).exists():
         raise LedgerError("Hay ventas posteriores; no se puede insertar esta operación sin reconstruir FIFO.")
+    if _splits(account, instrument).filter(effective_at__gt=executed_at).exists():
+        raise LedgerError("Hay un split posterior; no se puede insertar una operación anterior a él.")
+
+
+def _splits(account, instrument):
+    return StockSplit.objects.filter(
+        account=account, instrument=instrument, status=Transaction.Status.CONFIRMED
+    )
 
 
 @db_transaction.atomic
@@ -227,6 +235,8 @@ def reverse_transaction(tx: Transaction) -> Transaction:
     tx = Transaction.objects.select_for_update().get(pk=tx.pk)
     if tx.status == Transaction.Status.REVERSED:
         raise LedgerError("El movimiento ya fue revertido.")
+    if _splits(tx.account, tx.instrument).filter(effective_at__gte=tx.executed_at).exists():
+        raise LedgerError("Hay un split posterior; revierte primero el split.")
     if tx.operation == Transaction.Operation.BUY:
         lot = TaxLot.objects.select_for_update().get(transaction=tx)
         if lot.quantity_remaining != lot.quantity_acquired:
@@ -295,3 +305,61 @@ def ledger_cash(account: InvestmentAccount, currency: str = "USD") -> dict:
         short = short or total < -CASH_SLACK
     complete = deposits and not incomplete and not short
     return {"amount": total.quantize(MONEY_PLACES), "complete": complete}
+
+
+@db_transaction.atomic
+def record_split(
+    *, account: InvestmentAccount, instrument: Instrument, ratio: Decimal, effective_at: datetime
+) -> StockSplit:
+    if ratio <= 0 or ratio == 1:
+        raise LedgerError("La razón del split debe ser positiva y distinta de 1.")
+    if _splits(account, instrument).filter(effective_at__gte=effective_at).exists():
+        raise LedgerError("Ya hay un split registrado en esa fecha o después.")
+    if Transaction.objects.filter(
+        account=account, instrument=instrument, status=Transaction.Status.CONFIRMED,
+        executed_at__gt=effective_at,
+    ).exists():  # fmt: skip
+        raise LedgerError("Hay operaciones posteriores al split; revierte esas primero.")
+    lots = list(
+        TaxLot.objects.select_for_update().filter(
+            account=account, instrument=instrument, quantity_remaining__gt=0
+        )
+    )
+    if not lots:
+        raise LedgerError("No hay títulos de esta emisora para aplicar un split.")
+    step = Decimal(1).scaleb(-instrument.quantity_scale)
+    before = []
+    for lot in lots:
+        before.append([lot.id, str(lot.quantity_acquired), str(lot.quantity_remaining)])
+        lot.quantity_acquired = (lot.quantity_acquired * ratio).quantize(step, rounding=ROUND_DOWN)
+        lot.quantity_remaining = (lot.quantity_remaining * ratio).quantize(step, rounding=ROUND_DOWN)
+        if lot.quantity_acquired <= 0:
+            raise LedgerError("Con esa razón un lote quedaría sin títulos.")
+        lot.save(update_fields=["quantity_acquired", "quantity_remaining"])
+    return StockSplit.objects.create(
+        account=account, instrument=instrument, ratio=ratio, effective_at=effective_at, lots_before=before
+    )
+
+
+@db_transaction.atomic
+def reverse_split(split: StockSplit) -> StockSplit:
+    split = StockSplit.objects.select_for_update().get(pk=split.pk)
+    if split.status == Transaction.Status.REVERSED:
+        raise LedgerError("El split ya fue revertido.")
+    later = Transaction.objects.filter(
+        account=split.account, instrument=split.instrument, status=Transaction.Status.CONFIRMED,
+        executed_at__gt=split.effective_at,
+    )  # fmt: skip
+    if (
+        later.exists()
+        or _splits(split.account, split.instrument).filter(effective_at__gt=split.effective_at).exists()
+    ):
+        raise LedgerError("Hay movimientos posteriores al split; revierte esos primero.")
+    for lot_id, acquired, remaining in split.lots_before:
+        TaxLot.objects.filter(pk=lot_id).update(
+            quantity_acquired=Decimal(acquired), quantity_remaining=Decimal(remaining)
+        )
+    split.status = Transaction.Status.REVERSED
+    split.reversed_at = timezone.now()
+    split.save(update_fields=["status", "reversed_at"])
+    return split

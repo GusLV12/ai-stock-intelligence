@@ -12,7 +12,7 @@ from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument, InstrumentIdentifier
 
 from .fiscal import sales_for_year, year_summary
-from .models import CashEvent, LotDisposal, TaxLot, Transaction
+from .models import CashEvent, LotDisposal, StockSplit, TaxLot, Transaction
 from .services import LedgerError, get_position, record_buy, record_sell
 
 
@@ -76,7 +76,7 @@ class MovementsView(APIView):
     """Historial unificado: compras, ventas, dividendos, retenciones y depósitos. Solo lectura.
     Filtros: account, type (BUY, SELL, DIVIDEND, WITHHOLDING, DEPOSIT, WITHDRAWAL), ticker, limit, offset."""
 
-    TYPES = {"BUY", "SELL", "DIVIDEND", "WITHHOLDING", "DEPOSIT", "WITHDRAWAL"}
+    TYPES = {"BUY", "SELL", "DIVIDEND", "WITHHOLDING", "DEPOSIT", "WITHDRAWAL", "SPLIT"}
 
     def get(self, request):
         params = request.query_params
@@ -98,14 +98,21 @@ class MovementsView(APIView):
 
         txs = Transaction.objects.filter(account__owner=request.user)
         cash = CashEvent.objects.filter(account__owner=request.user)
+        splits = StockSplit.objects.filter(account__owner=request.user)
         if account:
             txs, cash = txs.filter(account_id=account), cash.filter(account_id=account)
+            splits = splits.filter(account_id=account)
         if ticker:
             ids = InstrumentIdentifier.objects.filter(kind="TICKER", value__iexact=ticker).values(
                 "instrument_id"
             )
             txs, cash = txs.filter(instrument_id__in=ids), cash.filter(instrument_id__in=ids)
-        if kind in ("BUY", "SELL"):
+            splits = splits.filter(instrument_id__in=ids)
+        if kind and kind != "SPLIT":
+            splits = splits.none()
+        if kind == "SPLIT":
+            txs, cash = txs.none(), cash.none()
+        elif kind in ("BUY", "SELL"):
             txs, cash = txs.filter(operation=kind), cash.none()
         elif kind:
             txs, cash = txs.none(), cash.filter(kind=kind)
@@ -138,6 +145,16 @@ class MovementsView(APIView):
                     "date": e.occurred_at, "quantity": None, "price": None, "fees": None,
                     "amount": _n(e.signed_amount), "currency": e.currency, "origin": e.origin,
                     "estimated": False, "status": e.status, "reference": e.broker_reference,
+                }
+            )  # fmt: skip
+        for sp in splits:
+            rows.append(
+                {
+                    "id": f"S{sp.id}", "type": "SPLIT", "account": sp.account_id,
+                    "ticker": tickers.get(sp.instrument_id), "instrument_name": names.get(sp.instrument_id),
+                    "date": sp.effective_at, "quantity": _n(sp.ratio), "price": None, "fees": None,
+                    "amount": None, "currency": None, "origin": "MANUAL", "estimated": False,
+                    "status": sp.status, "reference": "",
                 }
             )  # fmt: skip
         rows.sort(key=lambda r: (r["date"], r["id"]), reverse=True)
