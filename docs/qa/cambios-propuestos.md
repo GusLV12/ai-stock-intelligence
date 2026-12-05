@@ -10,7 +10,10 @@ Las tablas de abajo describen cada fallo tal como se encontró el 2026-12-05. Es
 | B5 | Pendiente | Depende de D1 |
 | C1–C3 | Corregido | El efectivo se exporta solo en JSON; el CSV sigue siendo de operaciones |
 | C4 | Corregido | La reversa conserva `LotDisposal`; solo cuentan las de ventas confirmadas (`test_efectivo_reversa.py`). Sin migración |
-| C5, C6, D1–D3, E | Pendiente | Esperan decisión |
+| Ventas pendientes | Corregido | El estado depende de las ventas del libro (`test_pendientes_resueltas.py`) |
+| E (parcial) | Hecho | Captura y reversa en `/movimientos`, splits, formato `es-MX`; criterio «sin duplicados» (`test_movimientos_manuales.py`) |
+| C5 | Se mantiene | Un PDF no vuelve a anexar lo revertido; se puede capturar a mano |
+| C6, D1, D3, resto de E | Pendiente | Esperan decisión. Auditoría de módulos en `auditoria-modulos.md` |
 
 Verificado tras las correcciones: caja negra sintética 46/46, e2e 32/32, `eslint` y `ruff check` sin errores, y ensayo sobre una copia
 de la base real con el mismo resultado que antes (6 movimientos del XLSX, 21 operaciones y 80 eventos de efectivo de los PDF). La caja
