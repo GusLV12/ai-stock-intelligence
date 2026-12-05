@@ -115,3 +115,23 @@ test("Movimientos marca lo estimado y lo revertido", async ({ page }) => {
   await expect(page.getByText("Revertido", { exact: true })).toBeVisible();
   await expect(page.getByText("2 movimiento(s); mostrando 2.")).toBeVisible();
 });
+
+test("Movimientos permite capturar, evita duplicados y revierte (base temporal)", async ({ page }) => {
+  await login(page);
+  await page.goto("/movimientos");
+  await page.getByRole("button", { name: "Capturar movimiento" }).click();
+  const form = page.getByRole("form", { name: "Capturar movimiento" });
+  const fill = async () => {
+    await form.getByRole("combobox", { name: /^Movimiento/ }).selectOption("DEPOSIT");
+    await form.getByLabel("Fecha").fill("2026-03-02");
+    await form.getByLabel("Importe (USD)").fill("123.45");
+    await form.getByRole("button", { name: "Guardar movimiento" }).click();
+  };
+  await fill();
+  await expect(form.getByRole("status")).toContainText("registrada en el libro");
+  await fill();
+  await expect(form.getByRole("alert")).toContainText("Ya existe un movimiento igual");
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: /^Revertir Depósito/ }).first().click();
+  await expect(page.getByText("Revertido", { exact: true }).first()).toBeVisible();
+});
