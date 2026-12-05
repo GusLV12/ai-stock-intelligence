@@ -215,7 +215,7 @@ def reconcile_cash(snapshot: PositionSnapshot) -> dict:
             "status": "no_comparable",
             "reported": str(reported),
             **_cash_ledger(ledger),
-            "reason": "El libro tiene saldo de apertura o movimientos estimados; su efectivo no es comparable.",
+            "reason": "El historial del libro no explica el saldo (apertura, estimados o faltan depósitos); no es comparable.",
         }
     status = "ok" if abs(reported - ledger["amount"]) <= CASH_TOLERANCE else "diferencia"
     return {"status": status, "reported": str(reported), **_cash_ledger(ledger)}

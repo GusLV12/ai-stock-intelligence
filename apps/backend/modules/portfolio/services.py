@@ -19,6 +19,7 @@ from .models import CashEvent, LotDisposal, TaxLot, Transaction
 
 ZERO = Decimal(0)
 MONEY_PLACES = Decimal(1).scaleb(-10)
+CASH_SLACK = Decimal("0.05")  # redondeos del broker
 
 
 class LedgerError(ValueError):
@@ -267,17 +268,26 @@ def reverse_cash_event(event: CashEvent) -> CashEvent:
 
 def ledger_cash(account: InvestmentAccount, currency: str = "USD") -> dict:
     """Efectivo que implica el libro: depósitos + dividendos − retenciones − retiros + ventas netas −
-    compras. `complete` es False si hay aperturas o movimientos inferidos de un reporte: sin las
-    aportaciones reales anteriores, ese saldo no es comparable con el efectivo del broker."""
-    total = ZERO
+    compras. `complete` solo es True si el historial puede explicar el saldo: sin aperturas ni movimientos
+    estimados, con depósitos registrados y sin que el efectivo haya quedado negativo en ningún momento
+    (señal de aportaciones que faltan). Si no, el saldo no es comparable con el del broker."""
+    flows, incomplete, deposits = [], False, False
     for ev in CashEvent.objects.filter(
         account=account, currency=currency, status=Transaction.Status.CONFIRMED
     ):
-        total += ev.signed_amount
-    txs = Transaction.objects.filter(account=account, currency=currency, status=Transaction.Status.CONFIRMED)
-    incomplete = False
-    for t in txs:
+        flows.append((ev.occurred_at, ev.signed_amount))
+        deposits = deposits or ev.kind == CashEvent.Kind.DEPOSIT
+    for t in Transaction.objects.filter(
+        account=account, currency=currency, status=Transaction.Status.CONFIRMED
+    ):
         gross = t.quantity * t.price_per_unit
-        total += gross - t.fees if t.operation == Transaction.Operation.SELL else -(gross + t.fees)
+        amount = gross - t.fees if t.operation == Transaction.Operation.SELL else -(gross + t.fees)
+        flows.append((t.executed_at, amount))
         incomplete = incomplete or t.origin in (Transaction.Origin.OPENING, Transaction.Origin.SNAPSHOT)
-    return {"amount": total.quantize(MONEY_PLACES), "complete": not incomplete}
+    total, short = ZERO, False
+    # En un mismo instante, primero las entradas.
+    for _, amount in sorted(flows, key=lambda f: (f[0], f[1] < 0)):
+        total += amount
+        short = short or total < -CASH_SLACK
+    complete = deposits and not incomplete and not short
+    return {"amount": total.quantize(MONEY_PLACES), "complete": complete}

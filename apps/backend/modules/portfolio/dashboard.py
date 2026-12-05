@@ -36,10 +36,11 @@ def build_dashboard(user, account_ids=None) -> dict:
 
     rows, observed = [], []
     for r in _positions_for(user, account_ids=account_ids):
-        mp = latest_price(_instrument(r["instrument"]))
+        closed = r["quantity"] == 0  # solo aporta resultado realizado: no necesita precio ni es una posición
+        mp = None if closed else latest_price(_instrument(r["instrument"]))
         cost = r["cost_basis"]
         price = mp.price if mp else None
-        value = (r["quantity"] * price) if price is not None else None
+        value = ZERO if closed else (r["quantity"] * price) if price is not None else None
         if mp:
             observed.append(mp)
         rows.append(
@@ -65,7 +66,7 @@ def build_dashboard(user, account_ids=None) -> dict:
         t = totals[row["currency"]]
         t["cost_basis"] += row["cost_basis"]
         t["realized_pnl"] += row["realized_pnl"]
-        if row["market_value"] is not None:
+        if row["market_value"] is not None and row["quantity"] > 0:
             t["market_value"] += row["market_value"]
             t["priced_cost_basis"] += row["cost_basis"]
             t["priced_count"] += 1
@@ -144,6 +145,8 @@ def build_dashboard(user, account_ids=None) -> dict:
     total_mv = {cur: t["market_value"] for cur, t in totals.items()}
     positions = []
     for row in sorted(rows, key=lambda x: x["market_value"] or ZERO, reverse=True):
+        if row["quantity"] == 0:
+            continue
         mv = row["market_value"]
         positions.append(
             {

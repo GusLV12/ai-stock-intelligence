@@ -57,6 +57,11 @@ def money_weighted_return(
             "xirr_pct": None,
             "reason": "No evaluable: hay saldo de apertura sin fechas reales de compra.",
         }
+    if any(t.origin == "SNAPSHOT" for t in txs):
+        return {
+            "xirr_pct": None,
+            "reason": "No evaluable: hay movimientos estimados (fecha y precio inferidos del reporte).",
+        }
     if not priced_all or terminal_value is None:
         return {"xirr_pct": None, "reason": "No evaluable: hay posiciones sin precio."}
     if terminal_at < txs[-1].executed_at:

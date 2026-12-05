@@ -26,7 +26,7 @@ DELAY_NOTE = "Cierres diarios de un proveedor gratuito: no son tiempo real y pue
 def _held_instrument_ids(user):
     """Mismos pares del libro que _positions_for, sin cargar valoraciones para un selector."""
     return set(
-        TaxLot.objects.filter(account__owner=user)
+        TaxLot.objects.filter(account__owner=user, quantity_remaining__gt=0)
         .exclude(instrument__asset_class="CASH")
         .values_list("instrument_id", flat=True)
         .distinct()

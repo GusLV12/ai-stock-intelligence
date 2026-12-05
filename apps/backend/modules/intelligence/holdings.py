@@ -57,6 +57,8 @@ def load_holdings(user, account_ids=None) -> dict:
 
     holdings, unpriced, unconverted = [], [], []
     for r in _positions_for(user, account_ids=account_ids):
+        if r["quantity"] == 0:  # ya vendida: no es exposición ni "sin precio"
+            continue
         ins = instruments[r["instrument"]]
         acc = accounts[r["account"]]
         mp = latest_price(ins)
