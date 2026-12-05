@@ -71,7 +71,7 @@ Portafolio (ver `docs/qa/`):
 - Hecho: XLSX → libro, PDF DriveWealth → libro, efectivo, splits, captura y reversa en `/movimientos`, caja negra (`tests/blackbox`).
 - **No duplicar** (preferencia del usuario): un movimiento idéntico se rechaza salvo petición expresa; lo capturado no se vuelve a anexar desde PDF.
 - La base real todavía **no** tiene aplicado el XLSX ni los PDF. Los estados de cuenta del usuario están completos desde jun 2026; antes solo hay confirmaciones parciales. «Empezar desde un estado de cuenta» solo se ensayó con un script sobre una copia; falta construirlo.
-- Abiertos: errores 500 con entradas inválidas y en liquidez de cartera (`docs/qa/auditoria-modulos.md`); decisiones sobre efectivo en dashboard/MCP/asistente y avisos de compras entre reportes.
+- Abiertos: riesgos por lectura y exactitud financiera sin verificar (`docs/qa/auditoria-modulos.md`); decisiones sobre efectivo en dashboard/MCP/asistente y avisos de compras entre reportes.
 
 Resto del proyecto:
 

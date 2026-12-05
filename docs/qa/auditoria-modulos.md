@@ -10,6 +10,12 @@ se ejecutó se marca como tal. No se probaron proveedores en línea, Ollama, Qli
 Estados: **Falla** (reproducido) · **Riesgo por lectura** (visto en código, sin reproducir) · **Sin hallazgos en lo probado** ·
 **No verificado**.
 
+## Actualización: errores 500 corregidos
+
+F1 a F4 están corregidos (`modules/core/requests.py`, `technical/liquidity_api.py`, `intelligence/shocks_api.py`; regresiones en
+`modules/core/test_entradas_invalidas.py`). La misma sonda sobre las 88 rutas pasó de 23 problemas a **0**. Las tablas de abajo
+describen lo encontrado antes de corregir. Los riesgos por lectura y lo no verificado siguen abiertos.
+
 ## Resumen
 
 | Módulo | Estado | Lo principal |
