@@ -20,8 +20,8 @@ Django 6 + DRF (`apps/backend`), Next.js 16 JS (`apps/web`, lee `apps/web/AGENTS
 | Módulo | Qué hace |
 |---|---|
 | `accounts`, `instruments` | Cuentas de inversión, emisoras (`Instrument.research_only` las oculta de API/screener) |
-| `portfolio` | Libro de transacciones, lotes FIFO, XIRR solo si es evaluable, centro fiscal preliminar |
-| `imports` | CSV canónico y snapshot XLSX de GBM (conciliación, saldo de apertura). PDFs pendientes |
+| `portfolio` | Libro de transacciones, lotes FIFO, efectivo y dividendos (`CashEvent`), splits, reversas (nunca se borra), XIRR solo si es evaluable, centro fiscal preliminar |
+| `imports` | CSV canónico; XLSX de GBM que actualiza el libro con movimientos estimados (`sync.py`); PDF de DriveWealth que se anexan (`drivewealth_ledger.py`); captura manual sin duplicados (`manual.py`) |
 | `pricing` | Precios/FX con procedencia y cadena de proveedores (Twelve Data/Banxico → Yahoo no oficial) con cortacircuito; `DailyClose` OHLCV + `adj_close` |
 | `valuations` | DCF, sensibilidad, DDM, múltiplos, Reverse DCF, ASI Fair Value |
 | `calculators` | CAGR, FX, TWR, dividendos, precio máximo de compra |
@@ -65,11 +65,19 @@ Comandos de gestión útiles: `refresh_market_data`, `refresh_price_history --ra
 - Qlib real: `workers/qlib/.venv311` (Python 3.11); LightGBM: `workers/qlib/.venv`. Qlib, Ollama y Docker no caben a la vez en RAM.
 - El gráfico (lightweight-charts) falla con fechas duplicadas: deduplicar.
 
-## Estado (2026-11-15)
+## Estado (2026-12-05)
+
+Portafolio (ver `docs/qa/`):
+- Hecho: XLSX → libro, PDF DriveWealth → libro, efectivo, splits, captura y reversa en `/movimientos`, caja negra (`tests/blackbox`).
+- **No duplicar** (preferencia del usuario): un movimiento idéntico se rechaza salvo petición expresa; lo capturado no se vuelve a anexar desde PDF.
+- La base real todavía **no** tiene aplicado el XLSX ni los PDF. Los estados de cuenta del usuario están completos desde jun 2026; antes solo hay confirmaciones parciales. «Empezar desde un estado de cuenta» solo se ensayó con un script sobre una copia; falta construirlo.
+- Abiertos: errores 500 con entradas inválidas y en liquidez de cartera (`docs/qa/auditoria-modulos.md`); decisiones sobre efectivo en dashboard/MCP/asistente y avisos de compras entre reportes.
+
+Resto del proyecto:
 
 Etapas 0–12 con trabajo entregado. Pendiente:
 - Etapa 0 hecha: e2e con Playwright en `tests/e2e` (`npm test`, base temporal ficticia, login 1 vez por el límite 5/min) y `docs/runbooks/segunda-pc.md`. Faltan fixtures de datos para pruebas financieras.
-- Lectores PDF de GBM/Mercado Pago (requieren documentos reales).
+- Lector PDF de Mercado Pago (requiere documentos reales).
 - SEC EDGAR: `ingest_sec_financials` construido y probado con respuestas simuladas; falta la prueba en vivo (el usuario debe definir `SEC_CONTACT` en su `.env`; no usar su email sin aprobación). Solo 10-K US-GAAP; 20-F y ETF no soportados.
 - Pruebas en vivo con Twelve Data/Banxico (claves del usuario).
 - Contenedores y respaldo/restauración en PostgreSQL 17 verificados con Docker real (ver runbook despliegue-remoto); faltan perfiles `mcp`/`inference`, dominio real (Let's Encrypt) e IdP real.
