@@ -8,7 +8,7 @@ from datetime import UTC
 from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import InstrumentIdentifier
 from modules.portfolio.api import _csv_text
-from modules.portfolio.models import CashEvent, Transaction
+from modules.portfolio.models import CashEvent, StockSplit, Transaction
 
 from .services import COLUMNS, _s
 
@@ -73,5 +73,15 @@ def export_json(account: InvestmentAccount) -> str:
         "account": {"name": account.name, "broker": account.broker, "base_currency": account.base_currency},
         "transactions": list(_rows(account)),
         "cash_events": list(_cash_rows(account)),
+        "splits": [
+            {
+                "ticker": s.instrument.identifiers.filter(kind="TICKER")
+                .values_list("value", flat=True)
+                .first(),
+                "ratio": _s(s.ratio),
+                "effective_at": s.effective_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+            }
+            for s in StockSplit.objects.filter(account=account, status=Transaction.Status.CONFIRMED)
+        ],
     }
     return json.dumps(payload, ensure_ascii=False, indent=2)

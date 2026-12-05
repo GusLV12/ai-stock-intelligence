@@ -13,15 +13,16 @@ Reglas para no duplicar ni inventar:
 """
 
 import hashlib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, time
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.db import transaction as db_transaction
+from django.db.models import Max
 
 from modules.accounts.models import InvestmentAccount
-from modules.portfolio.models import CashEvent, Transaction
+from modules.portfolio.models import CashEvent, StockSplit, Transaction
 from modules.portfolio.services import (
     LedgerError,
     record_buy,
@@ -216,13 +217,37 @@ def classify_events(account: InvestmentAccount, events: list[dict]) -> list[dict
     for ticker, trade_events in by_ticker.items():
         ins = _find_instrument(ticker)
         txs = list(confirmed.filter(instrument=ins)) if ins else []
-        _classify_ticker(trade_events, txs, existing, synced, cover_at, verdict)
+        _mark_captured(trade_events, txs, existing, verdict)
+        split_at = (
+            StockSplit.objects.filter(
+                account=account, instrument=ins, status=Transaction.Status.CONFIRMED
+            ).aggregate(last=Max("effective_at"))["last"]
+            if ins
+            else None
+        )
+        _classify_ticker(trade_events, txs, existing, synced, cover_at, verdict, split_at)
 
+    captured_cash = Counter(
+        (e.kind, e.amount.normalize(), e.occurred_at.astimezone(NY).date(), e.instrument_id)
+        for e in CashEvent.objects.filter(account=account, status=Transaction.Status.CONFIRMED).exclude(
+            broker_reference__startswith="DW-"
+        )
+    )
     rows = []
     for event in events:
         if event["kind"] == "CASH":
+            ins = _find_instrument(event["ticker"]) if event["ticker"] else None
+            key = (
+                event["cash_kind"],
+                Decimal(event["amount"]).normalize(),
+                _at(event).astimezone(NY).date(),
+                ins.id if ins else None,
+            )
             if event["reference"] in existing:
                 status, message, replaces = "DUPLICATE", "Ya anexado al libro.", []
+            elif captured_cash[key] > 0:
+                captured_cash[key] -= 1
+                status, message, replaces = "DUPLICATE", "Ya está en el libro (capturado a mano).", []
             else:
                 status, message, replaces = "VALID", "", []
         else:
@@ -245,11 +270,41 @@ def _net(events: list[dict]) -> Decimal:
     return sum((_signed(e["operation"], Decimal(e["quantity"])) for e in events), ZERO)
 
 
-def _classify_ticker(events, txs, existing, synced, cover_at, verdict) -> None:
+def _mark_captured(events, txs, existing, verdict) -> None:
+    """Lo que ya se capturó a mano o por CSV (sin referencia de PDF) no se anexa otra vez."""
+    cents = Decimal("0.0001")
+    captured = Counter(
+        (
+            t.operation,
+            t.quantity.quantize(Q8),
+            t.price_per_unit.quantize(cents),
+            t.executed_at.astimezone(NY).date(),
+        )
+        for t in txs
+        if t.origin in ("MANUAL", "IMPORT") and not t.broker_reference.startswith("DW-")
+    )
+    for event in events:
+        if event["reference"] in existing:
+            continue
+        key = (
+            event["operation"],
+            Decimal(event["quantity"]).quantize(Q8),
+            Decimal(event["price"]).quantize(cents),
+            _at(event).astimezone(NY).date(),
+        )
+        if captured[key] > 0:
+            captured[key] -= 1
+            message = "Ya está en el libro (capturada a mano o por CSV)."
+            verdict[event["reference"]] = ("DUPLICATE", message, [])
+
+
+def _classify_ticker(events, txs, existing, synced, cover_at, verdict, split_at=None) -> None:
     """Dictamina las operaciones de una emisora simulando el libro que resultaría."""
     opening = max((t.executed_at for t in txs if t.origin == "OPENING"), default=None)
     estimated = [t for t in txs if t.origin == "SNAPSHOT"]
     for event in events:
+        if event["reference"] in verdict:
+            continue
         if event["reference"] in existing:
             verdict[event["reference"]] = ("DUPLICATE", "Ya anexada al libro.", [])
         elif opening and _at(event) <= opening:
@@ -279,6 +334,12 @@ def _classify_ticker(events, txs, existing, synced, cover_at, verdict) -> None:
     for e in pending:
         ref = e["reference"]
         if ref in verdict:
+            continue
+        if split_at and _at(e) < split_at:
+            message = (
+                f"Hay un split posterior ({split_at.date()}); no se inserta una operación anterior a él."
+            )
+            verdict[ref] = ("DISCREPANCY", message, [])
             continue
         if last_sale and _at(e) < last_sale:
             message = (

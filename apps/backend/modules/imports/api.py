@@ -15,6 +15,8 @@ from modules.accounts.models import InvestmentAccount
 from .drivewealth import preview_drivewealth
 from .drivewealth_ledger import preview_drivewealth_batch
 from .exports import export_csv, export_json
+from .manual import TYPES as MOVEMENT_TYPES
+from .manual import register_movement, reverse_movement
 from .models import ImportBatch, PositionSnapshot
 from .pending import pending_sales
 from .services import ImportError_, confirm_import, preview_import
@@ -285,6 +287,52 @@ class DriveWealthImportView(APIView):
         except ImportError_ as exc:
             raise serializers.ValidationError({"detail": str(exc)}) from exc
         return Response({**_batch_data(batch), "documents": documents}, status=status.HTTP_201_CREATED)
+
+
+class MovementSerializer(serializers.Serializer):
+    account = serializers.IntegerField()
+    type = serializers.ChoiceField(choices=MOVEMENT_TYPES)
+    date = serializers.DateField()
+    ticker = serializers.CharField(required=False, allow_blank=True, max_length=20)
+    quantity = serializers.DecimalField(
+        required=False, max_digits=38, decimal_places=18, min_value=Decimal("1e-8")
+    )
+    price = serializers.DecimalField(required=False, max_digits=38, decimal_places=10, min_value=Decimal(0))
+    fees = serializers.DecimalField(required=False, max_digits=38, decimal_places=10, min_value=Decimal(0))
+    amount = serializers.DecimalField(
+        required=False, max_digits=38, decimal_places=10, min_value=Decimal("0.0001")
+    )
+    ratio = serializers.DecimalField(
+        required=False, max_digits=38, decimal_places=18, min_value=Decimal("0.000001")
+    )
+    allow_identical = serializers.BooleanField(required=False, default=False)
+
+
+class MovementCreateView(APIView):
+    """Captura manual de compras, ventas, efectivo y splits."""
+
+    def post(self, request):
+        ser = MovementSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        account = _own_account(request, ser.validated_data["account"])
+        try:
+            ref = register_movement(account, ser.validated_data)
+        except ValueError as exc:
+            raise serializers.ValidationError({"detail": str(exc)}) from exc
+        return Response({"id": ref}, status=status.HTTP_201_CREATED)
+
+
+class MovementReverseView(APIView):
+    """Corrige un movimiento sin borrarlo."""
+
+    def post(self, request, ref):
+        try:
+            reverse_movement(request.user, ref)
+        except LookupError as exc:
+            raise NotFound(str(exc)) from exc
+        except ValueError as exc:
+            raise serializers.ValidationError({"detail": str(exc)}) from exc
+        return Response({"id": ref, "status": "REVERSED"})
 
 
 class SnapshotSyncPlanView(APIView):

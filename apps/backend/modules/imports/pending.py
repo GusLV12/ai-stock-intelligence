@@ -10,7 +10,7 @@ from decimal import Decimal
 from itertools import pairwise
 from zoneinfo import ZoneInfo
 
-from modules.portfolio.models import Transaction
+from modules.portfolio.models import StockSplit, Transaction
 
 from .models import PositionSnapshot
 from .snapshots import QTY_TOLERANCE
@@ -38,6 +38,8 @@ def pending_sales(account):
             difference = old - new
             if difference <= QTY_TOLERANCE:
                 continue
+            if (ticker, True) in _split_between(account, ticker, previous.as_of, current.as_of):
+                continue  # un split inverso reduce títulos sin vender nada
             covered, estimated = _consume(sales.get(ticker, []), difference, previous.as_of, current.as_of)
             remaining = difference - covered
             if remaining <= QTY_TOLERANCE:
@@ -65,6 +67,19 @@ def pending_sales(account):
                 }
             )
     return pending
+
+
+def _split_between(account, ticker, start, end) -> set:
+    found = StockSplit.objects.filter(
+        account=account,
+        status=Transaction.Status.CONFIRMED,
+        instrument__identifiers__kind="TICKER",
+        instrument__identifiers__value__iexact=ticker,
+        effective_at__gt=start,
+        effective_at__lte=end,
+        ratio__lt=1,
+    )
+    return {(ticker, True)} if found.exists() else set()
 
 
 def _sales_by_ticker(account) -> dict[str, list[dict]]:
