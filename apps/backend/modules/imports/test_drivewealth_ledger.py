@@ -223,18 +223,17 @@ def test_un_lote_confirmado_no_se_confirma_dos_veces(account):
         confirm_import(batch)
 
 
-def test_si_una_operacion_falla_no_se_anexa_nada(account):
+def test_una_operacion_imposible_queda_pendiente_y_lo_demas_se_anexa(account):
     docs = [doc("s", "statement", [
         cash("CDEP", "50", date="2026-11-17"),
         stmt("BUY", "AAA", "1", "10", "-10", date="2026-11-18"),
         stmt("SELL", "AAA", "5", "10", "50", date="2026-11-19"),  # vende de más
     ])]  # fmt: skip
     batch = run(account, docs)
-    with pytest.raises(ImportError_, match="SELL AAA"):
-        confirm_import(batch)
-    assert not Transaction.objects.exists() and not CashEvent.objects.exists()
-    batch.refresh_from_db()
-    assert batch.status == "PREVIEW"
+    result = confirm_import(batch)
+    assert (result["created"], result["cash_events"], result["discrepancies"]) == (1, 1, 1)
+    assert not Transaction.objects.filter(operation="SELL").exists()
+    assert batch.rows.get(status="DISCREPANCY").errors[0].startswith("Vende")
 
 
 def test_dividendo_de_una_emisora_vendida_se_anexa_aunque_la_operacion_este_cubierta(account):
@@ -254,6 +253,7 @@ def test_dividendo_de_una_emisora_vendida_se_anexa_aunque_la_operacion_este_cubi
         "covered": 1,
         "linked": 0,
         "skipped_duplicates": 0,
+        "discrepancies": 0,
     }
     assert get_position(account, ins).quantity == 2  # la compra cubierta no duplicó la posición
 
@@ -289,7 +289,7 @@ def test_los_pdf_reemplazan_el_movimiento_estimado_cuando_concilian(account):
     assert Transaction.objects.filter(origin="IMPORT").count() == 2
 
 
-def test_si_los_pdf_no_concilian_con_lo_estimado_no_se_toca_nada(account):
+def test_si_los_pdf_no_concilian_con_lo_estimado_queda_pendiente_y_no_se_toca_nada(account):
     ins = instrument("AAA")
     record_buy(
         account=account, instrument=ins, quantity=D(2), price=D(100), executed_at=OPENING_AT, origin="OPENING"
@@ -299,7 +299,7 @@ def test_si_los_pdf_no_concilian_con_lo_estimado_no_se_toca_nada(account):
         doc("c", "confirmation", [conf("BUY", "AAA", "1", "104", date="2026-11-18")])
     ]  # falta medio título
     rows = classify_events(account, collect_events(docs))
-    assert rows[0]["status"] == "COVERED" and "No concilia" in rows[0]["errors"][0]
+    assert rows[0]["status"] == "DISCREPANCY" and "No concilia" in rows[0]["errors"][0]
     confirm_import(run(account, docs))
     est.refresh_from_db()
     assert est.status == "CONFIRMED" and get_position(account, ins).quantity == D("3.5")

@@ -201,8 +201,18 @@ def _find_manual_match(account, instrument, n):
     return None
 
 
-@db_transaction.atomic
 def confirm_import(batch: ImportBatch) -> dict:
+    if batch.source == "DRIVEWEALTH_PDF":
+        from .drivewealth_ledger import refresh_batch
+
+        # Fuera de la transacción de confirmación: la vista previa actualizada debe quedar guardada.
+        if refresh_batch(batch):
+            raise ImportError_("El libro cambió desde la vista previa; vuelve a revisarla antes de anexar.")
+    return _confirm_import(batch)
+
+
+@db_transaction.atomic
+def _confirm_import(batch: ImportBatch) -> dict:
     batch = ImportBatch.objects.select_for_update().get(pk=batch.pk)
     if batch.status == ImportBatch.Status.CONFIRMED:
         raise ImportError_("El lote ya fue confirmado.")
