@@ -182,7 +182,11 @@ def get_position(account: InvestmentAccount, instrument: Instrument) -> Position
     realized = sum(
         (
             d.realized_pnl
-            for d in LotDisposal.objects.filter(lot__account=account, lot__instrument=instrument)
+            for d in LotDisposal.objects.filter(
+                lot__account=account,
+                lot__instrument=instrument,
+                sale__status=Transaction.Status.CONFIRMED,  # las de ventas revertidas se conservan, no cuentan
+            )
         ),
         ZERO,
     )
@@ -248,7 +252,7 @@ def reverse_transaction(tx: Transaction) -> Transaction:
             lot = disposal.lot
             lot.quantity_remaining += disposal.quantity
             lot.save(update_fields=["quantity_remaining"])
-        tx.disposals.all().delete()
+        # La asignación por lote NO se borra: es la evidencia de lo que costaba la venta revertida.
     tx.status = Transaction.Status.REVERSED
     tx.reversed_at = timezone.now()
     tx.save(update_fields=["status", "reversed_at"])

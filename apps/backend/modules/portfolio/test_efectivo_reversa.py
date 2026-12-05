@@ -121,14 +121,17 @@ def test_no_se_revierte_compra_con_titulos_vendidos(account, stock):
         reverse_transaction(buy)
 
 
-def test_revertir_venta_restaura_lotes_y_borra_la_ganancia_realizada(account, stock):
+def test_revertir_venta_restaura_lotes_anula_la_ganancia_y_conserva_la_asignacion(account, stock):
     record_buy(account=account, instrument=stock, quantity=D(3), price=D(100), executed_at=T1)
     sale = record_sell(account=account, instrument=stock, quantity=D(2), price=D(130), executed_at=T2)
     assert get_position(account, stock).realized_pnl == D(60)
     reverse_transaction(sale)
     pos = get_position(account, stock)
     assert pos.quantity == 3 and pos.realized_pnl == 0
-    assert not LotDisposal.objects.exists()
+    (kept,) = LotDisposal.objects.all()
+    assert (kept.sale_id, kept.quantity, kept.cost_basis) == (sale.pk, D(2), D(200))
+    record_sell(account=account, instrument=stock, quantity=D(1), price=D(130), executed_at=T3)
+    assert get_position(account, stock).realized_pnl == D(30)  # la revertida no se suma otra vez
     assert Transaction.objects.get(pk=sale.pk).status == "REVERSED"
 
 
