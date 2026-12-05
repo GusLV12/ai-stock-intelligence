@@ -176,13 +176,13 @@ def test_segundo_reporte_solo_aplica_lo_que_cambio(account):
     assert {r["status"] for r in reconcile(s2)} == {"ok"}
 
 
-def test_venta_pendiente_queda_sincronizada(account):
+def test_venta_pendiente_queda_estimada_al_aplicar_el_reporte(account):
     s1 = snap(account, [row("AAA", 5, "$10.00")], D1)
     apply_snapshot_sync(s1)
     s2 = snap(account, [row("AAA", 2, "$10.00")], D2)
     assert [p["status"] for p in pending_sales(account)] == ["pendiente_revision"]
     apply_snapshot_sync(s2)
-    assert [p["status"] for p in pending_sales(account)] == ["sincronizada"]
+    assert [p["status"] for p in pending_sales(account)] == ["estimada"]
 
 
 def test_efectivo_no_comparable_con_movimientos_estimados(account):

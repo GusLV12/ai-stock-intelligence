@@ -8,7 +8,7 @@ import { MotionPanel } from "./lib/Motion";
 
 const LABELS = { ok: "Coincide", diferencia: "Diferencia", falta_en_libro: "Falta en el libro", falta_en_reporte: "Falta en el reporte" };
 const CASH_LABELS = { ok: "Coincide", diferencia: "Diferencia", no_comparable: "No comparable", sin_dato: "Sin dato" };
-const PENDING_LABELS = { pendiente_revision: "Pendiente de revisión", sincronizada: "Aplicada al libro" };
+const PENDING_LABELS = { pendiente_revision: "Pendiente de revisión", registrada: "Registrada", estimada: "Estimada, falta el PDF", parcial: "Parcial", falta_registrar: "Falta registrar la venta" };
 const STATUS_LABELS = { VALID: "Se anexará", COVERED: "Cubierta (no se anexa)", DUPLICATE: "Ya anexada", CONFIRMED: "Anexada", INVALID: "Inválida", DISCREPANCY: "Requiere revisión" };
 const OP_LABELS = { BUY: "Compra", SELL: "Venta", DIV: "Dividendo", DIVNRA: "Retención", CDEP: "Depósito" };
 const MAX_ROWS = 300;
@@ -200,12 +200,12 @@ export default function GbmImport({ onImported }) {
       {warning && <p role="status" className="notice warn">{warning}</p>}
       {account && <section className="portfolio-reconciliation" aria-label="Cambios pendientes entre reportes" aria-busy={pendingLoading}>
         <h3>Posibles ventas pendientes</h3>
-        <p className="muted small">Disminuciones entre reportes consecutivos. Pueden incluir transferencias u otros ajustes. Al aplicar el reporte al libro quedan como «Aplicada al libro»; la venta real se afina al anexar el PDF.</p>
+        <p className="muted small">Disminuciones entre reportes consecutivos. Pueden incluir transferencias u otros ajustes. El estado indica si el libro ya tiene ventas que expliquen cada baja; las estimadas se reemplazan al anexar el PDF.</p>
         {pendingError && <p role="alert">No se pudieron consultar los pendientes: {pendingError}</p>}
         {pendingLoading && <p role="status">Consultando…</p>}
         {!pendingLoading && !pendingError && !pending.length && <p>No se detectaron disminuciones entre reportes comparables. Reportes con la misma fecha no se comparan.</p>}
         {!pendingLoading && pending.length > 0 && <div className="tablewrap"><table><thead><tr><th>Emisora</th><th>Tipo</th><th>Disminución</th><th>Reporte anterior</th><th>Reporte posterior</th><th>Estado</th></tr></thead>
-          <tbody>{pending.map((item) => <tr key={item.id}><th scope="row">{item.ticker}</th><td>{item.kind === "total" ? "Ausente en el reporte" : "Disminución parcial"}</td><td>{item.quantity}</td><td>{new Date(item.previous_as_of).toLocaleString("es-MX")}</td><td>{new Date(item.current_as_of).toLocaleString("es-MX")}</td><td>{PENDING_LABELS[item.status] ?? item.status}</td></tr>)}</tbody>
+          <tbody>{pending.map((item) => <tr key={item.id}><th scope="row">{item.ticker}</th><td>{item.kind === "total" ? "Ausente en el reporte" : "Disminución parcial"}</td><td>{item.quantity}</td><td>{new Date(item.previous_as_of).toLocaleString("es-MX")}</td><td>{new Date(item.current_as_of).toLocaleString("es-MX")}</td><td>{PENDING_LABELS[item.status] ?? item.status}{item.status === "parcial" && <small className="src">Faltan {item.remaining} títulos</small>}</td></tr>)}</tbody>
         </table></div>}
       </section>}
       {result && <MotionPanel className="portfolio-reconciliation" role="status">
