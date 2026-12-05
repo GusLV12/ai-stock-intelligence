@@ -17,7 +17,10 @@ class PresetsView(APIView):
 
 def scenario_report(user, data: dict, account_ids=None) -> dict:
     """Shocks deterministas sobre las posiciones (opcionalmente solo de ciertas cuentas). Lanza ShockError."""
-    shocks = list(data.get("shocks") or [])
+    shocks = data.get("shocks") or []
+    if not isinstance(shocks, list) or not all(isinstance(s, dict) for s in shocks):
+        raise ShockError("shocks: debe ser una lista de objetos {target, pct}.")
+    shocks = list(shocks)
     fx_pct = data.get("fx_usd_mxn_pct")
     if preset := data.get("preset"):
         if preset not in PRESETS:

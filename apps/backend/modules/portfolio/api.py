@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modules.accounts.models import InvestmentAccount
+from modules.core.requests import as_id
 from modules.instruments.models import Instrument, InstrumentIdentifier
 
 from .fiscal import sales_for_year, year_summary
@@ -40,7 +41,7 @@ class TransactionSerializer(serializers.ModelSerializer):
 class TransactionsView(APIView):
     def get(self, request):
         qs = Transaction.objects.filter(account__owner=request.user).order_by("-executed_at", "-id")
-        if account := request.query_params.get("account"):
+        if account := as_id(request.query_params.get("account"), "account"):
             qs = qs.filter(account_id=account)
         return Response(TransactionSerializer(qs, many=True, context={"request": request}).data)
 
@@ -193,7 +194,7 @@ def _positions_for(user, account_id=None, account_ids=None):
 
 class PositionsView(APIView):
     def get(self, request):
-        rows = _positions_for(request.user, request.query_params.get("account"))
+        rows = _positions_for(request.user, as_id(request.query_params.get("account"), "account"))
         return Response(_stringify(rows))
 
 
@@ -202,7 +203,7 @@ class SummaryView(APIView):
 
     def get(self, request):
         totals: dict[str, dict[str, Decimal]] = {}
-        for r in _positions_for(request.user, request.query_params.get("account")):
+        for r in _positions_for(request.user, as_id(request.query_params.get("account"), "account")):
             t = totals.setdefault(r["currency"], {"cost_basis": Decimal(0), "realized_pnl": Decimal(0)})
             t["cost_basis"] += r["cost_basis"]
             t["realized_pnl"] += r["realized_pnl"]

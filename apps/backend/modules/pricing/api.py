@@ -8,6 +8,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.core.requests import as_id
 from modules.instruments.models import Instrument
 
 from .models import FxRate, MarketPrice
@@ -62,7 +63,7 @@ def _parse_decimal(raw, field):
 
 class PricesView(APIView):
     def get(self, request):
-        if inst_id := request.query_params.get("instrument"):
+        if inst_id := as_id(request.query_params.get("instrument"), "instrument"):
             ins = Instrument.objects.filter(pk=inst_id).first()
             mp = latest_price(ins) if ins else None
             if mp is None:
@@ -76,7 +77,7 @@ class PricesView(APIView):
         return Response(out)
 
     def post(self, request):
-        ins = Instrument.objects.filter(pk=request.data.get("instrument")).first()
+        ins = Instrument.objects.filter(pk=as_id(request.data.get("instrument"), "instrument")).first()
         if ins is None:
             raise serializers.ValidationError({"instrument": "Instrumento no encontrado."})
         price = _parse_decimal(request.data.get("price"), "price")

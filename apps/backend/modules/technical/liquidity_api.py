@@ -38,7 +38,7 @@ def _result(ticker, instrument_id, window, participation, quantity):
     res["ticker"] = ticker
     res["freshness"] = _freshness(bars, provider)
     if not all(b["high"] is not None for b in bars[-window:]):
-        res["caveats"].append(
+        res.setdefault("caveats", []).append(  # lo no evaluable no trae avisos todavía
             "Faltan máximos/mínimos en parte de la ventana: el spread estimado puede no ser evaluable."
         )
     return res

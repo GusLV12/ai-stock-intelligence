@@ -5,6 +5,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.core.requests import as_id
 from modules.instruments.models import Instrument
 from modules.pricing.services import latest_price
 from modules.valuations.fair_value import plain
@@ -61,10 +62,10 @@ class ThesesView(APIView):
             raise serializers.ValidationError({"strategy": f"Debe ser uno de {', '.join(STRATEGIES)}."})
         instrument = None
         if data.get("instrument") not in (None, ""):
-            instrument = Instrument.objects.filter(pk=data["instrument"]).first()
+            instrument = Instrument.objects.filter(pk=as_id(data["instrument"], "instrument")).first()
             if instrument is None:
                 raise serializers.ValidationError({"instrument": "Instrumento no encontrado."})
-        valuation_id = data.get("valuation_id")
+        valuation_id = as_id(data.get("valuation_id"), "valuation_id")
         if (
             valuation_id not in (None, "")
             and not Valuation.objects.filter(pk=valuation_id, user=request.user).exists()

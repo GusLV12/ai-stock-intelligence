@@ -5,6 +5,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.core.requests import as_id
 from modules.instruments.models import Instrument
 from modules.pricing.services import latest_price
 
@@ -41,7 +42,7 @@ def _calculate_fair_value(request):
         raise serializers.ValidationError({"detail": "Envía los supuestos en JSON."})
     instrument, price_source = None, None
     if (inst_id := data.get("instrument")) is not None:
-        instrument = Instrument.objects.filter(pk=inst_id).first()
+        instrument = Instrument.objects.filter(pk=as_id(inst_id, "instrument")).first()
         if instrument is None:
             raise serializers.ValidationError({"instrument": "Instrumento no encontrado."})
         if data.get("currency") and str(data["currency"]).upper() != instrument.currency.upper():

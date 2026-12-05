@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modules.accounts.models import InvestmentAccount
+from modules.core.requests import as_id
 
 from .drivewealth import preview_drivewealth
 from .drivewealth_ledger import preview_drivewealth_batch
@@ -27,7 +28,7 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
 
 def _own_account(request, account_id):
-    acc = InvestmentAccount.objects.filter(owner=request.user, pk=account_id).first()
+    acc = InvestmentAccount.objects.filter(owner=request.user, pk=as_id(account_id, "account")).first()
     if acc is None:
         raise serializers.ValidationError({"account": "Cuenta no encontrada."})
     return acc
