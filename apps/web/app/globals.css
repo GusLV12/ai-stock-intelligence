@@ -30,8 +30,8 @@
   --fs-md: 1.0625rem;
   --fs-lg: 1.25rem;
   --fs-xl: 1.625rem;
-  --font-sans: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   /* Forma */
   --radius: 12px;
   --radius-sm: 8px;
