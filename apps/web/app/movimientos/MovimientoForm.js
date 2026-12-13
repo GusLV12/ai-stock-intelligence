@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { api } from "../lib/api";
 
-const LABELS = { BUY: "Compra", SELL: "Venta", DIVIDEND: "Dividendo", WITHHOLDING: "Retención", DEPOSIT: "Depósito", WITHDRAWAL: "Retiro", SPLIT: "Split" };
+export const TYPES = { BUY: "Compra", SELL: "Venta", DIVIDEND: "Dividendo", WITHHOLDING: "Retención", DEPOSIT: "Depósito", WITHDRAWAL: "Retiro", SPLIT: "Split" };
 const EMPTY = { ticker: "", quantity: "", price: "", fees: "", amount: "", ratio: "" };
 
 export default function MovimientoForm({ accounts, onSaved }) {
@@ -33,35 +33,39 @@ export default function MovimientoForm({ accounts, onSaved }) {
     try {
       await api("/api/v1/portfolio/movements/new", { method: "POST", body });
       setValues(EMPTY); setAllow(false);
-      setDone(`${LABELS[type]} registrada en el libro.`);
+      setDone(`Movimiento registrado en el libro: ${TYPES[type].toLowerCase()}.`);
       onSaved();
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
 
   const number = (name, label, required = true) => (
-    <label>{label}<input type="number" step="any" min="0" value={values[name]} onChange={set(name)} required={required} /></label>
+    <label className="field"><span>{label}</span><input type="number" step="any" min="0" inputMode="decimal" value={values[name]} onChange={set(name)} required={required} /></label>
   );
 
   return (
-    <form className="sales-filters" aria-label="Capturar movimiento" onSubmit={submit}>
-      <label>Cuenta del movimiento <select value={selected} onChange={(e) => setAccount(e.target.value)} required>
-        <option value="">Selecciona una cuenta</option>
-        {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-      </select></label>
-      <label>Movimiento <select value={type} onChange={(e) => { setType(e.target.value); setError(""); setDone(""); }}>
-        {Object.entries(LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select></label>
-      <label>Fecha<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
-      {withTicker && <label>Símbolo<input value={values.ticker} onChange={set("ticker")} maxLength={20} required /></label>}
-      {trade && <>{number("quantity", "Títulos")}{number("price", "Precio (USD)")}{number("fees", "Comisión (USD)", false)}</>}
-      {cash && number("amount", "Importe (USD)")}
-      {type === "SPLIT" && number("ratio", "Títulos nuevos por cada uno")}
-      {type !== "SPLIT" && <label><span>Registrar aunque sea idéntico</span><input type="checkbox" checked={allow} onChange={(e) => setAllow(e.target.checked)} /></label>}
-      <button type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar movimiento"}</button>
+    <form className="card capture-form" aria-label="Capturar movimiento" onSubmit={submit}>
+      <div className="capture-fields">
+        <label className="field"><span>Movimiento</span><select value={type} onChange={(e) => { setType(e.target.value); setError(""); setDone(""); }}>
+          {Object.entries(TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        <label className="field"><span>Fecha</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+        {withTicker && <label className="field"><span>Símbolo</span><input value={values.ticker} onChange={set("ticker")} maxLength={20} autoComplete="off" autoCapitalize="characters" required /></label>}
+        {trade && <>{number("quantity", "Títulos")}{number("price", "Precio (USD)")}{number("fees", "Comisión (USD, opcional)", false)}</>}
+        {cash && number("amount", "Importe (USD)")}
+        {type === "SPLIT" && number("ratio", "Títulos nuevos por cada uno")}
+        <label className="field"><span>Cuenta del movimiento</span><select value={selected} onChange={(e) => setAccount(e.target.value)} required>
+          <option value="">Selecciona una cuenta</option>
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select></label>
+      </div>
       {type === "SPLIT" && <p className="muted small">Ejemplos: 2 para un split 2:1; 0.1 para un split inverso 1:10. El costo total no cambia.</p>}
       {error && <p role="alert" className="notice warn">{error}</p>}
       {done && <p role="status" className="notice">{done}</p>}
+      <div className="row-actions">
+        <button type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar movimiento"}</button>
+        {type !== "SPLIT" && <label className="check"><input type="checkbox" checked={allow} onChange={(e) => setAllow(e.target.checked)} /> Registrar aunque sea idéntico a otro</label>}
+      </div>
     </form>
   );
 }

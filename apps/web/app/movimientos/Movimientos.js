@@ -1,14 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, fmtMoney, signClass } from "../lib/api";
-import MovimientoForm from "./MovimientoForm";
+import { api, ApiError, fmtNumber, fmtPrice, fmtQty } from "../lib/api";
+import MovimientoForm, { TYPES } from "./MovimientoForm";
 
 const PAGE = 100;
-const TYPES = { BUY: "Compra", SELL: "Venta", DIVIDEND: "Dividendo", WITHHOLDING: "Retención", DEPOSIT: "Depósito", WITHDRAWAL: "Retiro", SPLIT: "Split" };
 const ORIGINS = { MANUAL: "Manual", IMPORT: "PDF / CSV", OPENING: "Saldo de apertura", SNAPSHOT: "Reporte XLSX" };
 const mxDate = (date) => new Date(date).toLocaleDateString("es-MX", { timeZone: "America/Mexico_City", year: "numeric", month: "short", day: "numeric" });
+
+// Entradas y salidas de efectivo: solo signo, sin verde ni rojo. Una compra no es una pérdida ni un depósito una ganancia.
+function fmtCash(value) {
+  if (value == null) return "—";
+  const n = Number(value);
+  return `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmtNumber(Math.abs(n))}`;
+}
 
 export default function Movimientos() {
   const router = useRouter();
@@ -45,14 +52,22 @@ export default function Movimientos() {
     api(`/api/v1/portfolio/movements?${params}`)
       .then((data) => {
         if (!alive) return;
-        setState((old) => ({ status: "ready", count: data.count, results: offset === 0 || old.status !== "ready" ? data.results : [...old.results, ...data.results] }));
+        setState((old) => ({ status: "ready", count: data.count, results: offset === 0 || !old.results ? data.results : [...old.results, ...data.results] }));
       })
       .catch((error) => { if (alive) fail(error); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account, type, query, offset, revision]);
 
-  function reset(setter, value) { setOffset(0); setState({ status: "loading" }); setter(value); }
+  // Al filtrar se conservan las filas (atenuadas) hasta que llega la respuesta, para que la tabla no salte.
+  const busy = () => setState((old) => (old.results ? { ...old, status: "busy" } : { status: "loading" }));
+  function filter(setter, current, value) {
+    if (current === value) return;
+    setOffset(0); busy(); setter(value);
+  }
+  function clearFilters() {
+    setTicker(""); setOffset(0); busy(); setAccount(""); setType(""); setQuery("");
+  }
   const reload = () => { setOffset(0); setRevision((value) => value + 1); };
 
   async function reverse(row) {
@@ -64,36 +79,78 @@ export default function Movimientos() {
     } catch (error) { setActionError(`No se pudo revertir: ${error.message}`); }
   }
 
+  const filtered = Boolean(account || type || query);
+  const accountName = (id) => accounts.find((a) => a.id === id)?.name;
+
   return <main className="wrap sales-page">
-    <header className="top"><div><h1>Movimientos</h1>
-      <p className="muted">Compras, ventas, dividendos, retenciones y depósitos del libro. Los marcados «Estimado» vienen de tu reporte XLSX y se reemplazan al anexar el PDF con el dato real.</p></div>
-      <div className="actions"><button type="button" onClick={() => setCapture((value) => !value)} aria-expanded={capture}>{capture ? "Cerrar captura" : "Capturar movimiento"}</button></div></header>
+    <header className="top">
+      <div><h1>Movimientos</h1><p className="muted">Todo lo que registra tu libro contable, del más reciente al más antiguo.</p></div>
+      <button type="button" className={capture ? "ghost" : undefined} onClick={() => setCapture((value) => !value)} aria-expanded={capture}>{capture ? "Cerrar captura" : "Capturar movimiento"}</button>
+    </header>
     {capture && <MovimientoForm accounts={accounts} onSaved={reload} />}
     {actionError && <p role="alert" className="notice warn">{actionError}</p>}
-    <form className="sales-filters" onSubmit={(e) => { e.preventDefault(); reset(setQuery, ticker.trim().toUpperCase()); }}>
-      <label>Cuenta <select value={account} onChange={(e) => reset(setAccount, e.target.value)}><option value="">Todas las cuentas</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-      <label>Tipo <select value={type} onChange={(e) => reset(setType, e.target.value)}><option value="">Todos</option>{Object.entries(TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      <label>Emisora <input type="search" value={ticker} onChange={(e) => setTicker(e.target.value)} placeholder="Ej. NVDA" /></label>
-      <button type="submit">Filtrar</button>
+
+    <form className="filter-bar" aria-label="Filtrar movimientos" onSubmit={(e) => { e.preventDefault(); filter(setQuery, query, ticker.trim().toUpperCase()); }}>
+      {accounts.length > 1 && <label>Cuenta <select value={account} onChange={(e) => filter(setAccount, account, e.target.value)}><option value="">Todas las cuentas</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+      <label>Tipo <select value={type} onChange={(e) => filter(setType, type, e.target.value)}><option value="">Todos</option>{Object.entries(TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <label>Emisora <input type="search" value={ticker} onChange={(e) => { setTicker(e.target.value); if (!e.target.value) filter(setQuery, query, ""); }} placeholder="Ej. NVDA" autoComplete="off" /></label>
+      <button type="submit" className="ghost">Buscar</button>
+      {filtered && <button type="button" className="quiet" onClick={clearFilters}>Quitar filtros</button>}
     </form>
+
     {state.status === "loading" && <p role="status">Cargando…</p>}
     {state.status === "error" && <p role="alert" className="error">No se pudieron cargar los movimientos: {state.message}</p>}
-    {state.status === "ready" && (state.count === 0
-      ? <section className="card sales-empty"><h2>Sin movimientos</h2><p>Carga tu reporte XLSX y tus PDF de DriveWealth en «Importar y exportar GBM» para ver aquí tu historial.</p></section>
-      : <section className="sales-table-section">
-        <p className="muted small" role="status">{state.count} movimiento(s); mostrando {state.results.length}.</p>
-        <div className="tablewrap"><table><caption className="sr">Historial de movimientos</caption>
-          <thead><tr><th>Fecha</th><th>Tipo</th><th>Emisora</th><th className="num">Títulos</th><th className="num">Precio</th><th className="num">Comisión</th><th className="num">Efectivo</th><th>Origen</th><th>Acción</th></tr></thead>
-          <tbody>{state.results.map((m) => <tr key={m.id} style={m.status === "REVERSED" ? { opacity: 0.55, textDecoration: "line-through" } : undefined}>
-            <td>{mxDate(m.date)}</td>
-            <td>{TYPES[m.type] ?? m.type}{m.estimated && <small className="src">Estimado</small>}{m.status === "REVERSED" && <small className="src">Revertido</small>}</td>
-            <th scope="row">{m.ticker ?? m.instrument_name ?? "—"}</th>
-            <td className="num">{m.quantity ?? "—"}</td><td className="num">{m.price != null ? fmtMoney(m.price, m.currency) : "—"}</td><td className="num">{m.fees != null ? fmtMoney(m.fees, m.currency) : "—"}</td>
-            <td className={`num ${signClass(m.amount)}`}>{m.amount != null ? fmtMoney(m.amount, m.currency) : "—"}</td>
-            <td>{ORIGINS[m.origin] ?? m.origin}</td>
-            <td>{m.status !== "REVERSED" && <button type="button" className="ghost" onClick={() => reverse(m)} aria-label={`Revertir ${TYPES[m.type] ?? m.type} ${m.ticker ?? ""} del ${mxDate(m.date)}`}>Revertir</button>}</td>
-          </tr>)}</tbody></table></div>
-        {state.results.length < state.count && <div className="actions"><button type="button" className="ghost" onClick={() => setOffset((value) => value + PAGE)}>Mostrar más</button></div>}
-      </section>)}
+    {state.results && (state.count === 0
+      ? (filtered
+        ? <section className="card sales-empty"><h2>Ningún movimiento coincide</h2><p>No hay movimientos con estos filtros. Prueba con otro tipo o emisora.</p></section>
+        : <section className="card sales-empty"><h2>Sin movimientos</h2><p>Carga tu reporte XLSX y tus PDF de DriveWealth en «Importar y exportar GBM», dentro de <Link href="/">Portafolio</Link>, o captura el primero aquí.</p></section>)
+      : <History rows={state.results} count={state.count} busy={state.status === "busy"} accountName={accounts.length > 1 ? accountName : () => null} onReverse={reverse} onMore={() => setOffset((value) => value + PAGE)} />)}
   </main>;
+}
+
+function History({ rows, count, busy, accountName, onReverse, onMore }) {
+  // La moneda se dice una vez; si hubiera más de una, cada importe lleva la suya.
+  const currencies = new Set(rows.map((m) => m.currency).filter(Boolean));
+  const shared = currencies.size === 1 ? [...currencies][0] : null;
+  const unit = (m) => (shared || !m.currency ? "" : ` ${m.currency}`);
+  return <section className="data-table movements" aria-busy={busy}>
+    <p className="muted small" role="status">
+      {count} {count === 1 ? "movimiento" : "movimientos"}{rows.length < count && `, mostrando ${rows.length}`}{shared && ` · importes en ${shared}`}
+    </p>
+    {rows.some((m) => m.estimated) && <p className="notice">Los marcados como estimados salen de comparar tus reportes XLSX; se reemplazan por el dato real al anexar el PDF.</p>}
+    <div className="tablewrap"><table><caption className="sr">Historial de movimientos</caption>
+      <thead><tr>
+        <th scope="col" className="col-wide">Fecha</th><th scope="col">Tipo</th><th scope="col">Emisora</th>
+        <th scope="col" className="num col-wide">Títulos</th><th scope="col" className="num col-wide">Precio</th><th scope="col" className="num col-wide">Comisión</th>
+        <th scope="col" className="num">Efectivo</th><th scope="col" className="col-wide">Origen</th><th scope="col"><span className="sr">Acción</span></th>
+      </tr></thead>
+      <tbody>{rows.map((m) => {
+        const label = TYPES[m.type] ?? m.type;
+        const origin = ORIGINS[m.origin] ?? m.origin;
+        const owner = accountName(m.account);
+        // En un split la cantidad es la razón (títulos nuevos por cada uno), no títulos.
+        const quantity = m.type === "SPLIT" ? `×${fmtQty(m.quantity)}` : fmtQty(m.quantity);
+        const reversed = m.status === "REVERSED";
+        return <tr key={m.id} className={reversed ? "is-reversed" : undefined}>
+          <td className="col-wide nowrap">{mxDate(m.date)}</td>
+          <td>
+            <span className="tag-line">{label}{m.estimated && <span className="badge">Estimado</span>}{reversed && <span className="badge">Revertido</span>}</span>
+            <small className="src col-narrow">{mxDate(m.date)}</small>
+            <small className="src col-narrow">{origin}{owner && ` · ${owner}`}</small>
+          </td>
+          <th scope="row">{m.ticker ?? m.instrument_name ?? "—"}</th>
+          <td className="num col-wide figure">{quantity}</td>
+          <td className="num col-wide figure">{m.price != null ? `${fmtPrice(m.price)}${unit(m)}` : "—"}</td>
+          <td className="num col-wide figure">{m.fees != null ? `${fmtNumber(m.fees)}${unit(m)}` : "—"}</td>
+          <td className="num">
+            <span className="figure">{m.amount != null ? `${fmtCash(m.amount)}${unit(m)}` : "—"}</span>
+            {m.quantity != null && <small className="src col-narrow">{quantity}{m.price != null && ` × ${fmtPrice(m.price)}`}</small>}
+            {Number(m.fees) > 0 && <small className="src col-narrow">comisión {fmtNumber(m.fees)}</small>}
+          </td>
+          <td className="col-wide">{origin}{owner && <small className="src">{owner}</small>}</td>
+          <td className="row-action">{!reversed && <button type="button" className="quiet" onClick={() => onReverse(m)} aria-label={`Revertir ${label} ${m.ticker ?? ""} del ${mxDate(m.date)}`}>Revertir</button>}</td>
+        </tr>;
+      })}</tbody></table></div>
+    {rows.length < count && <div className="actions"><button type="button" className="ghost" disabled={busy} onClick={onMore}>Mostrar más</button></div>}
+  </section>;
 }

@@ -92,8 +92,15 @@ test("Movimientos muestra el historial, filtra por tipo y rechaza un tipo invál
   await page.goto("/movimientos");
   await expect(page.getByRole("heading", { name: "Movimientos", level: 1 })).toBeVisible();
   await expect(page.getByRole("table", { name: "Historial de movimientos" }).or(page.getByRole("heading", { name: "Sin movimientos" }))).toBeVisible();
+  await expect(page.getByText(/movimientos · importes en USD/)).toBeVisible();
   await page.getByLabel("Tipo").selectOption("DEPOSIT");
-  await expect(page.getByRole("heading", { name: "Sin movimientos" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ningún movimiento coincide" })).toBeVisible();
+  await page.getByRole("button", { name: "Quitar filtros" }).click();
+  await expect(page.getByRole("table", { name: "Historial de movimientos" })).toBeVisible();
+  await page.getByLabel("Emisora").fill("aaa");
+  await page.getByRole("button", { name: "Buscar" }).click();
+  await expect(page.getByRole("rowheader", { name: "BBB", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("rowheader", { name: "AAA", exact: true }).first()).toBeVisible();
   const bad = await page.request.get("/api/v1/portfolio/movements?type=XYZ");
   expect(bad.status()).toBe(400);
   expect(errors.filter((e) => !e.includes("400"))).toEqual([]);
@@ -102,9 +109,10 @@ test("Movimientos muestra el historial, filtra por tipo y rechaza un tipo invál
 test("Movimientos marca lo estimado y lo revertido", async ({ page }) => {
   await page.route("**/api/v1/portfolio/movements**", (route) => route.fulfill({
     json: {
-      count: 2,
+      count: 3,
       results: [
-        { id: "T2", type: "BUY", account: 1, ticker: "AAA", instrument_name: "AAA", date: "2026-11-28T23:30:00Z", quantity: "2", price: "130", fees: "0", amount: "-260", currency: "USD", origin: "SNAPSHOT", estimated: true, status: "CONFIRMED", reference: "" },
+        { id: "S1", type: "SPLIT", account: 1, ticker: "CCC", instrument_name: "CCC", date: "2026-11-29T14:00:00Z", quantity: "2", price: null, fees: null, amount: null, currency: null, origin: "MANUAL", estimated: false, status: "CONFIRMED", reference: "" },
+        { id: "T2", type: "BUY", account: 1, ticker: "AAA", instrument_name: "AAA", date: "2026-11-28T23:30:00Z", quantity: "2.500000", price: "130.1234", fees: "0", amount: "-325.31", currency: "USD", origin: "SNAPSHOT", estimated: true, status: "CONFIRMED", reference: "" },
         { id: "C1", type: "DIVIDEND", account: 1, ticker: "AAA", instrument_name: "AAA", date: "2026-11-01T17:00:00Z", quantity: null, price: null, fees: null, amount: "2", currency: "USD", origin: "IMPORT", estimated: false, status: "REVERSED", reference: "DW-1" },
       ],
     },
@@ -113,7 +121,28 @@ test("Movimientos marca lo estimado y lo revertido", async ({ page }) => {
   await page.goto("/movimientos");
   await expect(page.getByText("Estimado", { exact: true })).toBeVisible();
   await expect(page.getByText("Revertido", { exact: true })).toBeVisible();
-  await expect(page.getByText("2 movimiento(s); mostrando 2.")).toBeVisible();
+  await expect(page.getByText("3 movimientos · importes en USD")).toBeVisible();
+  await expect(page.getByText(/Los marcados como estimados/)).toBeVisible();
+  // Una compra no se pinta como pérdida: el efectivo lleva signo, no color.
+  const buy = page.getByRole("row", { name: /AAA 2\.5 130\.1234/ });
+  await expect(buy).toContainText("−325.31");
+  await expect(buy.locator(".neg, .pos")).toHaveCount(0);
+  // La razón de un split no se confunde con títulos.
+  await expect(page.getByRole("row", { name: /CCC/ })).toContainText("×2");
+  // Lo revertido ya no ofrece revertirse otra vez.
+  await expect(page.getByRole("button", { name: /^Revertir/ })).toHaveCount(2);
+});
+
+test("Movimientos cabe en el celular con fecha, títulos y origen a la vista", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.goto("/movimientos");
+  const wrap = page.locator(".movements .tablewrap");
+  await expect(wrap).toBeVisible();
+  expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  const row = page.getByRole("row", { name: /Venta/ }).first();
+  await expect(row.getByText(/\d{4}$/).filter({ visible: true }).first()).toBeVisible();
+  await expect(row.getByText(/ × /).filter({ visible: true })).toBeVisible();
 });
 
 test("Movimientos permite capturar, evita duplicados y revierte (base temporal)", async ({ page }) => {
@@ -128,7 +157,7 @@ test("Movimientos permite capturar, evita duplicados y revierte (base temporal)"
     await form.getByRole("button", { name: "Guardar movimiento" }).click();
   };
   await fill();
-  await expect(form.getByRole("status")).toContainText("registrada en el libro");
+  await expect(form.getByRole("status")).toContainText("Movimiento registrado en el libro: depósito.");
   await fill();
   await expect(form.getByRole("alert")).toContainText("Ya existe un movimiento igual");
   page.on("dialog", (dialog) => dialog.accept());
