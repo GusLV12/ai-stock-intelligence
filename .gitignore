@@ -69,9 +69,16 @@ htmlcov/
 !apps/web/public/**
 .claude/settings.local.json
 
-# Skills de terceros instaladas en local (impeccable, web-design-guidelines, playwright-cli)
+# Skills de terceros instaladas en local (impeccable, emil kowalski, web-design-guidelines, playwright-cli)
 .agents/
 .claude/skills/impeccable/
+.claude/skills/emil-design-eng/
+.claude/skills/review-animations/
+.claude/skills/break-ui/
 .claude/skills/web-design-guidelines/
 .claude/skills/playwright-cli/
 skills-lock.json
+
+# Impeccable: solo se versiona la configuracion (telemetria apagada); el resto son capturas y cache
+**/.impeccable/*
+!/.impeccable/config.json
