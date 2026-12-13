@@ -9,9 +9,13 @@ test("el portafolio muestra las posiciones ficticias sin errores", async ({ page
   for (const t of ["AAA", "BBB", "CCC", "DDD"]) {
     await expect(page.getByRole("rowheader", { name: t, exact: true })).toBeVisible();
   }
-  await expect(page.locator(".portfolio-stat").filter({ hasText: "Valor de mercado" })).toContainText("USD");
-  await expect(page.locator(".portfolio-stat").filter({ hasText: "Ganancia no realizada" })).toContainText("USD");
-  await expect(page.getByRole("row", { name: /AAA/ })).toContainText("USD");
+  const summary = page.getByRole("region", { name: "Resumen" });
+  await expect(summary).toContainText("Valor total con efectivo");
+  await expect(summary.getByRole("heading", { name: "Detalle en USD" })).toBeVisible();
+  await expect(summary).toContainText("Ganancia no realizada");
+  // La moneda se declara una vez y cada fila lleva solo la cifra.
+  await expect(page.getByRole("region", { name: "Posiciones" })).toContainText("importes en USD");
+  await expect(page.getByRole("row", { name: /AAA/ })).toContainText("112.40");
   await page.screenshot({ path: testInfo.outputPath("portafolio-escritorio.png"), fullPage: true });
   expect(errors).toEqual([]);
 });
@@ -24,9 +28,77 @@ test("la conversión de referencia identifica pesos mexicanos", async ({ page })
     await route.fulfill({ response, json: data });
   });
   await login(page);
-  const conversion = page.locator(".portfolio-stat").filter({ hasText: "USD en MXN (referencia)" });
-  await expect(conversion).toContainText("MXN");
-  await expect(conversion).toContainText("USD/MXN 18.5");
+  const summary = page.getByRole("region", { name: "Resumen" });
+  await expect(summary).toContainText("5,000.00 MXN");
+  await expect(summary).toContainText("USD/MXN 18.5");
+});
+
+test("los cambios entre reportes van plegados y sin ceros de relleno", async ({ page }) => {
+  await page.route(/\/api\/v1\/portfolio\/dashboard\?source=report$/, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.report = {
+      as_of: "2026-11-28T18:00:00Z", previous_as_of: "2026-11-13T18:00:00Z",
+      changes: [
+        { ticker: "AAA", previous: "4.500000000000000000", current: "3.500000000000000000", kind: "disminucion" },
+        { ticker: "EEE", previous: "0", current: "1200.120450000000000000", kind: "aumento" },
+      ],
+    };
+    await route.fulfill({ response, json: data });
+  });
+  await login(page);
+  const detail = page.getByText("4.5 → 3.5", { exact: true });
+  await expect(detail).toBeHidden();
+  await page.getByText("2 cambios de cantidad frente a").click();
+  await expect(detail).toBeVisible();
+  await expect(page.getByText("0 → 1,200.12045", { exact: true })).toBeVisible();
+  await expect(page.getByText("nueva", { exact: true })).toBeVisible();
+});
+
+test("sin efectivo no se presenta un total", async ({ page }) => {
+  await page.route(/\/api\/v1\/portfolio\/dashboard\?source=report$/, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    Object.assign(data.totals_by_currency.USD, { cash: null, total_value: null, cash_observed_at: null, cash_complete: false });
+    data.fx = null;
+    await route.fulfill({ response, json: data });
+  });
+  await login(page);
+  const summary = page.getByRole("region", { name: "Resumen" });
+  await expect(summary.getByRole("heading", { name: "Valor de las posiciones" })).toBeVisible();
+  await expect(summary).toContainText("No se suma un total: no hay efectivo reportado.");
+});
+
+test("la tabla de posiciones se ordena por columna", async ({ page }) => {
+  await login(page);
+  const table = page.getByRole("table", { name: "Posiciones" });
+  const tickers = () => table.getByRole("rowheader").allTextContents();
+  const header = table.getByRole("columnheader", { name: "Emisora" });
+  await header.getByRole("button").click();
+  await expect(header).toHaveAttribute("aria-sort", "ascending");
+  expect(await tickers()).toEqual(["AAA", "BBB", "CCC", "DDD"]);
+  await header.getByRole("button").click();
+  await expect(header).toHaveAttribute("aria-sort", "descending");
+  expect(await tickers()).toEqual(["DDD", "CCC", "BBB", "AAA"]);
+});
+
+test("el tema elegido se conserva al recargar y no depende del sistema", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await login(page);
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const light = await background();
+  await page.getByRole("button", { name: "Tema: automático" }).click();
+  await page.getByRole("button", { name: "Tema: claro" }).click();
+  await expect(page.getByRole("button", { name: "Tema: oscuro" })).toBeVisible();
+  const dark = await background();
+  expect(dark).not.toBe(light);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Tema: oscuro" })).toBeVisible();
+  expect(await background()).toBe(dark);
+  await page.getByRole("button", { name: "Tema: oscuro" }).click();
+  expect(await background()).toBe(light);
+  expect(errors).toEqual([]);
 });
 
 test("conciliación GBM accesible en móvil con movimiento reducido", async ({ page }) => {
@@ -34,7 +106,10 @@ test("conciliación GBM accesible en móvil con movimiento reducido", async ({ p
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await login(page);
-  await expect(page.getByRole("heading", { name: "Tus 3 posiciones principales" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dónde está tu dinero" })).toBeVisible();
+  // En móvil la tabla cabe sin desplazarse de lado.
+  const wrap = page.getByRole("region", { name: "Posiciones" }).locator(".tablewrap");
+  expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   await page.getByRole("button", { name: "Importar y exportar GBM" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Actualizar con GBM" })).toBeVisible();

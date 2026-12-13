@@ -1,6 +1,7 @@
 import "./globals.css";
 import Shell from "./Shell";
 import { MotionProvider } from "./lib/Motion";
+import { THEME_SCRIPT } from "./lib/themeScript";
 
 export const metadata = {
   title: "AI Stock Intelligence",
@@ -16,8 +17,9 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="es-MX">
+    <html lang="es-MX" suppressHydrationWarning>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <MotionProvider><Shell>{children}</Shell></MotionProvider>
       </body>
     </html>

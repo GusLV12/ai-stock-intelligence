@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, apiDownloadGet, apiUpload, ApiError } from "./lib/api";
+import { api, apiDownloadGet, apiUpload, ApiError, fmtDateTime, fmtQty } from "./lib/api";
 import { MotionPanel } from "./lib/Motion";
 
 const LABELS = { ok: "Coincide", diferencia: "Diferencia", falta_en_libro: "Falta en el libro", falta_en_reporte: "Falta en el reporte" };
@@ -205,18 +205,18 @@ export default function GbmImport({ onImported }) {
         {pendingLoading && <p role="status">Consultando…</p>}
         {!pendingLoading && !pendingError && !pending.length && <p>No se detectaron disminuciones entre reportes comparables. Reportes con la misma fecha no se comparan.</p>}
         {!pendingLoading && pending.length > 0 && <div className="tablewrap"><table><thead><tr><th>Emisora</th><th>Tipo</th><th>Disminución</th><th>Reporte anterior</th><th>Reporte posterior</th><th>Estado</th></tr></thead>
-          <tbody>{pending.map((item) => <tr key={item.id}><th scope="row">{item.ticker}</th><td>{item.kind === "total" ? "Ausente en el reporte" : "Disminución parcial"}</td><td>{item.quantity}</td><td>{new Date(item.previous_as_of).toLocaleString("es-MX")}</td><td>{new Date(item.current_as_of).toLocaleString("es-MX")}</td><td>{PENDING_LABELS[item.status] ?? item.status}{item.status === "parcial" && <small className="src">Faltan {item.remaining} títulos</small>}</td></tr>)}</tbody>
+          <tbody>{pending.map((item) => <tr key={item.id}><th scope="row">{item.ticker}</th><td>{item.kind === "total" ? "Ausente en el reporte" : "Disminución parcial"}</td><td>{fmtQty(item.quantity)}</td><td>{fmtDateTime(item.previous_as_of)}</td><td>{fmtDateTime(item.current_as_of)}</td><td>{PENDING_LABELS[item.status] ?? item.status}{item.status === "parcial" && <small className="src">Faltan {fmtQty(item.remaining)} títulos</small>}</td></tr>)}</tbody>
         </table></div>}
       </section>}
       {result && <MotionPanel className="portfolio-reconciliation" role="status">
         <h3>Resultado de la conciliación</h3>
-        <p className="muted small">Reporte del {new Date(result.as_of).toLocaleString("es-MX")}. {result.synced_at ? "Ya está aplicado al libro." : "Todavía no se aplica al libro."}</p>
+        <p className="muted small">Reporte del {fmtDateTime(result.as_of)}. {result.synced_at ? "Ya está aplicado al libro." : "Todavía no se aplica al libro."}</p>
         {applied && <p className="notice">Libro actualizado: {applied.created.length} movimiento(s) estimado(s) registrado(s). Revísalos en <Link href="/movimientos">Movimientos</Link>.</p>}
         <div className="tablewrap"><table><caption className="sr">Comparación del reporte con el libro</caption>
           <thead><tr><th>Emisora</th><th>Reportado</th><th>En el libro</th><th>Diferencia</th><th>Estado</th></tr></thead>
           <tbody>{result.reconciliation.map((row, i) => <tr key={`${row.ticker}-${i}`}>
-            <th scope="row">{row.ticker}</th><td>{row.reported_quantity}</td><td>{row.ledger_quantity}</td>
-            <td>{row.quantity_diff}</td><td>{LABELS[row.status] ?? row.status}</td>
+            <th scope="row">{row.ticker}</th><td>{fmtQty(row.reported_quantity)}</td><td>{fmtQty(row.ledger_quantity)}</td>
+            <td>{fmtQty(row.quantity_diff)}</td><td>{LABELS[row.status] ?? row.status}</td>
           </tr>)}</tbody>
         </table></div>
         {result.synced_at && result.reconciliation.some((row) => row.status === "diferencia") && <p className="muted small">Una «Diferencia» con cantidades iguales es de costo: GBM promedia el costo y el libro usa FIFO.</p>}
@@ -232,7 +232,7 @@ export default function GbmImport({ onImported }) {
             <thead><tr><th>Acción</th><th>Emisora</th><th>Títulos</th><th>Precio estimado</th><th>Base del precio</th><th>Libro → reporte</th></tr></thead>
             <tbody>{plan.moves.map((m) => <tr key={`${m.ticker}-${m.action}`}>
               <td>{m.action === "BUY" ? "Compra" : "Venta"} <small className="src">{m.blocked ? "No se aplicará" : "Estimado"}</small></td><th scope="row">{m.ticker}{m.new_instrument && <small className="src">Emisora nueva</small>}</th>
-              <td>{m.quantity}</td><td>{m.price ?? "—"}</td><td>{m.blocked ?? m.price_basis}</td><td>{m.ledger_quantity} → {m.reported_quantity}</td>
+              <td>{fmtQty(m.quantity)}</td><td>{m.price ?? "—"}</td><td>{m.blocked ?? m.price_basis}</td><td>{fmtQty(m.ledger_quantity)} → {fmtQty(m.reported_quantity)}</td>
             </tr>)}</tbody>
           </table></div>
           <button type="button" disabled={busy || !plan.moves.some((m) => !m.blocked)} onClick={applySync}>{busy ? "Aplicando…" : `Aplicar ${plan.moves.filter((m) => !m.blocked).length} movimiento(s) al libro`}</button>
@@ -264,7 +264,7 @@ export default function GbmImport({ onImported }) {
               const trade = d.kind === "TRADE";
               return <tr key={row.row}>
                 <td>{d.trade_date}{d.time_inferred && <small className="src">Hora inferida</small>}</td><td>{OP_LABELS[d.operation] ?? d.operation}</td><th scope="row">{d.ticker ?? "—"}</th>
-                <td>{trade ? d.quantity : "—"}</td><td>{trade ? d.price : "—"}</td><td>{trade ? d.fees : "—"}</td><td>{d.amount ?? "—"}</td>
+                <td>{trade ? fmtQty(d.quantity) : "—"}</td><td>{trade ? d.price : "—"}</td><td>{trade ? d.fees : "—"}</td><td>{d.amount ?? "—"}</td>
                 <td>{fixRates[d.trade_date]?.available ? `${fixRates[d.trade_date].rate} MXN/USD` : fixRates[d.trade_date]?.reason ?? <button type="button" className="ghost" disabled={fixRates[d.trade_date]?.loading} onClick={() => lookupFix(d.trade_date)}>{fixRates[d.trade_date]?.loading ? "Consultando…" : "Consultar"}</button>}</td>
                 <td>{STATUS_LABELS[row.status] ?? row.status}{row.errors?.[0] && <small className="src">{row.errors[0]}</small>}</td>
               </tr>;

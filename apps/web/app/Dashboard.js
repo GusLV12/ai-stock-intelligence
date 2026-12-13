@@ -2,60 +2,161 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, fmtMoney, fmtSigned, signClass } from "./lib/api";
+import { api, ApiError, fmtAge, fmtDate, fmtDateTime, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
 import { MotionPanel } from "./lib/Motion";
+import Value from "./lib/Value";
 import GbmImport from "./GbmImport";
+import PositionsTable from "./PositionsTable";
 
 const STALE_HOURS = 48;
 
-/** La flecha de `fmtSigned` va en un span aparte para que no se dibuje más grande que las cifras. */
-function Value({ children }) {
-  const m = typeof children === "string" ? children.match(/^([▲▼•])\s(.*)$/) : null;
-  if (!m) return children;
+function Figure({ label, value, sub, tone }) {
   return (
-    <>
-      <span className="arrow" aria-hidden="true">{m[1]}</span>
-      {m[2]}
-    </>
-  );
-}
-
-function Stat({ label, value, sub, tone, featured = false }) {
-  return (
-    <div className={`portfolio-stat${featured ? " portfolio-stat-featured" : ""}`}>
-      <div className="portfolio-stat-head"><span className="portfolio-stat-label">{label}</span></div>
-      <strong className={`portfolio-stat-value ${tone ?? ""}`}><Value>{value}</Value></strong>
-      {sub && <span className={`portfolio-stat-sub ${tone ?? ""}`}>{sub}</span>}
+    <div className="portfolio-figure">
+      <dt>{label}</dt>
+      <dd className={tone ?? ""}><Value>{value}</Value></dd>
+      {sub && <dd className="portfolio-figure-sub"><Value>{sub}</Value></dd>}
     </div>
   );
 }
 
-function signedMoney(value, currency) {
-  return value == null ? "—" : `${fmtSigned(value)}\u00a0${currency}`;
+/** Total con efectivo (en MXN si hay tipo de cambio) y, aparte, las cifras que lo componen. */
+function Summary({ data, currency }) {
+  const t = data.totals_by_currency[currency];
+  const perf = data.performance?.[currency];
+  const fx = currency === "USD" ? data.fx : null;
+  const inMxn = fx?.total_value_mxn != null;
+  const missing = [
+    data.unpriced_positions > 0 && "hay posiciones sin precio",
+    t.cash == null ? "no hay efectivo reportado" : !t.cash_complete && "el efectivo reportado está incompleto",
+  ].filter(Boolean);
+
+  return (
+    <section className="card portfolio-summary" aria-label="Resumen">
+      <div className="portfolio-total">
+        <h2>{t.total_value != null ? "Valor total con efectivo" : "Valor de las posiciones"}</h2>
+        <p className="portfolio-total-value">
+          {fmtNumber(inMxn ? fx.total_value_mxn : t.total_value ?? t.market_value)} <span>{inMxn ? "MXN" : currency}</span>
+        </p>
+        {inMxn && <p className="portfolio-total-alt">{fmtNumber(t.total_value)} {currency}</p>}
+        {t.total_value == null && <p className="muted small">No se suma un total: {missing.join(" y ") || "faltan datos"}.</p>}
+        {inMxn && (
+          <p className="muted small">
+            {fx.pair} {fx.rate} ({providerLabel(fx.provider)}, {fmtDateTime(fx.observed_at)}). Es una referencia, no el tipo de cambio de tu broker.
+          </p>
+        )}
+      </div>
+      <div className="portfolio-breakdown">
+        <h3>Detalle en {currency}</h3>
+        <dl>
+          <Figure label="Posiciones" value={fmtNumber(t.market_value)} />
+          <Figure
+            label="Efectivo"
+            value={fmtNumber(t.cash)}
+            sub={t.cash_observed_at
+              ? `${t.cash_complete ? "" : "Parcial. "}Reporte del ${fmtDate(t.cash_observed_at)}; no incluye movimientos posteriores.`
+              : "Sin reporte de efectivo."}
+          />
+          <Figure label={data.report ? "Costo aproximado" : "Costo"} value={fmtNumber(t.cost_basis)} />
+          <Figure
+            label="Ganancia no realizada"
+            value={fmtSigned(t.unrealized_pnl)}
+            sub={t.unrealized_pct != null ? fmtSigned(t.unrealized_pct, "%") : null}
+            tone={signClass(t.unrealized_pnl)}
+          />
+          <Figure
+            label="Ganancia realizada"
+            value={fmtSigned(t.realized_pnl)}
+            sub={t.realized_pnl == null && data.report ? "El reporte no la incluye; consulta el libro contable." : null}
+            tone={signClass(t.realized_pnl)}
+          />
+          {perf && (
+            <Figure
+              label="Rendimiento anual (XIRR)"
+              value={perf.xirr_pct != null ? fmtSigned(perf.xirr_pct, "%") : "No evaluable"}
+              sub={perf.reason?.replace(/^No evaluable:?\s*(.)/, (_, first) => first.toUpperCase())}
+              tone={perf.xirr_pct != null ? signClass(perf.xirr_pct) : undefined}
+            />
+          )}
+        </dl>
+      </div>
+    </section>
+  );
 }
 
-function portfolioMoney(value, currency) {
-  return value == null ? "—" : `${fmtMoney(value, currency)}\u00a0${currency}`;
+/** Un solo aviso con el origen y la antigüedad de lo que se ve; se resalta si algo exige atención. */
+function DataStatus({ data, requested }) {
+  const { prices, report, unpriced_positions: unpriced } = data;
+  const stale = prices.oldest_age_hours != null && prices.oldest_age_hours > STALE_HOURS;
+  const attention = stale || unpriced > 0 || prices.uses_fallback;
+  return (
+    <p className={`notice ${attention ? "warn" : ""}`} role="status">
+      {report
+        ? <><b>Reporte de GBM del {fmtDateTime(report.as_of)}</b>{prices.oldest_age_hours != null && ` (hace ${fmtAge(prices.oldest_age_hours)})`}. No incluye movimientos posteriores ni precios en tiempo real; el libro contable puede diferir.</>
+        : <><b>Libro contable.</b>{" "}
+          {requested === "report" && "No hay un reporte GBM único disponible para la otra vista. "}
+          {prices.newest_at
+            ? `Precios de ${prices.providers.map(providerLabel).join(", ")} (no son tiempo real): el más antiguo tiene ${fmtAge(prices.oldest_age_hours)} y el más reciente es del ${fmtDate(prices.newest_at)}.`
+            : "No hay precios disponibles."}</>}
+      {stale && <b> Precios desactualizados.</b>}
+      {unpriced > 0 && ` ${unpriced} ${unpriced === 1 ? "posición" : "posiciones"} sin precio.`}
+      {prices.uses_fallback &&
+        " Incluye una fuente alterna no oficial (Yahoo Finance): puede retrasarse, cambiar o fallar sin aviso; verifica contra tu broker."}
+    </p>
+  );
 }
 
-const ALLOC_COLORS = ["#7c6cff", "#2dd4bf", "#f472b6", "#fbbf24", "#60a5fa"];
-const ALLOC_REST = "#7b8498";
+function changeLabel(c) {
+  if (c.kind === "ausente") return "ya no reportada";
+  if (c.kind === "disminucion") return "disminuyó";
+  return Number(c.previous) === 0 ? "nueva" : "aumentó";
+}
+
+/** Diferencias de cantidad contra el reporte anterior, plegadas para no empujar el resumen hacia abajo. */
+function ReportChanges({ report }) {
+  if (!report?.previous_as_of) return null;
+  const { changes } = report;
+  const since = `al reporte del ${fmtDate(report.previous_as_of)}`;
+  if (!changes.length) return <p className="muted small">Sin cambios de cantidad frente {since}.</p>;
+  return (
+    <details className="report-changes">
+      <summary>{changes.length} {changes.length === 1 ? "cambio" : "cambios"} de cantidad frente {since}</summary>
+      <ul>
+        {changes.map((c) => (
+          <li key={c.ticker}>
+            <b>{c.ticker}</b>
+            <span>{fmtQty(c.previous)} → {fmtQty(c.current)}</span>
+            <span className="muted">{changeLabel(c)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">Una disminución no confirma una venta; el historial y la ganancia realizada requieren los movimientos.</p>
+    </details>
+  );
+}
+
+const ALLOC_TOP = 5;
 
 /** Peso de cada emisora (el mismo `weight_pct` de la tabla) en una barra apilada; el resto se agrupa. */
-function Allocation({ positions }) {
-  const rows = positions
-    .filter((p) => p.weight_pct != null && Number(p.weight_pct) > 0)
-    .map((p) => ({ ticker: p.ticker, pct: Number(p.weight_pct) }))
-    .sort((a, b) => b.pct - a.pct);
+function Allocation({ positions, currency }) {
+  const weights = new Map();
+  for (const p of positions) {
+    if (p.weight_pct == null || Number(p.weight_pct) <= 0) continue;
+    weights.set(p.ticker, (weights.get(p.ticker) ?? 0) + Number(p.weight_pct));
+  }
+  const rows = [...weights].map(([ticker, pct]) => ({ ticker, pct })).sort((a, b) => b.pct - a.pct);
   if (rows.length < 2) return null;
-  const top = rows.slice(0, ALLOC_COLORS.length);
-  const rest = rows.slice(ALLOC_COLORS.length).reduce((s, r) => s + r.pct, 0);
-  const parts = top.map((r, i) => ({ ...r, color: ALLOC_COLORS[i] }));
-  if (rest > 0) parts.push({ ticker: "Otras", pct: rest, color: ALLOC_REST });
+  const parts = rows.slice(0, ALLOC_TOP).map((r, i) => ({ ...r, color: `var(--cat-${i + 1})` }));
+  const others = rows.slice(ALLOC_TOP);
+  const rest = others.reduce((s, r) => s + r.pct, 0);
+  if (rest > 0) parts.push({ ticker: `Otras ${others.length}`, pct: rest, color: "var(--cat-rest)" });
   const summary = parts.map((r) => `${r.ticker} ${r.pct.toFixed(1)}%`).join(", ");
   return (
-    <section className="card alloc" aria-label="Distribución por emisora">
-      <h2>Dónde está tu dinero</h2>
+    <section className="card alloc" aria-labelledby="alloc-title">
+      <div>
+        <h2 id="alloc-title">Dónde está tu dinero</h2>
+        <p className="muted small">Peso sobre las posiciones con precio en {currency}, sin efectivo. No es una recomendación.</p>
+      </div>
       <div className="alloc-bar" role="img" aria-label={`Distribución: ${summary}`}>
         {parts.map((r) => (
           <span key={r.ticker} style={{ flexGrow: r.pct, background: r.color }} />
@@ -77,7 +178,6 @@ function Allocation({ positions }) {
 export default function Dashboard() {
   const router = useRouter();
   const [state, setState] = useState({ status: "loading" });
-  const [user, setUser] = useState(null);
   const [view, setView] = useState("posiciones");
   const [currency, setCurrency] = useState("");
   const [source, setSource] = useState("report");
@@ -87,12 +187,8 @@ export default function Dashboard() {
     let alive = true;
     (async () => {
       try {
-        const me = await api("/api/v1/auth/me");
         const data = await api("/api/v1/portfolio/dashboard?source=report");
-        if (alive) {
-          setUser(me);
-          setState({ status: "ready", data });
-        }
+        if (alive) setState({ status: "ready", data });
       } catch (err) {
         if (!alive) return;
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
@@ -107,11 +203,6 @@ export default function Dashboard() {
     };
   }, [router]);
 
-  async function logout() {
-    await api("/api/v1/auth/logout", { method: "POST" }).catch(() => {});
-    router.replace("/login");
-  }
-
   if (state.status === "loading") return <p className="center" role="status">Cargando…</p>;
   if (state.status === "error")
     return (
@@ -124,15 +215,7 @@ export default function Dashboard() {
   const currencies = Object.keys(data.totals_by_currency);
   const cur = currencies.includes(currency) ? currency : currencies[0];
   const t = cur ? data.totals_by_currency[cur] : null;
-  const stale = data.prices.oldest_age_hours != null && data.prices.oldest_age_hours > STALE_HOURS;
-  const perf = cur ? data.performance?.[cur] : null;
   const positions = data.positions.filter((p) => p.currency === cur);
-  const grouped = new Map();
-  for (const p of positions) {
-    if (p.weight_pct == null || Number(p.weight_pct) <= 0) continue;
-    grouped.set(p.ticker, (grouped.get(p.ticker) ?? 0) + Number(p.weight_pct));
-  }
-  const topPositions = [...grouped].sort((a, b) => b[1] - a[1]).slice(0, 3);
 
   // Un fallo al refrescar no tira la pantalla: se avisa y se conserva lo que ya se veía.
   async function reloadDashboard() {
@@ -156,141 +239,44 @@ export default function Dashboard() {
   return (
     <main className="wrap">
       <header className="top">
-        <div>
-          <h1>Mi portafolio</h1>
-          <p className="muted">Sesión de {user?.username}</p>
-        </div>
-        <div className="actions">
-          <button type="button" onClick={() => setView("gbm")}>Importar GBM</button>
-          <button className="ghost" onClick={logout}>Cerrar sesión</button>
-        </div>
+        <h1>Mi portafolio</h1>
+        {view === "posiciones" && (
+          <div className="segmented" role="group" aria-label="Fuente de posiciones">
+            <button type="button" onClick={() => changeSource("report")} aria-pressed={source === "report"}>Último reporte GBM</button>
+            <button type="button" onClick={() => changeSource("ledger")} aria-pressed={source === "ledger"}>Libro contable</button>
+          </div>
+        )}
       </header>
-
-      {(data.prices.newest_at || data.unpriced_positions > 0) && (
-        <p className={`notice ${stale ? "warn" : ""}`} role="status">
-          {data.prices.newest_at ? <>Precios de {data.prices.providers.join(", ")} (no son tiempo real): el más reciente es del{" "}
-          {new Date(data.prices.newest_at).toLocaleString("es-MX")} y el más antiguo tiene{" "}
-          {data.prices.oldest_age_hours} h{stale ? " — desactualizados" : ""}.</> : "No hay precios disponibles."}
-          {data.unpriced_positions > 0 && ` ${data.unpriced_positions} posición(es) sin precio.`}
-          {data.prices.uses_fallback &&
-            " Incluye una fuente alterna no oficial (Yahoo Finance): puede retrasarse, cambiar o fallar sin aviso; verifica contra tu broker."}
-        </p>
-      )}
-
-      {notice && <p role="alert" className="notice warn">{notice}</p>}
 
       <nav className="portfolio-tabs" aria-label="Secciones del portafolio">
         <button type="button" aria-pressed={view === "posiciones"} onClick={() => setView("posiciones")}>Posiciones</button>
         <button type="button" aria-pressed={view === "gbm"} onClick={() => setView("gbm")}>Importar y exportar GBM</button>
       </nav>
 
+      {notice && <p role="alert" className="notice warn">{notice}</p>}
+
       {view === "gbm" ? <GbmImport onImported={reloadDashboard} /> : (
-      <MotionPanel className="portfolio-overview">
-      <div className="actions" aria-label="Fuente de posiciones">
-        <button type="button" className={source === "report" ? "" : "ghost"} onClick={() => changeSource("report")} aria-pressed={source === "report"}>Último reporte GBM</button>
-        <button type="button" className={source === "ledger" ? "" : "ghost"} onClick={() => changeSource("ledger")} aria-pressed={source === "ledger"}>Libro contable</button>
-      </div>
-      {data.report ? <div className="notice warn" role="status">
-        Posiciones y precios del reporte GBM del {new Date(data.report.as_of).toLocaleString("es-MX")}; no incluyen movimientos posteriores. El libro y otras vistas pueden diferir.
-        {data.report.previous_as_of && <p>Cambios frente al reporte del {new Date(data.report.previous_as_of).toLocaleString("es-MX")}: {data.report.changes.length ? data.report.changes.map((c) => `${c.ticker}: ${c.previous} → ${c.current}${c.kind === "ausente" ? " (ya no reportada)" : c.kind === "disminucion" ? " (disminuyó)" : " (aumentó)"}`).join("; ") : "sin cambios de cantidad"}. Una disminución no confirma una venta; el historial y la ganancia realizada requieren los movimientos.</p>}
-      </div> : source === "report" && <p className="notice">No hay un reporte GBM único disponible para esta vista; se muestra el libro contable.</p>}
-      {currencies.length > 1 && <label className="portfolio-currency">Moneda del resumen
-        <select value={cur} onChange={(e) => setCurrency(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
-      </label>}
-
-      {!t ? (
-        <div className="card empty">
-          <h2>Aún no hay posiciones</h2>
-          <p>Carga tu reporte XLSX de GBM (y tus PDF de compras y ventas) en «Importar y exportar GBM» para ver tu portafolio aquí.</p>
-        </div>
-      ) : (
-        <>
-          <section className="portfolio-stats" aria-label="Resumen">
-            <Stat label="Valor de mercado" value={portfolioMoney(t.market_value, cur)} featured />
-            <Stat label={data.report ? "Costo aproximado del reporte" : "Costo"} value={portfolioMoney(t.cost_basis, cur)} />
-            <Stat
-              label="Ganancia no realizada"
-              value={signedMoney(t.unrealized_pnl, cur)}
-              sub={t.unrealized_pct != null ? fmtSigned(t.unrealized_pct, "%") : null}
-              tone={signClass(t.unrealized_pnl)}
-            />
-            <Stat label="Ganancia realizada" value={signedMoney(t.realized_pnl, cur)} tone={signClass(t.realized_pnl)} />
-            <Stat label="Efectivo del reporte" value={portfolioMoney(t.cash, cur)} sub={t.cash_observed_at ? `${t.cash_complete ? "Reportado" : "Parcial"} · ${new Date(t.cash_observed_at).toLocaleString("es-MX")}; no incluye movimientos posteriores.` : "Sin reporte de efectivo."} />
-            {cur === "USD" && data.fx && (
-              <Stat
-                label="USD en MXN (referencia)"
-                value={portfolioMoney(data.fx.total_value_mxn, "MXN")}
-                sub={`${data.fx.pair} ${data.fx.rate} · ${data.fx.provider} · ${new Date(data.fx.observed_at).toLocaleString("es-MX")}${data.fx.is_fallback ? " (respaldo no oficial)" : ""} · Incluye efectivo del reporte.`}
-              />
-            )}
-            {perf && (
-              <Stat
-                label="Rendimiento anual (XIRR)"
-                value={perf.xirr_pct != null ? fmtSigned(perf.xirr_pct, "%") : "No evaluable"}
-                sub={perf.reason}
-                tone={perf.xirr_pct != null ? signClass(perf.xirr_pct) : undefined}
-              />
-            )}
-          </section>
-
-          {topPositions.length > 0 && <section className="portfolio-top" aria-label="Tres posiciones principales">
-            <div className="portfolio-section-head"><div><h2>Tus 3 posiciones principales</h2><p className="muted small">Por peso de las posiciones con precio en {cur}; no son recomendaciones.</p></div></div>
-            <div className="portfolio-top-grid">{topPositions.map(([ticker, weight], i) => <div className="portfolio-top-item" key={ticker}>
-              <span className="portfolio-rank">{i + 1}</span><strong>{ticker}</strong><span className="portfolio-top-weight">{weight.toFixed(2)}% <small>del valor con precio</small></span>
-            </div>)}</div>
-          </section>}
-          <Allocation positions={positions} />
-
-          <div className="portfolio-main-grid">
-          <div className="tablewrap">
-            <table>
-              <caption className="sr">Posiciones</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Emisora</th>
-                  <th scope="col" className="num">Títulos</th>
-                  <th scope="col" className="num">Costo prom.</th>
-                  <th scope="col" className="num">Precio</th>
-                  <th scope="col" className="num">Valor</th>
-                  <th scope="col" className="num">Ganancia</th>
-                  <th scope="col" className="num">%</th>
-                  <th scope="col" className="num">Peso</th>
-                </tr>
-              </thead>
-              <tbody>
-                {positions.map((p, index) => (
-                  <tr key={`${p.ticker}-${index}`}>
-                    <th scope="row">{p.ticker}</th>
-                    <td className="num">{p.quantity}</td>
-                    <td className="num">{portfolioMoney(p.average_cost, p.currency)}</td>
-                    <td className="num">
-                      {portfolioMoney(p.market_price, p.currency)}
-                      {p.price_provider && (
-                        <small className="src">{p.price_provider} · {p.price_age_hours} h</small>
-                      )}
-                    </td>
-                    <td className="num">{portfolioMoney(p.market_value, p.currency)}</td>
-                    <td className={`num ${signClass(p.unrealized_pnl)}`}>{signedMoney(p.unrealized_pnl, p.currency)}</td>
-                    <td className={`num ${signClass(p.unrealized_pct)}`}>{fmtSigned(p.unrealized_pct, "%")}</td>
-                    <td className="num">{p.weight_pct == null ? "—" : `${p.weight_pct}%`}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <aside className="portfolio-quality" aria-label="Calidad de datos">
-            <h2>Calidad de datos</h2>
-            <div className={`portfolio-quality-item ${stale || data.unpriced_positions ? "attention" : ""}`}>
-              <strong>{!data.prices.newest_at ? "Sin precios" : stale ? "Precios desactualizados" : "Precios registrados"}</strong>
-              <p>{data.unpriced_positions ? `${data.unpriced_positions} posición(es) sin precio. ` : ""}{data.prices.oldest_age_hours != null ? `Antigüedad máxima: ${data.prices.oldest_age_hours} h.` : "No hay observaciones disponibles."}</p>
+        <MotionPanel className="portfolio-overview">
+          {!t ? (
+            <div className="card empty">
+              <h2>Aún no hay posiciones</h2>
+              <p>Carga tu reporte XLSX de GBM y tus PDF de compras y ventas para ver tu portafolio aquí.</p>
+              <button type="button" onClick={() => setView("gbm")}>Importar de GBM</button>
             </div>
-            <div className="portfolio-quality-item"><strong>Efectivo del reporte</strong><p>{t.cash_observed_at ? `Última referencia: ${new Date(t.cash_observed_at).toLocaleString("es-MX")}. No se actualiza con movimientos posteriores.` : "No hay un saldo reportado para esta moneda."}</p></div>
-            {perf && <div className="portfolio-quality-item"><strong>{perf.xirr_pct == null ? "XIRR no evaluable" : "Rendimiento anual (XIRR)"}</strong><p>{perf.reason ?? "Calculado con los flujos registrados."}</p></div>}
-          </aside>
-          </div>
-        </>
+          ) : (
+            <>
+              <DataStatus data={data} requested={source} />
+              {currencies.length > 1 && <label className="portfolio-currency">Moneda del resumen
+                <select value={cur} onChange={(e) => setCurrency(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
+              </label>}
+              <Summary data={data} currency={cur} />
+              <ReportChanges report={data.report} />
+              <Allocation positions={positions} currency={cur} />
+              {positions.length > 0 && <PositionsTable positions={positions} currency={cur} />}
+            </>
+          )}
+        </MotionPanel>
       )}
-      </MotionPanel>)}
       <p className="muted small">{data.disclaimer}</p>
     </main>
   );

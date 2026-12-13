@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { api, ApiError } from "./lib/api";
+import { setThemePreference, useThemePreference } from "./lib/theme";
 
 const ICONS = {
   portafolio: (
@@ -92,6 +94,44 @@ function isActive(pathname, href) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
+const THEMES = {
+  system: { label: "Tema: automático", next: "light", icon: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></> },
+  light: { label: "Tema: claro", next: "dark", icon: <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" /></> },
+  dark: { label: "Tema: oscuro", next: "system", icon: <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /> },
+};
+
+/** Apariencia y sesión: disponibles en todas las pantallas, sin competir con las acciones de cada una. */
+function SessionMenu() {
+  const router = useRouter();
+  const theme = THEMES[useThemePreference()];
+
+  async function logout() {
+    try {
+      await api("/api/v1/auth/logout", { method: "POST" });
+    } catch (err) {
+      // Con la sesión ya vencida no hay nada que cerrar; cualquier otro fallo la deja abierta y hay que decirlo.
+      if (!(err instanceof ApiError && (err.status === 401 || err.status === 403))) {
+        window.alert(`No se pudo cerrar la sesión: ${err.message} Intenta de nuevo.`);
+        return;
+      }
+    }
+    router.replace("/login");
+  }
+
+  return (
+    <div className="sidebar-foot">
+      <button type="button" title={theme.label} onClick={() => setThemePreference(theme.next)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">{theme.icon}</svg>
+        <span className="lbl">{theme.label}</span>
+      </button>
+      <button type="button" title="Cerrar sesión" onClick={logout}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8M17 8l4 4-4 4M21 12H10" /></svg>
+        <span className="lbl">Cerrar sesión</span>
+      </button>
+    </div>
+  );
+}
+
 export default function Shell({ children }) {
   const pathname = usePathname();
   if (pathname === "/login") return children;
@@ -123,6 +163,7 @@ export default function Shell({ children }) {
             ])}
           </ul>
         </nav>
+        <SessionMenu />
       </aside>
       <div className="shell-main" id="contenido" tabIndex={-1}>{children}</div>
     </div>

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createChart, LineSeries } from "lightweight-charts";
 import { api, ApiError } from "../lib/api";
 import { chartPalette } from "../lib/chartTheme";
+import { useResolvedTheme } from "../lib/theme";
 
 const money = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const pct = (v, d = 2) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)} %`);
@@ -30,6 +31,7 @@ function useGuard() {
 const palette = chartPalette;
 
 function EquityChart({ curve }) {
+  const theme = useResolvedTheme();
   const ref = useRef(null);
   useEffect(() => {
     if (!ref.current || !curve?.length) return undefined;
@@ -47,7 +49,7 @@ function EquityChart({ curve }) {
     resize();
     window.addEventListener("resize", resize);
     return () => { window.removeEventListener("resize", resize); chart.remove(); };
-  }, [curve]);
+  }, [curve, theme]);
   return <div ref={ref} className="chartbox" role="img" aria-label="Curva de capital de la cuenta virtual" />;
 }
 

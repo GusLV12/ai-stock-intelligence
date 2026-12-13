@@ -72,6 +72,55 @@ export function fmtSigned(value, suffix = "") {
   })}${suffix}`;
 }
 
+// Importe sin símbolo: la moneda se declara una vez en el encabezado del bloque, no en cada cifra.
+export function fmtNumber(value) {
+  if (value == null) return "—";
+  return Number(value).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+// Precio por título: dos decimales como mínimo y hasta cuatro cuando los trae.
+export function fmtPrice(value) {
+  if (value == null) return "—";
+  return Number(value).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+}
+
+// Títulos: quita ceros sobrantes ("4.500000" -> "4.5") sin redondear ni perder decimales reales.
+export function fmtQty(value) {
+  if (value == null) return "—";
+  const m = String(value).match(/^([+-]?)(\d+)(?:\.(\d+))?$/);
+  if (!m) return Number.isFinite(Number(value)) ? String(Number(value)) : String(value);
+  const decimals = (m[3] ?? "").replace(/0+$/, "");
+  return `${m[1]}${m[2].replace(/\B(?=(\d{3})+$)/g, ",")}${decimals ? `.${decimals}` : ""}`;
+}
+
+const dateTime = new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeStyle: "short" });
+const dateOnly = new Intl.DateTimeFormat("es-MX", { dateStyle: "medium" });
+
+export const fmtDateTime = (value) => (value == null ? "—" : dateTime.format(new Date(value)));
+export const fmtDate = (value) => (value == null ? "—" : dateOnly.format(new Date(value)));
+
+
+// Fecha de mercado sin hora ("2026-12-11"): se lee en UTC para que no se recorra un día.
+const dayOnly = new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeZone: "UTC" });
+export const fmtDay = (iso) => (iso == null ? "—" : dayOnly.format(new Date(`${String(iso).slice(0, 10)}T00:00:00Z`)));
+
+// Antigüedad legible: horas hasta dos días y después días completos.
+export function fmtAge(hours) {
+  if (hours == null) return "—";
+  const h = Number(hours);
+  if (h < 1) return "menos de 1 h";
+  return h < 48 ? `${Math.floor(h)}\u00a0h` : `${Math.floor(h / 24)}\u00a0días`;
+}
+
+const PROVIDERS = {
+  GBM_REPORT: "reporte de GBM",
+  BANXICO_FIX: "Banxico FIX",
+  TWELVE_DATA: "Twelve Data",
+  YAHOO_UNOFFICIAL: "Yahoo (no oficial)",
+  MANUAL: "captura manual",
+};
+export const providerLabel = (code) => PROVIDERS[code] ?? code;
+
 export function signClass(value) {
   const n = Number(value);
   return n > 0 ? "pos" : n < 0 ? "neg" : "";

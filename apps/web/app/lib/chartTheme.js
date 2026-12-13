@@ -1,3 +1,5 @@
+import { isDark } from "./theme";
+
 /**
  * Paleta única para los gráficos (lightweight-charts). Los valores replican los tokens de globals.css:
  * si cambias allí --card, --fg, --line, --pos, --neg o --accent-fg, actualízalos aquí.
@@ -25,8 +27,7 @@ const LIGHT = {
 };
 
 export function chartPalette() {
-  const dark = typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches;
-  return dark ? DARK : LIGHT;
+  return typeof window !== "undefined" && isDark() ? DARK : LIGHT;
 }
 
 /** Opciones base compartidas por todos los gráficos. */

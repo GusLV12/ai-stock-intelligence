@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createChart, LineSeries } from "lightweight-charts";
 import { api, ApiError } from "../lib/api";
 import { chartPalette } from "../lib/chartTheme";
+import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
 
 const pct = (v, d = 1) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)} %`);
@@ -45,6 +46,7 @@ function useGuard() {
 
 /** Curvas de capital (base 100) de la estrategia y sus dos referencias. */
 function EquityChart({ bt }) {
+  const theme = useResolvedTheme();
   const ref = useRef(null);
   useEffect(() => {
     if (!ref.current || !bt?.dates) return undefined;
@@ -68,7 +70,7 @@ function EquityChart({ bt }) {
     resize();
     window.addEventListener("resize", resize);
     return () => { window.removeEventListener("resize", resize); chart.remove(); };
-  }, [bt]);
+  }, [bt, theme]);
   return <div ref={ref} className="chartbox" role="img" aria-label="Curvas de capital de la estrategia y sus referencias" />;
 }
 
