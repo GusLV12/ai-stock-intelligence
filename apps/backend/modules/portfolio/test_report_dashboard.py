@@ -48,6 +48,7 @@ def test_reporte_refleja_reduccion_y_ausencia_sin_crear_ventas():
         "BBB": "ausente",
     }
     assert result["totals_by_currency"]["USD"]["market_value"] == "28.00"
+    assert result["totals_by_currency"]["USD"]["total_value"] == "33.00"  # 28 + 5 de efectivo
     assert result["totals_by_currency"]["USD"]["realized_pnl"] is None
     assert result["performance"]["USD"]["xirr_pct"] is None
     assert Transaction.objects.filter(operation="SELL").count() == 0
@@ -72,5 +73,6 @@ def test_reporte_incompleto_no_muestra_total_parcial_como_total_completo():
     client.force_authenticate(user)
     result = client.get("/api/v1/portfolio/dashboard?source=report").json()
     assert result["totals_by_currency"]["USD"]["market_value"] is None
+    assert result["totals_by_currency"]["USD"]["total_value"] is None
     assert result["totals_by_currency"]["USD"]["cost_basis"] is None
     assert result["unpriced_positions"] == 1

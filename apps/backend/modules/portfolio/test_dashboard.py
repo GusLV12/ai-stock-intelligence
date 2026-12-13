@@ -130,9 +130,25 @@ def test_equivalente_en_mxn_con_tipo_de_cambio_de_referencia(ctx):
     record_price(aaa, D(150), "MANUAL", REPORT)
     PositionSnapshot.objects.create(account=acc, file_sha256="b" * 64, as_of=REPORT, cash_amount=D(10))
     record_fx("USD", "MXN", D("18.5"), "MANUAL", REPORT)
-    fx = client.get("/api/v1/portfolio/dashboard").json()["fx"]
+    d = client.get("/api/v1/portfolio/dashboard").json()
+    fx = d["fx"]
+    assert d["totals_by_currency"]["USD"]["total_value"] == "310.00"  # posiciones + efectivo
     assert fx["pair"] == "USD/MXN" and fx["total_value_mxn"] == "5735.00"  # (300 + 10) × 18.5
     assert "no es el que aplica el broker" in fx["note"]
+
+
+def test_total_con_efectivo_no_se_calcula_si_falta_un_precio(ctx):
+    client, acc = ctx
+    aaa, bbb = make_stock("AAA"), make_stock("BBB")
+    record_buy(account=acc, instrument=aaa, quantity=D(2), price=D(100), executed_at=T0)
+    record_buy(account=acc, instrument=bbb, quantity=D(1), price=D(10), executed_at=T0)
+    record_price(aaa, D(150), "MANUAL", REPORT)
+    PositionSnapshot.objects.create(account=acc, file_sha256="d" * 64, as_of=REPORT, cash_amount=D(10))
+    record_fx("USD", "MXN", D("18.5"), "MANUAL", REPORT)
+    d = client.get("/api/v1/portfolio/dashboard").json()
+    assert d["unpriced_positions"] == 1 and d["totals_by_currency"]["USD"]["cash_complete"] is True
+    assert d["totals_by_currency"]["USD"]["total_value"] is None
+    assert d["fx"]["total_value_mxn"] is None
 
 
 def test_dashboard_incluye_realizado_y_aisla_usuarios(ctx):

@@ -25,6 +25,11 @@ def _q(v: Decimal | None, places=CENT):
     return None if v is None else str(v.quantize(places))
 
 
+def _total_with_cash(market_value, cash, complete):
+    """Posiciones más efectivo del reporte. Si falta un precio o un saldo no hay total: nunca uno parcial."""
+    return market_value + cash if complete and market_value is not None and cash is not None else None
+
+
 def _age_hours(now, moment):
     return round((now - moment).total_seconds() / 3600, 1)
 
@@ -100,9 +105,15 @@ def build_dashboard(user, account_ids=None) -> dict:
             and latest_snap[a.id].cash_currency == cur
             for a in cash_accounts
         )
+        priced_all = all(r["market_value"] is not None for r in rows if r["currency"] == cur)
         out_totals[cur] = {
             "cost_basis": _q(t["cost_basis"]),
             "market_value": _q(mv) if t["priced_count"] else None,
+            "total_value": _q(
+                _total_with_cash(
+                    mv if t["priced_count"] else None, cash.get(cur), cash_complete and priced_all
+                )
+            ),
             "unrealized_pnl": _q(mv - pc) if t["priced_count"] else None,
             "unrealized_pct": _q((mv - pc) / pc * 100) if pc else None,
             "realized_pnl": _q(t["realized_pnl"]),
@@ -114,20 +125,14 @@ def build_dashboard(user, account_ids=None) -> dict:
 
     fx_block = None
     if "USD" in out_totals and (fx := latest_fx("USD", "MXN")):
-        cash_usd = out_totals["USD"]["cash"]
-        market_usd = out_totals["USD"]["market_value"]
-        mv = (
-            Decimal(market_usd) + Decimal(cash_usd)
-            if cash_usd is not None and market_usd is not None and out_totals["USD"]["cash_complete"]
-            else None
-        )
+        total_usd = out_totals["USD"]["total_value"]
         fx_block = {
             "pair": "USD/MXN",
             "rate": str(fx.rate.normalize()),
             "provider": fx.provider,
             "observed_at": fx.observed_at,
             "age_hours": _age_hours(now, fx.observed_at),
-            "total_value_mxn": _q(mv * fx.rate) if mv is not None else None,
+            "total_value_mxn": _q(Decimal(total_usd) * fx.rate) if total_usd is not None else None,
             "is_fallback": fx.provider in FALLBACK_PROVIDERS,
             "note": "Tipo de cambio de referencia; no es el que aplica el broker.",
         }
@@ -270,6 +275,7 @@ def report_dashboard(user):
         cur: {
             "cost_basis": _q(total_cost) if costs_complete else None,
             "market_value": _q(total_value) if prices_complete else None,
+            "total_value": _q(_total_with_cash(total_value, snapshot.cash_amount, prices_complete)),
             "unrealized_pnl": _q(pnl),
             "unrealized_pct": _q(pnl / total_cost * 100) if pnl is not None and total_cost else None,
             "realized_pnl": None,
@@ -280,11 +286,8 @@ def report_dashboard(user):
     }
     fx = None
     if cur == "USD" and (rate := latest_fx("USD", "MXN")):
-        total_mxn = (
-            (total_value + snapshot.cash_amount) * rate.rate
-            if prices_complete and snapshot.cash_amount is not None
-            else None
-        )
+        total_usd = _total_with_cash(total_value, snapshot.cash_amount, prices_complete)
+        total_mxn = total_usd * rate.rate if total_usd is not None else None
         fx = {
             "pair": "USD/MXN",
             "rate": str(rate.rate.normalize()),
