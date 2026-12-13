@@ -7,8 +7,57 @@ test("en escritorio los resultados permanecen junto al gráfico", async ({ page 
   await page.goto("/tecnico");
   await expect(page.getByRole("img", { name: "Gráfica de precios con indicadores" })).toBeVisible();
   const results = await page.locator(".technical-results").boundingBox();
-  const filters = await page.locator(".technical-filters").boundingBox();
-  expect(Math.abs(results.y - filters.y)).toBeLessThan(5);
+  const chart = await page.locator(".technical-chart-area").boundingBox();
+  expect(Math.abs(results.y - chart.y)).toBeLessThan(5);
+  expect(results.x).toBeGreaterThan(chart.x + chart.width - 1);
+  expect(chart.width).toBeGreaterThan(results.width * 2); // el gráfico es lo principal
+});
+
+test("el resumen y las señales se leen sin datos crudos", async ({ page }) => {
+  await login(page);
+  await page.goto("/tecnico");
+  const signals = page.getByRole("region", { name: "Señales" });
+  await expect(signals.getByRole("listitem")).toHaveCount(8);
+  await expect(signals).toContainText(/\d de \d evaluables activas?/);
+  // Las que no se pueden evaluar van al final y explican por qué.
+  await expect(signals.getByRole("listitem").last()).toContainText("No evaluable");
+  await expect(signals.getByRole("listitem").last()).toContainText("Se necesitan 200 velas.");
+  const text = await signals.innerText();
+  expect(text).not.toMatch(/[[\]]/);
+  expect(text).not.toMatch(/\d\.\d{5,}/);
+  // La fecha de mercado no se recorre por la zona horaria.
+  const bar = await page.evaluate(async () => {
+    const [first] = (await (await fetch("/api/v1/technical/symbols")).json()).filter((s) => s.bars > 0);
+    return (await (await fetch(`/api/v1/technical/analyze?ticker=${first.ticker}&instrument_id=${first.instrument_id}&days=5000`)).json()).freshness.last_bar;
+  });
+  await expect(page.locator(".chart-head")).toContainText(`Cierre del ${Number(bar.slice(8, 10))} `);
+});
+
+test("las alertas nombran la señal en español y se pueden cancelar", async ({ page }) => {
+  await login(page);
+  await page.goto("/tecnico");
+  await page.getByRole("tab", { name: "Alertas" }).click();
+  await page.getByLabel("Tipo").selectOption("SIGNAL");
+  await page.locator("select[name=signal_id]").selectOption({ label: "Ruptura de máximo" });
+  await page.getByRole("button", { name: "Crear alerta" }).click();
+  await expect(page.getByText("Alerta creada.")).toBeVisible();
+  const row = page.getByRole("table", { name: "Tus alertas" }).getByRole("row", { name: /Señal: Ruptura de máximo/ }).first();
+  await expect(row).toContainText("Activa");
+  await row.getByRole("button", { name: /^Cancelar alerta/ }).click();
+  await expect(row).toContainText("Cancelada");
+});
+
+test("el plan pide solo lo esencial y explica cada límite", async ({ page }) => {
+  await login(page);
+  await page.goto("/tecnico");
+  await page.getByRole("tab", { name: "Plan" }).click();
+  await expect(page.getByLabel("Riesgo a asumir")).toBeHidden();
+  for (const [label, value] of [["Entrada", "100"], ["Stop", "98"], ["Objetivo", "104"], ["Capital", "10000"]]) await page.getByLabel(label, { exact: true }).fill(value);
+  await page.getByText("Costos, riesgo y límites (opcional)").click();
+  await page.getByLabel("Posición máx. (%)").fill("10");
+  await page.getByRole("button", { name: "Evaluar" }).click();
+  await expect(page.getByText(/APROBADA|BLOQUEADA/)).toBeVisible();
+  await expect(page.getByText(/^(Cumple|No cumple)$/).first()).toBeVisible();
 });
 
 test("filtros y dibujos de Técnico persisten con navegación accesible", async ({ page }, testInfo) => {
@@ -26,9 +75,11 @@ test("filtros y dibujos de Técnico persisten con navegación accesible", async 
   await page.getByRole("button", { name: /Quitar de seguimiento AAA/ }).first().click();
   await page.getByRole("button", { name: "Cerrar buscador" }).click();
   await expect(page.getByRole("button", { name: /AAA.*USD/ })).toBeVisible();
+  await page.getByText("Filtros técnicos", { exact: true }).click();
   await page.getByLabel("RSI mínimo").fill("0");
   await page.getByLabel("Volumen promedio mínimo (títulos, 20 sesiones)").fill("1");
   await page.getByRole("button", { name: "Aplicar filtros" }).click();
+  await expect(page.getByText("2 activos", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /AAA.*USD/ })).toBeVisible();
   await page.getByText(/Dibujos personales/).click();
   await page.getByText("Introducir puntos con teclado").click();
@@ -60,13 +111,14 @@ test("en móvil los paneles se pliegan y el gráfico permanece accesible", async
   await page.emulateMedia({ reducedMotion: "reduce" });
   await login(page);
   await page.goto("/tecnico");
-  await expect(page.locator("details.technical-filters")).not.toHaveAttribute("open", "");
+  await expect(page.locator("details.technical-results")).not.toHaveAttribute("open", "");
   await expect(page.getByRole("img", { name: "Gráfica de precios con indicadores" })).toBeVisible();
   await page.getByRole("button", { name: "Buscar emisora" }).click();
   await page.getByLabel("Buscar por símbolo o nombre").fill("AAA");
   await expect(page.getByRole("button", { name: /Agregar a seguimiento AAA/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Buscar emisora" })).toBeFocused();
+  await page.getByText(/^Explorar emisoras/).click();
   await page.getByText("Filtros técnicos", { exact: true }).click();
   await expect(page.getByLabel("Universo")).toBeVisible();
   await page.getByText("Filtros técnicos", { exact: true }).click();

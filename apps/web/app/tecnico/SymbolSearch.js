@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { api } from "../lib/api";
+import Icon from "../lib/Icon";
 
 export default function SymbolSearch({ symbols, onSelect, onLoaded }) {
   const [query, setQuery] = useState("");
@@ -86,10 +87,10 @@ export default function SymbolSearch({ symbols, onSelect, onLoaded }) {
   }
 
   return <div className="symbol-search">
-    <button ref={triggerRef} type="button" className="ghost symbol-search-trigger" onClick={() => setOpen(true)} aria-expanded={open} aria-controls="symbol-search-panel">⌕ Buscar emisora</button>
+    <button ref={triggerRef} type="button" className="ghost symbol-search-trigger" onClick={() => setOpen(true)} aria-expanded={open} aria-controls="symbol-search-panel"><Icon name="search" /> Buscar emisora</button>
     {open && <dialog ref={dialogRef} id="symbol-search-panel" className="symbol-search-dialog" aria-labelledby="symbol-search-title" onCancel={(event) => { event.preventDefault(); closeSearch(); }} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); closeSearch(); } }} onClick={(event) => { if (event.target === dialogRef.current) closeSearch(); }}>
     <motion.section className="symbol-search-panel" initial={{ opacity: 0.86 }} animate={{ opacity: 1 }}>
-      <header className="symbol-search-header"><div><h2 id="symbol-search-title">Buscar emisora</h2><p>Explora tu cartera, seguimiento y mercado</p></div><button type="button" className="symbol-search-close ghost" onClick={closeSearch} aria-label="Cerrar buscador">×</button></header>
+      <header className="symbol-search-header"><div><h2 id="symbol-search-title">Buscar emisora</h2><p>Explora tu cartera, seguimiento y mercado</p></div><button type="button" className="symbol-search-close ghost" onClick={closeSearch} aria-label="Cerrar buscador"><Icon name="close" size={18} /></button></header>
       <form onSubmit={search} className="symbol-search-form">
         <label htmlFor="symbol-query">Buscar por símbolo o nombre</label>
         <div className="symbol-search-input"><input ref={searchRef} id="symbol-query" type="search" value={query} onChange={(e) => { setQuery(e.target.value); setRemote({ status: "idle", results: [], warnings: [] }); setChosen(null); }} placeholder="Ej. AAPL o Apple" /><button type="submit" disabled={remote.status === "loading"}>Buscar mercado</button></div>
@@ -101,7 +102,7 @@ export default function SymbolSearch({ symbols, onSelect, onLoaded }) {
           {!items.length && <p className="muted small">Sin coincidencias.</p>}
           {items.map((item) => <div className="symbol-search-row" key={item.instrument_id}>
             <button type="button" className="symbol-search-choice" onClick={() => { onSelect(item.instrument_id); closeSearch(); }}><strong>{item.ticker}</strong><span>{item.name} · {item.market || "mercado no indicado"} · {item.currency}</span></button>
-            <button type="button" className="ghost symbol-star" disabled={busy} aria-label={`${ids.has(item.instrument_id) ? "Quitar de" : "Agregar a"} seguimiento ${item.ticker}`} aria-pressed={ids.has(item.instrument_id)} onClick={() => toggle(item)}>{ids.has(item.instrument_id) ? "★" : "☆"}</button>
+            <button type="button" className="ghost symbol-star" disabled={busy} aria-label={`${ids.has(item.instrument_id) ? "Quitar de" : "Agregar a"} seguimiento ${item.ticker}`} aria-pressed={ids.has(item.instrument_id)} onClick={() => toggle(item)}><Icon name="star" size={18} filled={ids.has(item.instrument_id)} /></button>
           </div>)}
         </section>)}
         <section><h3>Mercado</h3>

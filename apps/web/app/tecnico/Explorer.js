@@ -1,22 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api } from "../lib/api";
+import { api, fmtDay, fmtNumber, providerLabel } from "../lib/api";
 import { motion } from "motion/react";
 
 const initial = { universe: "portfolio", currency: "USD", min_price: "", max_price: "", min_volume: "", rsi_min: "", rsi_max: "", ema: "", max_age: "" };
 
-export default function Explorer({ symbols, onSelect, refreshVersion }) {
+export default function Explorer({ symbols, selectedId, onSelect, refreshVersion }) {
   const [filters, setFilters] = useState(initial);
   const [state, setState] = useState({ status: "loading" });
-  const filtersRef = useRef(null);
-  const resultsRef = useRef(null);
+  const [applied, setApplied] = useState(initial);
+  const panelRef = useRef(null);
   const currencies = [...new Set(["USD", ...(symbols ?? []).map((s) => s.currency).filter(Boolean)])].sort();
+  // En una sola columna empieza plegado para que el gráfico quede cerca.
   useEffect(() => {
-    if (window.matchMedia("(max-width: 700px)").matches) {
-      if (filtersRef.current) filtersRef.current.open = false;
-      if (resultsRef.current) resultsRef.current.open = false;
-    }
+    if (panelRef.current && window.matchMedia("(max-width: 900px)").matches) panelRef.current.open = false;
+  }, []);
+  useEffect(() => {
     let alive = true;
     const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== ""));
     api(`/api/v1/technical/explore?${query}`)
@@ -31,16 +31,18 @@ export default function Explorer({ symbols, onSelect, refreshVersion }) {
   async function apply(event) {
     event.preventDefault();
     const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== ""));
-    setState({ status: "loading" });
+    setState({ status: "loading" }); setApplied(filters);
     try { setState({ status: "ready", data: await api(`/api/v1/technical/explore?${query}`) }); }
     catch (error) { setState({ status: "error", message: error.message }); }
   }
-  function clear() { setFilters(initial); setState({ status: "idle" }); }
+  function clear() { setFilters(initial); setApplied(initial); setState({ status: "idle" }); }
   const result = state.data;
+  const active = Object.keys(initial).filter((key) => applied[key] !== initial[key]).length;
   return (
-    <>
-      <details ref={filtersRef} className="technical-filters" open>
-        <summary>Filtros técnicos</summary>
+    <details ref={panelRef} className="technical-results" open>
+      <summary>Explorar emisoras{result ? ` (${result.rows.length})` : ""}</summary>
+      <details className="technical-filters">
+        <summary>Filtros técnicos{active > 0 && <span className="badge">{active} {active === 1 ? "activo" : "activos"}</span>}</summary>
         <form className="technical-filter-form" onSubmit={apply}>
           <label>Universo<select name="universe" value={filters.universe} onChange={update}><option value="portfolio">Cartera</option><option value="research">Investigación</option></select></label>
           <label>Moneda<select name="currency" value={filters.currency} onChange={update}>{currencies.map((c) => <option key={c}>{c}</option>)}</select></label>
@@ -52,24 +54,20 @@ export default function Explorer({ symbols, onSelect, refreshVersion }) {
           <div className="actions"><button type="submit" disabled={state.status === "loading"}>Aplicar filtros</button><button className="ghost" type="button" onClick={clear}>Limpiar</button></div>
         </form>
       </details>
-      <details ref={resultsRef} className="technical-results" open>
-        <summary>Resultados {result ? `(${result.rows.length})` : ""}</summary>
-        <p className="muted small">Cierres históricos, no tiempo real.</p>
-        {state.status === "idle" && <p className="muted small">Aplica filtros para explorar.</p>}
-        {state.status === "loading" && <p role="status">Calculando filtros…</p>}
-        {state.status === "error" && <p role="alert" className="notice warn">{state.message}</p>}
-        {result && <>
-          {!result.rows.length && <p className="muted small">Ninguna emisora coincide con estos filtros.</p>}
-          <motion.ul className="technical-result-list" initial={{ opacity: 0.85 }} animate={{ opacity: 1 }}>{result.rows.map((r) => <li key={r.instrument_id}>
-            <button className="technical-result" type="button" onClick={() => onSelect(r.instrument_id)}>
-              <strong>{r.ticker}</strong><span>{Number(r.last_close).toLocaleString("es-MX", { maximumFractionDigits: 2 })} {r.currency}</span>
-              <span className={r.change_pct == null ? "" : r.change_pct >= 0 ? "pos" : "neg"}>{r.change_pct == null ? "—" : `${r.change_pct >= 0 ? "+" : ""}${r.change_pct.toFixed(2)}%`}</span>
-              <small className={r.freshness.stale ? "technical-stale" : "muted"}>{r.freshness.provider} · {r.freshness.last_bar} · {r.freshness.age_days} d{r.freshness.stale ? " · desactualizado" : ""}</small>
-            </button>
-          </li>)}</motion.ul>
-          {result.unavailable.length > 0 && <details className="technical-unavailable"><summary>{result.unavailable.length} sin datos suficientes</summary><ul>{result.unavailable.map((r) => <li key={r.instrument_id}>{r.ticker}: {r.reason}</li>)}</ul></details>}
-        </>}
-      </details>
-    </>
+      {state.status === "idle" && <p className="muted small">Aplica filtros para explorar.</p>}
+      {state.status === "loading" && <p role="status" className="small">Calculando filtros…</p>}
+      {state.status === "error" && <p role="alert" className="notice warn">{state.message}</p>}
+      {result && <>
+        {!result.rows.length && <p className="muted small">Ninguna emisora coincide con estos filtros.</p>}
+        <motion.ul className="technical-result-list" initial={{ opacity: 0.85 }} animate={{ opacity: 1 }}>{result.rows.map((r) => <li key={r.instrument_id}>
+          <button className="technical-result" type="button" aria-pressed={String(r.instrument_id) === selectedId} onClick={() => onSelect(r.instrument_id)}>
+            <strong>{r.ticker}</strong><span>{fmtNumber(r.last_close)} {r.currency}</span>
+            <small className={r.freshness.stale ? "technical-stale" : "muted"}>{fmtDay(r.freshness.last_bar)} · {providerLabel(r.freshness.provider)}{r.freshness.stale ? ` · desactualizado, ${r.freshness.age_days} días` : ""}</small>
+            <span className={r.change_pct == null ? "" : r.change_pct >= 0 ? "pos" : "neg"}>{r.change_pct == null ? "—" : `${r.change_pct >= 0 ? "+" : "−"}${Math.abs(r.change_pct).toFixed(2)}%`}</span>
+          </button>
+        </li>)}</motion.ul>
+        {result.unavailable.length > 0 && <details className="technical-unavailable"><summary>{result.unavailable.length} sin datos suficientes</summary><ul>{result.unavailable.map((r) => <li key={r.instrument_id}>{r.ticker}: {r.reason}</li>)}</ul></details>}
+      </>}
+    </details>
   );
 }

@@ -1,19 +1,34 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CandlestickSeries, createChart, HistogramSeries, LineSeries } from "lightweight-charts";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, fmtAge, fmtDateTime, providerLabel } from "../lib/api";
 import { chartPalette } from "../lib/chartTheme";
+import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
+import { ChartHead, Signals } from "./DailySummary";
 import Explorer from "./Explorer";
 import SymbolSearch from "./SymbolSearch";
 
-const TABS = [["daily", "Diario"], ["intraday", "Intradía"], ["plan", "Plan de operación"], ["alerts", "Alertas"], ["liquidity", "Liquidez"]];
+const TABS = [["daily", "Diario"], ["intraday", "Intradía"], ["plan", "Plan"], ["alerts", "Alertas"], ["liquidity", "Liquidez"]];
 const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
 const money = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { maximumFractionDigits: 4 }));
-const SIGNAL_IDS = ["breakout", "reclaim_ma", "oversold", "oversold_bounce", "trend_up", "macd_bull_cross", "volume_spike", "near_level"];
+// Mismos nombres que devuelve el análisis (modules/technical/signals.py).
+const SIGNALS = {
+  breakout: "Ruptura de máximo",
+  reclaim_ma: "Recupera la media",
+  oversold: "Sobreventa",
+  oversold_bounce: "Rebote desde sobreventa",
+  trend_up: "Tendencia alcista",
+  macd_bull_cross: "Cruce alcista del MACD",
+  volume_spike: "Volumen inusual",
+  near_level: "Cerca de un nivel",
+};
+const RANGES = [[22, "1M"], [66, "3M"], [252, "1A"], [0, "Todo"]];
+// Cada indicador lleva la muestra del color con que se dibuja.
+const OVERLAYS = [["sma", "SMA 20", ["b"]], ["ema", "EMA 50/200", ["a", "c"]], ["bollinger", "Bollinger", []]];
+const PANES = [["volume", "Volumen"], ["rsi", "RSI"], ["macd", "MACD"]];
 
 function useGuard() {
   const router = useRouter();
@@ -33,6 +48,7 @@ const palette = chartPalette;
 
 /** Gráfica de precio con paneles opcionales (RSI y MACD). Se recrea cuando cambian los datos. */
 function PriceChart({ data, overlays, panes, height = 420, drawings = [], selectedDrawing = null, range = 0, onPoint }) {
+  const theme = useResolvedTheme();
   const ref = useRef(null);
   useEffect(() => {
     if (!ref.current || !data) return undefined;
@@ -101,7 +117,7 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
     resize();
     window.addEventListener("resize", resize);
     return () => { window.removeEventListener("resize", resize); chart.remove(); };
-  }, [data, overlays, panes, height, drawings, selectedDrawing, range, onPoint]);
+  }, [data, overlays, panes, height, drawings, selectedDrawing, range, onPoint, theme]);
   return <div ref={ref} className="chartbox" role="img" aria-label="Gráfica de precios con indicadores" />;
 }
 
@@ -112,6 +128,7 @@ function Notes({ items }) {
 
 /* --------------------------------- Diario --------------------------------- */
 function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
+  useResolvedTheme(); // los niveles toman su color de la paleta vigente
   const guard = useGuard();
   const [state, setState] = useState({ status: "loading" });
   const [overlays, setOverlays] = useState({ sma: false, ema: true, bollinger: false });
@@ -179,23 +196,26 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
   const chartData = { ...d, levelLines: (d.context.levels ?? []).slice(0, 4).map((lv) => ({ price: lv.price, color: lv.kind === "support" ? palette().up : palette().down })) };
   return (
     <div className="technical-chart-area stack">
-      <p className={`notice ${f.stale ? "warn" : ""}`} role="status">
-        {f.provider} · última vela {f.last_bar} (hace {f.age_days} d){f.stale ? " — desactualizada" : ""}. {f.note}
-        {!d.has_ohlc && " Sin máximos/mínimos/volumen guardados: se dibuja una línea y faltan ATR y volumen relativo (vuelve a ejecutar refresh_price_history)."}
-      </p>
-      <div className="row-actions">
-        {[["sma", "SMA 20"], ["ema", "EMA 50/200"], ["bollinger", "Bollinger"]].map(([k, l]) => (
-          <label key={k} className="check"><input type="checkbox" checked={overlays[k]} onChange={(e) => setOverlays({ ...overlays, [k]: e.target.checked })} /> {l}</label>
-        ))}
-        {[["rsi", "RSI"], ["macd", "MACD"], ["volume", "Volumen"]].map(([k, l]) => (
-          <label key={k} className="check"><input type="checkbox" checked={panes[k]} onChange={(e) => setPanes({ ...panes, [k]: e.target.checked })} /> {l}</label>
-        ))}
-      </div>
-      <div className="technical-range" aria-label="Rango visible">
-        <span>Rango visible:</span>{[[22, "1M"], [66, "3M"], [252, "1A"], [0, "Todo"]].map(([value, label]) => <button key={label} type="button" className={range === value ? "" : "ghost"} aria-pressed={range === value} onClick={() => setRange(value)}>{label}</button>)}
-        <span className="muted small">Indicadores calculados con historial previo disponible; máximo 5,000 sesiones.</span>
+      {(f.stale || !d.has_ohlc) && <p className="notice warn" role="status">
+        {f.stale && "El historial está desactualizado: actualízalo antes de usar estas cifras. "}
+        {!d.has_ohlc && "Faltan máximos, mínimos o volumen: se dibuja una línea y no hay ATR ni volumen relativo. Vuelve a ejecutar refresh_price_history."}
+      </p>}
+      <ChartHead ticker={ticker} currency={currency} data={d} />
+      <div className="chart-controls">
+        <div className="segmented" role="group" aria-label="Rango visible">
+          {RANGES.map(([value, label]) => <button key={label} type="button" aria-pressed={range === value} onClick={() => setRange(value)}>{label}</button>)}
+        </div>
+        <div className="chart-toggles" role="group" aria-label="Indicadores">
+          {OVERLAYS.map(([k, l, colors]) => (
+            <label key={k} className="check"><input type="checkbox" checked={overlays[k]} onChange={(e) => setOverlays({ ...overlays, [k]: e.target.checked })} /> {l}{colors.map((c) => <i key={c} style={{ background: palette()[c] }} aria-hidden="true" />)}</label>
+          ))}
+          {PANES.map(([k, l]) => (
+            <label key={k} className="check"><input type="checkbox" checked={panes[k]} onChange={(e) => setPanes({ ...panes, [k]: e.target.checked })} /> {l}</label>
+          ))}
+        </div>
       </div>
       <PriceChart data={chartData} overlays={overlays} panes={panes} height={panes.rsi || panes.macd || panes.volume ? 560 : 420} drawings={drawings} selectedDrawing={selectedDrawing} range={range} onPoint={drawingMode ? chartPoint : undefined} />
+      {chartData.levelLines.length > 0 && <p className="muted small">Líneas punteadas: soportes (verde) y resistencias (rojo) calculados con el historial.</p>}
       <details className="technical-drawings">
         <summary>Dibujos personales ({drawings.length})</summary>
         <p className="muted small">Se guardan en tu cuenta para esta emisora; son independientes de los niveles calculados.</p>
@@ -219,35 +239,28 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
           <button type="button" className="ghost" aria-label={`Eliminar dibujo ${drawing.id}`} onClick={() => removeDrawing(drawing.id)}>Eliminar</button>
         </li>)}</ul>}
       </details>
-      <div className="stats">
-        <div className="card stat"><span className="label">Último cierre</span><strong>{money(d.context.last_close)} {currency}</strong><span className="sub">{String(d.as_of)} · {f.provider}</span></div>
-        <div className="card stat"><span className="label">RSI 14</span><strong>{d.context.rsi == null ? "—" : Number(d.context.rsi).toFixed(1)}</strong></div>
-        <div className="card stat"><span className="label">ATR 14</span><strong>{d.context.atr == null ? "—" : money(d.context.atr)}</strong></div>
-      </div>
-      <h2>Señales (eventos reproducibles, no recomendaciones)</h2>
-      <div className="grid2">
-        {d.signals.map((s) => (
-          <article className="card" key={s.id}>
-            <h3 style={{ margin: 0 }}>{s.name} <span className="badge" title={s.reason ?? ""}>{s.fired === null ? "No evaluable" : s.fired ? "Activa" : "No activa"}</span></h3>
-            <p className="muted small">{s.rule}</p>
-            {s.reason && <p className="muted small">{s.reason}</p>}
-            {s.conditions.map((c) => (<p key={c.text} className="small">{c.text}: {JSON.stringify(c.value)}</p>))}
-          </article>
-        ))}
-      </div>
+      <Signals signals={d.signals} />
       {d.plan_suggestion && (
-        <div className="card"><h2>Aritmética de ejemplo</h2>
-          <p>Entrada {money(d.plan_suggestion.entry)} · stop {money(d.plan_suggestion.stop)} · objetivo {money(d.plan_suggestion.target)}</p>
-          <p className="muted small">{d.plan_suggestion.basis}</p></div>
+        <section className="card example-plan"><h2>Aritmética de ejemplo</h2>
+          <dl>
+            <div><dt>Entrada</dt><dd>{money(d.plan_suggestion.entry)}</dd></div>
+            <div><dt>Stop</dt><dd>{money(d.plan_suggestion.stop)}</dd></div>
+            <div><dt>Objetivo</dt><dd>{money(d.plan_suggestion.target)}</dd></div>
+          </dl>
+          <p className="muted small">{d.plan_suggestion.basis}</p></section>
       )}
-      <Notes items={[d.note]} />
-      <p className="muted small">Gráficas: <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a> (Apache-2.0).</p>
+      <div className="footnotes">
+        <p>{f.note} Los indicadores usan el historial previo disponible, hasta 5,000 sesiones.</p>
+        <p>{d.note}</p>
+        <p>Gráficas: <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a> (Apache-2.0).</p>
+      </div>
     </div>
   );
 }
 
 /* --------------------------------- Intradía -------------------------------- */
 function Intraday({ ticker, instrumentId }) {
+  useResolvedTheme(); // los niveles toman su color de la paleta vigente
   const guard = useGuard();
   const [state, setState] = useState({ status: "idle" });
 
@@ -323,18 +336,26 @@ function Plan() {
       <form className="card form" onSubmit={run}>
         <fieldset>
           <legend>Operación (solo compras)</legend>
-          {[["entry", "Entrada", "100"], ["stop", "Stop", "98"], ["target", "Objetivo", "104"], ["capital", "Capital", "10000"],
-            ["risk_budget", "Riesgo a asumir (opcional)", "50"], ["shares_scale", "Decimales en títulos", "0"],
-            ["slippage_pct", "Deslizamiento (%)", "0"], ["commission_per_trade", "Comisión por operación", "0"], ["daily_loss_so_far", "Pérdida de hoy", "0"]].map(([n, l, ph]) => (
-            <label className="field" key={n}><span>{l}</span><input name={n} placeholder={ph} /></label>
+          {[["entry", "Entrada", "100"], ["stop", "Stop", "98"], ["target", "Objetivo", "104"], ["capital", "Capital", "10000"]].map(([n, l, ph]) => (
+            <label className="field" key={n}><span>{l}</span><input name={n} placeholder={`Ej. ${ph}`} inputMode="decimal" autoComplete="off" required /></label>
           ))}
         </fieldset>
-        <fieldset>
-          <legend>Tus límites (opcionales)</legend>
-          {[["max_risk_per_trade_pct", "Riesgo máx. por operación (%)", "1"], ["max_position_pct", "Posición máx. (%)", "25"], ["min_reward_risk", "R:R mínima", "1.5"], ["max_daily_loss_pct", "Pérdida diaria máx. (%)", "2"]].map(([n, l, ph]) => (
-            <label className="field" key={n}><span>{l}</span><input name={n} placeholder={ph} /></label>
-          ))}
-        </fieldset>
+        <details className="form-more">
+          <summary>Costos, riesgo y límites (opcional)</summary>
+          <fieldset>
+            <legend>Riesgo y costos</legend>
+            {[["risk_budget", "Riesgo a asumir", "50"], ["shares_scale", "Decimales en títulos", "0"], ["slippage_pct", "Deslizamiento (%)", "0"],
+              ["commission_per_trade", "Comisión por operación", "0"], ["daily_loss_so_far", "Pérdida de hoy", "0"]].map(([n, l, ph]) => (
+              <label className="field" key={n}><span>{l}</span><input name={n} placeholder={`Ej. ${ph}`} inputMode="decimal" autoComplete="off" /></label>
+            ))}
+          </fieldset>
+          <fieldset>
+            <legend>Tus límites</legend>
+            {[["max_risk_per_trade_pct", "Riesgo máx. por operación (%)", "1"], ["max_position_pct", "Posición máx. (%)", "25"], ["min_reward_risk", "Beneficio/riesgo mínimo", "1.5"], ["max_daily_loss_pct", "Pérdida diaria máx. (%)", "2"]].map(([n, l, ph]) => (
+              <label className="field" key={n}><span>{l}</span><input name={n} placeholder={`Ej. ${ph}`} inputMode="decimal" autoComplete="off" /></label>
+            ))}
+          </fieldset>
+        </details>
         <button type="submit" disabled={state.status === "loading"}>Evaluar</button>
       </form>
       {state.status === "error" && <p role="alert" className="error">{state.message}</p>}
@@ -345,10 +366,10 @@ function Plan() {
             <div className="card stat"><span className="label">Títulos</span><strong>{Number(d.shares)}</strong><span className="sub">limitado por {d.limited_by}</span></div>
             <div className="card stat"><span className="label">Valor de la posición</span><strong>{money(d.position_value)}</strong></div>
             <div className="card stat"><span className="label">Riesgo total</span><strong>{money(d.risk_total)}</strong></div>
-            <div className="card stat"><span className="label">R:R bruta / neta</span><strong>{Number(d.reward_risk_gross).toFixed(2)} / {d.reward_risk_net == null ? "—" : Number(d.reward_risk_net).toFixed(2)}</strong></div>
+            <div className="card stat"><span className="label">Beneficio/riesgo bruto / neto</span><strong>{Number(d.reward_risk_gross).toFixed(2)} / {d.reward_risk_net == null ? "—" : Number(d.reward_risk_net).toFixed(2)}</strong></div>
           </div>
           <div className="card"><h2>Límites</h2>
-            <ul className="pending-list">{d.checks.map((c) => (<li key={c.limit}>{c.passed ? "✔" : "✘"} {c.detail}</li>))}</ul></div>
+            <ul className="check-list">{d.checks.map((c) => (<li key={c.limit}><span className={`badge ${c.passed ? "" : "is-fail"}`}>{c.passed ? "Cumple" : "No cumple"}</span> {c.detail}</li>))}</ul></div>
           <Notes items={d.warnings} />
         </>
       )}
@@ -409,47 +430,55 @@ function Alerts({ symbols }) {
     <div className="stack">
       <form className="card form" onSubmit={create}>
         <fieldset>
-          <legend>Nueva alerta (un solo disparo; no envía mensajes)</legend>
+          <legend>Nueva alerta</legend>
           <label className="field"><span>Emisora</span>
             <select name="instrument_id">{(symbols ?? []).map((s) => (<option key={`${s.instrument_id}-${s.ticker}`} value={s.instrument_id}>{s.ticker} · {s.market || s.currency}</option>))}</select></label>
           <label className="field"><span>Tipo</span>
             <select value={kind} onChange={(e) => setKind(e.target.value)}>
               <option value="PRICE_ABOVE">Precio sobre</option><option value="PRICE_BELOW">Precio bajo</option><option value="SIGNAL">Señal técnica</option></select></label>
           {kind === "SIGNAL"
-            ? <label className="field"><span>Señal</span><select name="signal_id">{SIGNAL_IDS.map((s) => (<option key={s} value={s}>{s}</option>))}</select></label>
-            : <label className="field"><span>Umbral</span><input name="threshold" placeholder="150" required /></label>}
-          <label className="field"><span>Nota</span><input name="note" /></label>
+            ? <label className="field"><span>Señal</span><select name="signal_id">{Object.entries(SIGNALS).map(([id, label]) => (<option key={id} value={id}>{label}</option>))}</select></label>
+            : <label className="field"><span>Precio</span><input name="threshold" placeholder="Ej. 150" inputMode="decimal" autoComplete="off" required /></label>}
+          <label className="field"><span>Nota (opcional)</span><input name="note" maxLength={200} /></label>
         </fieldset>
+        <p className="muted small">Se dispara una sola vez y solo se ve aquí: no envía mensajes. Se comprueba con los datos ya guardados.</p>
         <div className="row-actions"><button type="submit">Crear alerta</button><button type="button" className="ghost" onClick={evaluate}>Evaluar ahora</button>{msg && <span role="status">{msg}</span>}</div>
       </form>
-      {list && list.length === 0 && <div className="card empty"><h2>Sin alertas</h2></div>}
+      {list && list.length === 0 && <div className="card empty"><h2>Sin alertas</h2><p>Crea una para saber cuándo un precio cruza un nivel o aparece una señal.</p></div>}
       {list && list.length > 0 && (
-        <div className="tablewrap">
-          <table>
-            <caption className="sr">Alertas</caption>
-            <thead><tr><th scope="col">Emisora</th><th scope="col">Condición</th><th scope="col">Estado</th><th scope="col">Detalle</th><th scope="col"></th></tr></thead>
-            <tbody>
-              {list.map((a) => (
-                <tr key={a.id}>
-                  <th scope="row">{a.ticker}</th>
-                  <td>{a.kind === "SIGNAL" ? `Señal ${a.signal_id}` : `${a.kind === "PRICE_ABOVE" ? "Precio ≥" : "Precio ≤"} ${money(a.threshold)}`}{a.note ? ` — ${a.note}` : ""}</td>
-                  <td>{a.triggered_at ? "Disparada" : a.active ? "Activa" : "Cancelada"}</td>
-                  <td className="small">{a.triggered_at ? (a.triggered_detail.price ? `${a.triggered_detail.price} (${a.triggered_detail.provider}, hace ${a.triggered_detail.age_hours} h${a.triggered_detail.stale ? ", dato viejo" : ""})` : a.triggered_detail.rule) : ""}</td>
-                  <td>{a.active && <button type="button" className="ghost" onClick={() => cancel(a.id)}>Cancelar</button>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <section className="data-table" aria-labelledby="alerts-title">
+          <div className="data-table-head"><h2 id="alerts-title">Tus alertas</h2><p className="muted small">{list.filter((a) => a.active).length} {list.filter((a) => a.active).length === 1 ? "activa" : "activas"} de {list.length}</p></div>
+          <div className="tablewrap">
+            <table aria-labelledby="alerts-title">
+              <thead><tr><th scope="col">Emisora</th><th scope="col">Condición</th><th scope="col">Estado</th><th scope="col" className="col-wide">Detalle</th><th scope="col"><span className="sr">Acción</span></th></tr></thead>
+              <tbody>
+                {list.map((a) => {
+                  const t = a.triggered_detail;
+                  const detail = !a.triggered_at ? "" : t.price ? `${money(t.price)} (${providerLabel(t.provider)}, hace ${fmtAge(t.age_hours)}${t.stale ? ", dato viejo" : ""})` : t.rule;
+                  return (
+                    <tr key={a.id}>
+                      <th scope="row">{a.ticker}</th>
+                      <td>{a.kind === "SIGNAL" ? `Señal: ${SIGNALS[a.signal_id] ?? a.signal_id}` : `Precio ${a.kind === "PRICE_ABOVE" ? "≥" : "≤"} ${money(a.threshold)}`}{a.note && <small className="src">{a.note}</small>}{detail && <small className="src col-narrow">{detail}</small>}</td>
+                      <td><span className={`badge ${a.triggered_at ? "is-on" : ""}`}>{a.triggered_at ? "Disparada" : a.active ? "Activa" : "Cancelada"}</span></td>
+                      <td className="col-wide">{detail}</td>
+                      <td className="row-action">{a.active && <button type="button" className="quiet" aria-label={`Cancelar alerta de ${a.ticker}`} onClick={() => cancel(a.id)}>Cancelar</button>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </div>
   );
 }
 
 /* -------------------------------- Liquidez -------------------------------- */
-const TIER_LABEL = { alta: "alta", media: "media", baja: "baja", "muy baja": "muy baja" };
 const fmtInt = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { maximumFractionDigits: 0 }));
 const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toLocaleString("es-MX", { maximumFractionDigits: 3 })} %`);
+
+const daysToTrade = (r) => Number(r.position?.days_to_trade_at_participation ?? 0).toFixed(2);
 
 function SpreadCell({ s }) {
   if (!s || s.bps == null) return <span className="muted">no evaluable</span>;
@@ -484,36 +513,37 @@ function Liquidity({ ticker, instrumentId }) {
   const d = port.data;
   const o = one.data;
   return (
-    <>
-      <div className="card">
-        <h2>Liquidez de tu cartera</h2>
-        <p className="muted">Tamaño de cada posición frente al volumen diario negociado (ventana de 20 días). Estimación con cierres diarios: no hay libro de órdenes.</p>
-        {port.status === "loading" && <p>Cargando…</p>}
+    <div className="stack">
+      <section className="data-table" aria-labelledby="liq-title">
+        <div className="data-table-head">
+          <h2 id="liq-title">Liquidez de tu cartera</h2>
+          {d && <p className="muted small">{d.summary.positions} posiciones, {d.summary.evaluable} evaluables · {d.summary.size_high} con tamaño alto, {d.summary.size_visible} con tamaño visible · volumen en USD</p>}
+        </div>
+        {port.status === "loading" && <p role="status">Cargando…</p>}
         {port.status === "error" && <p role="alert" className="error">{port.message}</p>}
         {d && (
           <>
-            <p>{d.summary.positions} posiciones · {d.summary.evaluable} evaluables · {d.summary.size_high} con tamaño alto · {d.summary.size_visible} con tamaño visible{d.summary.not_evaluable.length ? ` · sin datos: ${d.summary.not_evaluable.join(", ")}` : ""}</p>
-            <div className="table-wrap">
-              <table>
-                <thead><tr><th scope="col">Emisora</th><th scope="col">Liquidez</th><th scope="col" className="num">Volumen diario (USD)</th><th scope="col" className="num">Tu posición / volumen</th><th scope="col" className="num">Días para operarla</th><th scope="col">Spread estimado</th></tr></thead>
+            <div className="tablewrap">
+              <table aria-labelledby="liq-title">
+                <thead><tr><th scope="col">Emisora</th><th scope="col">Liquidez</th><th scope="col" className="num col-wide">Volumen diario</th><th scope="col" className="num">Tu posición / volumen</th><th scope="col" className="num col-wide">Días para operarla</th><th scope="col" className="col-wide">Spread estimado</th></tr></thead>
                 <tbody>
                   {d.rows.map((r) => (
                     <tr key={r.ticker}>
                       <th scope="row">{r.ticker}</th>
-                      <td>{r.evaluable ? TIER_LABEL[r.tier] : <span className="muted" title={r.reason}>sin datos</span>}</td>
-                      <td className="num">{r.evaluable ? fmtInt(r.dollar_adv) : "—"}</td>
-                      <td className="num">{r.evaluable ? fmtPct(r.position?.share_of_adv) : "—"}</td>
-                      <td className="num">{r.evaluable ? Number(r.position?.days_to_trade_at_participation ?? 0).toFixed(2) : "—"}</td>
-                      <td>{r.evaluable ? <SpreadCell s={r.spread_estimate} /> : "—"}</td>
+                      <td>{r.evaluable ? r.tier : <span className="muted">sin datos{r.reason && <small className="src">{r.reason}</small>}</span>}{r.evaluable && <small className="src col-narrow">spread <SpreadCell s={r.spread_estimate} /></small>}</td>
+                      <td className="num col-wide">{r.evaluable ? fmtInt(r.dollar_adv) : "—"}</td>
+                      <td className="num">{r.evaluable ? fmtPct(r.position?.share_of_adv) : "—"}{r.evaluable && <><small className="src col-narrow">{fmtInt(r.dollar_adv)} al día</small><small className="src col-narrow">{daysToTrade(r)} días</small></>}</td>
+                      <td className="num col-wide">{r.evaluable ? daysToTrade(r) : "—"}</td>
+                      <td className="col-wide">{r.evaluable ? <SpreadCell s={r.spread_estimate} /> : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="muted">«Días para operarla» supone consumir como máximo {Math.round(d.participation_assumed * 100)} % del volumen diario. {d.disclaimer}</p>
+            <p className="muted small">Compara cada posición con el volumen promedio de 20 días, estimado con cierres diarios porque no hay libro de órdenes. «Días para operarla» supone usar como máximo {Math.round(d.participation_assumed * 100)} % del volumen diario. {d.disclaimer}</p>
           </>
         )}
-      </div>
+      </section>
 
       <form className="card" onSubmit={check} aria-label="Consulta de orden hipotética">
         <h2>¿Y si operara N títulos de {ticker || "—"}?</h2>
@@ -534,11 +564,28 @@ function Liquidity({ ticker, instrumentId }) {
           </ul>
         )}
       </form>
-    </>
+    </div>
   );
 }
 
 /* ---------------------------------- Raíz ---------------------------------- */
+const RUN_STATUS = { completed: "finalizada", partial: "finalizada con errores", failed: "falló", interrupted: "interrumpida; puedes volver a intentarlo" };
+const RESULT_STATUS = { updated: "actualizada", unchanged: "sin cambios" };
+
+/** Última actualización de la cartera: una línea, con el resultado de cada emisora plegado. */
+function RefreshStatus({ run }) {
+  const text = run.status === "running"
+    ? `Actualizando: ${run.results.length} de ${run.total} emisoras.`
+    : `Última actualización: ${fmtDateTime(run.finished_at || run.started_at)}, ${RUN_STATUS[run.status] ?? run.status}.`;
+  const warn = run.status === "partial" || run.status === "failed" || run.status === "interrupted";
+  return (
+    <div className={`notice refresh-status ${warn ? "warn" : ""}`}>
+      <span role="status">{text}</span>
+      {run.results?.length > 0 && <details><summary>Ver resultado por emisora</summary><ul>{run.results.map((r, i) => <li key={`${r.ticker}-${i}`}>{r.ticker}: {RESULT_STATUS[r.status] ?? `error: ${r.message}`}{r.last_bar && ` · ${providerLabel(r.provider)} · última vela ${r.last_bar}`}</li>)}</ul></details>}
+    </div>
+  );
+}
+
 export default function Terminal() {
   const guard = useGuard();
   const [tab, setTab] = useState("daily");
@@ -596,34 +643,32 @@ export default function Terminal() {
       <header className="top">
         <div>
           <h1>Terminal técnica</h1>
-          <p className="muted">Indicadores y señales sobre cierres diarios (fuente gratuita, no tiempo real). No es asesoría de inversión.</p>
+          <p className="muted">Indicadores y señales sobre cierres diarios. No es tiempo real ni asesoría de inversión.</p>
         </div>
-        <nav className="actions" aria-label="Principal">
-          <Link className="btn ghost" href="/inteligencia">Inteligencia</Link>
-          <Link className="btn ghost" href="/">Portafolio</Link>
-        </nav>
+        {tab === "daily" && <button type="button" className="ghost" onClick={refreshPortfolio} disabled={refreshRun?.status === "running"}>{refreshRun?.status === "running" ? "Actualizando…" : "Actualizar acciones de mi cartera"}</button>}
       </header>
-      <div className="row-actions">
-        <label htmlFor="sym">Emisora</label>
-        <select id="sym" value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
-          {(symbols ?? []).map((s) => (<option key={`${s.instrument_id}-${s.ticker}`} value={s.instrument_id}>{s.ticker}{s.held ? " ●" : ""}{s.bars ? ` (${s.bars} d)` : " (sin historial)"}</option>))}
-        </select>
-        <SymbolSearch symbols={symbols} onSelect={(id) => setSelectedId(String(id))} onLoaded={async (id) => {
-          const updated = await api("/api/v1/technical/symbols");
-          setSymbols(updated); setSelectedId(String(id)); setHistoryVersion((v) => v + 1);
-        }} />
-        <div role="tablist" aria-label="Secciones" className="row-actions">
-          {TABS.map(([k, l]) => (<button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "" : "ghost"} onClick={() => setTab(k)}>{l}</button>))}
+      <div className="technical-toolbar">
+        <div className="technical-symbol">
+          <label htmlFor="sym">Emisora</label>
+          <select id="sym" value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
+            {[["En cartera", true], ["Otras", false]].map(([label, held]) => {
+              const items = (symbols ?? []).filter((s) => Boolean(s.held) === held);
+              return items.length > 0 && <optgroup key={label} label={label}>{items.map((s) => (<option key={`${s.instrument_id}-${s.ticker}`} value={s.instrument_id}>{s.ticker}{s.bars ? "" : " (sin historial)"}</option>))}</optgroup>;
+            })}
+          </select>
+          <SymbolSearch symbols={symbols} onSelect={(id) => setSelectedId(String(id))} onLoaded={async (id) => {
+            const updated = await api("/api/v1/technical/symbols");
+            setSymbols(updated); setSelectedId(String(id)); setHistoryVersion((v) => v + 1);
+          }} />
+        </div>
+        <div role="tablist" aria-label="Secciones">
+          {TABS.map(([k, l]) => (<button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>))}
         </div>
       </div>
       {tab === "daily" && <>
-        <div className="row-actions">
-          <button type="button" onClick={refreshPortfolio} disabled={refreshRun?.status === "running"}>Actualizar acciones de mi cartera</button>
-          {refreshRun && <span role="status">{refreshRun.status === "running" ? `Actualizando o reintentando · ${refreshRun.results.length} resultados registrados de ${refreshRun.total}…` : `Último intento: ${new Date(refreshRun.finished_at || refreshRun.started_at).toLocaleString("es-MX")} · ${{ completed: "finalizado", partial: "finalizado con errores; revisa los resultados", failed: "falló", interrupted: "interrumpido; puedes volver a intentarlo" }[refreshRun.status] ?? refreshRun.status}`}</span>}
-          {refreshError && <span className="error" role="alert">{refreshError}</span>}
-        </div>
-        {refreshRun?.results?.length > 0 && <details><summary>Resultado por emisora ({refreshRun.results.length})</summary><ul>{refreshRun.results.map((r, i) => <li key={`${r.ticker}-${i}`}>{r.ticker}: {r.status === "updated" ? "actualizada" : r.status === "unchanged" ? "sin cambios" : `error: ${r.message}`} {r.last_bar && `· ${r.provider} · última vela ${r.last_bar}`}</li>)}</ul></details>}
-        <MotionPanel className="technical-workspace"><Explorer symbols={symbols} refreshVersion={historyVersion} onSelect={(id) => setSelectedId(String(id))} /><Daily key={selectedId} refreshVersion={historyVersion} ticker={ticker} instrumentId={selectedId} currency={selected?.currency} symbols={symbols} /></MotionPanel>
+        {refreshError && <p className="error" role="alert">{refreshError}</p>}
+        {refreshRun && <RefreshStatus run={refreshRun} />}
+        <MotionPanel className="technical-workspace"><Explorer symbols={symbols} selectedId={selectedId} refreshVersion={historyVersion} onSelect={(id) => setSelectedId(String(id))} /><Daily key={selectedId} refreshVersion={historyVersion} ticker={ticker} instrumentId={selectedId} currency={selected?.currency} symbols={symbols} /></MotionPanel>
       </>}
       {tab === "intraday" && <MotionPanel><Intraday key={selectedId} ticker={ticker} instrumentId={selectedId} /></MotionPanel>}
       {tab === "plan" && <MotionPanel><Plan /></MotionPanel>}
