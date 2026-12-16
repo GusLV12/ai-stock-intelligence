@@ -145,14 +145,20 @@ class DrawingSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ChartDrawing
-        fields = ["id", "instrument_id", "kind", "points", "created_at"]
+        fields = ["id", "instrument_id", "kind", "points", "text", "created_at"]
         read_only_fields = ["id", "created_at"]
 
     def validate(self, attrs):
         points = attrs["points"]
-        if len(points) != (1 if attrs["kind"] == "horizontal" else 2):
+        kind = attrs["kind"]
+        attrs["text"] = (attrs.get("text") or "").strip()
+        if kind == "note" and not attrs["text"]:
+            raise serializers.ValidationError({"text": "Escribe qué pasó ese día."})
+        if kind != "note":
+            attrs["text"] = ""
+        if len(points) != (2 if kind == "trend" else 1):
             raise serializers.ValidationError(
-                {"points": "Se necesita un punto para un nivel o dos para una línea."}
+                {"points": "Se necesita un punto para un nivel o una nota, o dos para una línea."}
             )
         if len(points) == 2 and points[0]["time"] == points[1]["time"]:
             raise serializers.ValidationError({"points": "Los puntos deben tener fechas distintas."})

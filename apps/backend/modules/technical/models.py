@@ -35,8 +35,11 @@ class ChartDrawing(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chart_drawings"
     )
     instrument = models.ForeignKey(Instrument, on_delete=models.CASCADE, related_name="chart_drawings")
-    kind = models.CharField(max_length=12, choices=[("horizontal", "Horizontal"), ("trend", "Tendencia")])
+    kind = models.CharField(
+        max_length=12, choices=[("horizontal", "Horizontal"), ("trend", "Tendencia"), ("note", "Nota")]
+    )
     points = models.JSONField()
+    text = models.CharField(max_length=280, blank=True)  # solo las notas: lo que pasó ese día
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
