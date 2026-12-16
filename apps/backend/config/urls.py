@@ -55,6 +55,7 @@ from modules.quant.api import (
 )
 from modules.technical.alerts_api import AlertsView, CancelAlertView, EvaluateAlertsView
 from modules.technical.api import AnalyzeView, ScanView, SymbolsView, TradePlanView
+from modules.technical.chart_events import ChartEventsView
 from modules.technical.explorer_api import DrawingDetailView, DrawingsView, ExplorerView
 from modules.technical.intraday_api import IntradayView
 from modules.technical.liquidity_api import LiquidityView, PortfolioLiquidityView
@@ -149,6 +150,7 @@ urlpatterns = [
     path("api/v1/technical/scan", ScanView.as_view(), name="technical-scan"),
     path("api/v1/technical/explore", ExplorerView.as_view(), name="technical-explore"),
     path("api/v1/technical/drawings", DrawingsView.as_view(), name="technical-drawings"),
+    path("api/v1/technical/chart-events", ChartEventsView.as_view(), name="technical-chart-events"),
     path("api/v1/technical/drawings/<int:pk>", DrawingDetailView.as_view(), name="technical-drawing"),
     path("api/v1/technical/trade-plan", TradePlanView.as_view(), name="technical-trade-plan"),
     path("api/v1/portfolio/exposure", ExposureView.as_view(), name="exposure"),
