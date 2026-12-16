@@ -81,7 +81,7 @@ test("filtros y dibujos de Técnico persisten con navegación accesible", async 
   await page.getByRole("button", { name: "Aplicar filtros" }).click();
   await expect(page.getByText("2 activos", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /AAA.*USD/ })).toBeVisible();
-  await page.getByText(/Dibujos personales/).click();
+  await page.getByText(/dibujos personales/).click();
   await page.getByText("Introducir puntos con teclado").click();
   await page.getByLabel("Precio inicial").fill("100");
   await page.getByRole("button", { name: "Guardar dibujo" }).click();
@@ -89,7 +89,7 @@ test("filtros y dibujos de Técnico persisten con navegación accesible", async 
   await page.getByRole("button", { name: "3M", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Nivel:/ })).toBeVisible();
   await page.reload();
-  await page.getByText(/Dibujos personales/).click();
+  await page.getByText(/dibujos personales/).click();
   await expect(page.getByRole("button", { name: /^Nivel:/ })).toBeVisible();
   await page.getByRole("button", { name: /Eliminar dibujo/ }).click();
   await expect(page.getByText("Dibujo eliminado.")).toBeVisible();
@@ -123,5 +123,59 @@ test("en móvil los paneles se pliegan y el gráfico permanece accesible", async
   await expect(page.getByLabel("Universo")).toBeVisible();
   await page.getByText("Filtros técnicos", { exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath("tecnico-movil-plegado.png"), fullPage: true });
+  expect(errors).toEqual([]);
+});
+
+test("tus operaciones, costo, Fair Value y notas aparecen sobre el gráfico", async ({ page }) => {
+  const errors = watchErrors(page);
+  await login(page);
+  const { id, times } = await page.evaluate(async () => {
+    const aaa = (await (await fetch("/api/v1/technical/symbols")).json()).find((s) => s.ticker === "AAA");
+    const data = await (await fetch(`/api/v1/technical/analyze?ticker=AAA&instrument_id=${aaa.instrument_id}&days=5000`)).json();
+    return { id: aaa.instrument_id, times: data.candles.map((c) => c.time) };
+  });
+  const [buyDay, sellDay] = [times[times.length - 10], times[times.length - 1]];
+  // Libro ficticio: los datos reales vienen de /chart-events (probado en el backend).
+  await page.route("**/api/v1/technical/chart-events?*", (route) => route.fulfill({
+    json: {
+      instrument_id: id, currency: "USD", reversed_excluded: 1, splits: [], theses: [],
+      trades: [
+        { id: "T1", date: buyDay, side: "BUY", quantity: "3", price: "100.5", fees: "0", currency: "USD", account: "GBM", origin: "MANUAL", estimated: false },
+        { id: "T2", date: sellDay, side: "SELL", quantity: "1", price: "112", fees: "0", currency: "USD", account: "GBM", origin: "MANUAL", estimated: false },
+        { id: "T3", date: "2000-01-03", side: "BUY", quantity: "1", price: "1", fees: "0", currency: "USD", account: "GBM", origin: "MANUAL", estimated: false },
+      ],
+      dividends: [{ id: "C1", date: buyDay, kind: "DIVIDEND", amount: "1.25", currency: "USD", account: "GBM" }],
+      position: { quantity: "2", average_cost: "100.5", currency: "USD", accounts: 1 },
+      fair_value: { id: 1, label: "Base", created_at: "2026-11-30T18:00:00Z", evaluable: true, currency: "USD", central_value: "120", low: "110", high: "130", saved: 1 },
+    },
+  }));
+  await page.goto("/tecnico");
+  const mine = page.getByRole("region", { name: "Tus datos sobre el gráfico" });
+  await expect(mine).toContainText("Tu costo promedio: 100.50 USD por 2 títulos, del libro contable.");
+  await expect(mine).toContainText("Fair Value: 120.00 USD, rango 110.00 a 130.00. Valuación «Base»");
+  await expect(mine).toContainText("2 compras y 1 venta en el libro contable; 1 revertidos no se muestran.");
+  await expect(mine).toContainText("1 evento es anterior al primer cierre guardado");
+  // Sin cursor, la leyenda muestra la última vela y lo que pasó ese día.
+  await expect(page.locator(".chart-legend")).toContainText("Venta de 1 a 112.00 USD · GBM");
+  await mine.getByText(/Eventos en el gráfico/).click();
+  const list = mine.locator(".chart-event-list");
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list).toContainText("Compra de 3 a 100.50 USD · GBM · Dividendo de 1.25 USD · GBM");
+  await page.getByRole("group", { name: "Tus datos en el gráfico" }).getByLabel("Compras y ventas").uncheck();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list).not.toContainText("Compra");
+  // Nota con teclado: se guarda, se dibuja y se borra.
+  await page.getByText(/dibujos personales/).click();
+  await page.getByText("Introducir puntos con teclado").click();
+  await page.getByLabel("Tipo").selectOption("note");
+  await page.locator(".technical-drawing-form").getByLabel("Fecha").fill(buyDay);
+  await page.locator(".technical-drawing-form").getByLabel("Qué pasó").fill("Reporte trimestral");
+  await page.getByRole("button", { name: "Guardar nota" }).click();
+  await expect(page.getByText("Nota guardada.")).toBeVisible();
+  await expect(list).toContainText("Nota: Reporte trimestral");
+  await expect(page.getByRole("button", { name: /^Nota del .*: Reporte trimestral$/ })).toBeVisible();
+  await page.getByRole("button", { name: /Eliminar dibujo/ }).click();
+  await expect(page.getByText("Dibujo eliminado.")).toBeVisible();
+  await expect(list).not.toContainText("Nota:");
   expect(errors).toEqual([]);
 });

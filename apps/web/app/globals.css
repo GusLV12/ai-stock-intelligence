@@ -437,6 +437,22 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 
 /* ----------------------------------------------------------------- Gráficos */
 .chartbox { width: 100%; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
+.chartbox.picking { cursor: crosshair; outline: 2px solid var(--accent); outline-offset: 2px; }
+.chart-frame { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.chart-legend { min-height: 2.6em; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.chart-legend p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: 0; }
+.chart-legend strong { color: var(--fg); }
+.chart-legend abbr { text-decoration: none; }
+.chart-legend em { color: var(--accent-fg); font-style: normal; font-weight: 600; }
+.chart-legend ul { margin: 4px 0 0; padding: 0; list-style: none; color: var(--fg); }
+.chart-events > * { margin: 0; }
+.chart-events > * + * { margin-top: 8px; }
+.chart-events ul.muted { padding-left: 18px; }
+.chart-event-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 260px; overflow: auto; font-size: var(--fs-sm); }
+.chart-event-list li { display: grid; grid-template-columns: 7.5em 1fr; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); }
+.chart-event-list time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.chart-note-form .wide, .technical-drawing-form .wide { grid-column: span 2; }
+@media (max-width: 520px) { .chart-note-form .wide, .technical-drawing-form .wide { grid-column: 1 / -1; } }
 
 /* Quant Lab: configuración, evaluación y guía comparten una misma vista. */
 .quant-page { max-width: 1920px; }

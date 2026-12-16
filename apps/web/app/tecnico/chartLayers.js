@@ -1,0 +1,120 @@
+import { fmtDay, fmtPrice, fmtQty } from "../lib/api";
+
+// Capas que el usuario enciende o apaga sobre el gráfico (todas salen de sus propios datos).
+export const LAYERS = [
+  ["trades", "Compras y ventas"],
+  ["income", "Dividendos y splits"],
+  ["notes", "Notas y tesis"],
+  ["cost", "Tu costo promedio"],
+  ["fairValue", "Fair Value"],
+];
+export const DEFAULT_LAYERS = Object.fromEntries(LAYERS.map(([key]) => [key, true]));
+
+// Forma y lugar de cada marca. La letra repite el significado para no depender solo del color.
+const MARKS = {
+  BUY: { position: "belowBar", shape: "arrowUp", color: "up", text: "C" },
+  SELL: { position: "aboveBar", shape: "arrowDown", color: "down", text: "V" },
+  DIVIDEND: { position: "belowBar", shape: "circle", color: "c", text: "D" },
+  SPLIT: { position: "aboveBar", shape: "square", color: "b", text: "S" },
+  THESIS: { position: "belowBar", shape: "square", color: "a", text: "T" },
+  NOTE: { position: "aboveBar", shape: "circle", color: "a", text: "N" },
+};
+
+/** Primera vela en o después de la fecha (un evento en fin de semana cae en la siguiente sesión). */
+function snapper(candles) {
+  const times = (candles ?? []).map((c) => c.time);
+  return (day) => {
+    if (!times.length || day < times[0] || day > times[times.length - 1]) return null;
+    let lo = 0;
+    let hi = times.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (times[mid] < day) lo = mid + 1;
+      else hi = mid;
+    }
+    return times[lo];
+  };
+}
+
+/** Todo lo que se dibuja a partir de tus datos: marcas por vela, líneas de precio y el texto de cada día. */
+export function buildLayers({ events, drawings, candles, currency, layers, palette: p }) {
+  const snap = snapper(candles);
+  const items = [];
+  if (events && layers.trades) {
+    for (const t of events.trades) {
+      const verb = t.side === "BUY" ? "Compra" : "Venta";
+      items.push({ day: t.date, type: t.side, text: `${verb} de ${fmtQty(t.quantity)} a ${fmtPrice(t.price)} ${t.currency} · ${t.account}${t.estimated ? " (estimada)" : ""}` });
+    }
+  }
+  if (events && layers.income) {
+    for (const d of events.dividends) {
+      const what = d.kind === "DIVIDEND" ? "Dividendo" : "Retención";
+      items.push({ day: d.date, type: d.kind === "DIVIDEND" ? "DIVIDEND" : null, text: `${what} de ${fmtPrice(d.amount)} ${d.currency} · ${d.account}` });
+    }
+    for (const s of events.splits) items.push({ day: s.date, type: "SPLIT", text: `Split ×${fmtQty(s.ratio)} · ${s.account}` });
+  }
+  if (layers.notes) {
+    for (const t of events?.theses ?? []) items.push({ day: t.date, type: "THESIS", text: `Tesis: ${t.title}${t.price ? ` (precio ${fmtPrice(t.price)})` : ""}` });
+    for (const n of drawings.filter((d) => d.kind === "note")) items.push({ day: n.points[0].time, type: "NOTE", text: `Nota: ${n.text}` });
+  }
+
+  const byTime = new Map();
+  const counts = new Map();
+  const first = candles?.[0]?.time;
+  let before = 0;
+  let after = 0;
+  for (const item of items) {
+    const time = snap(item.day);
+    if (!time) { if (first && item.day < first) before += 1; else after += 1; continue; }
+    const shifted = time !== item.day ? ` (registrado el ${fmtDay(item.day)})` : "";
+    byTime.set(time, [...(byTime.get(time) ?? []), `${item.text}${shifted}`]);
+    if (item.type) counts.set(`${time}|${item.type}`, (counts.get(`${time}|${item.type}`) ?? 0) + 1);
+  }
+  const markers = [...counts.entries()]
+    .map(([key, n]) => {
+      const [time, type] = key.split("|");
+      const m = MARKS[type];
+      return { time, position: m.position, shape: m.shape, color: p[m.color], text: n > 1 ? `${m.text}×${n}` : m.text };
+    })
+    .sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+
+  const priceLines = [];
+  const notes = [];
+  const position = events?.position;
+  if (layers.cost && position) {
+    priceLines.push({ price: Number(position.average_cost), color: p.b, lineWidth: 1, lineStyle: 2, title: "Tu costo" });
+  }
+  const fv = events?.fair_value;
+  if (layers.fairValue && fv?.evaluable) {
+    if (fv.currency && currency && fv.currency !== currency) {
+      notes.push(`Tu Fair Value está en ${fv.currency} y el gráfico en ${currency}: no se dibuja para no mezclar monedas.`);
+    } else {
+      if (fv.central_value) priceLines.push({ price: Number(fv.central_value), color: p.a, lineWidth: 2, lineStyle: 0, title: "Fair Value" });
+      if (fv.low) priceLines.push({ price: Number(fv.low), color: p.a, lineWidth: 1, lineStyle: 1, title: "FV bajo" });
+      if (fv.high) priceLines.push({ price: Number(fv.high), color: p.a, lineWidth: 1, lineStyle: 1, title: "FV alto" });
+    }
+  }
+  const many = (n, one, other) => `${n} ${n === 1 ? one : other}`;
+  if (before) notes.push(`${many(before, "evento es anterior", "eventos son anteriores")} al primer cierre guardado: no caben en el gráfico.`);
+  if (after) notes.push(`${many(after, "evento es posterior", "eventos son posteriores")} al último cierre: aparecerá${after === 1 ? "" : "n"} al actualizar los precios.`);
+  return { markers, priceLines, byTime, notes, listed: [...byTime.entries()].sort(([a], [b]) => (a < b ? 1 : -1)) };
+}
+
+/** Una línea por dato, con su origen: lo que el gráfico solo muestra con líneas y marcas. */
+export function describeEvents(events) {
+  if (!events) return [];
+  const lines = [];
+  const { position: pos, fair_value: fv } = events;
+  if (pos) lines.push(`Tu costo promedio: ${fmtPrice(pos.average_cost)} ${pos.currency} por ${fmtQty(pos.quantity)} títulos${pos.accounts > 1 ? ` en ${pos.accounts} cuentas` : ""}, del libro contable.`);
+  if (!fv) lines.push("Sin Fair Value guardado para esta emisora: calcúlalo en Fair Value para verlo aquí.");
+  else if (!fv.evaluable) lines.push(`Tu última valuación (${fmtDay(fv.created_at)}) no fue evaluable: no hay Fair Value que dibujar.`);
+  else {
+    const range = fv.low && fv.high ? `, rango ${fmtPrice(fv.low)} a ${fmtPrice(fv.high)}` : "";
+    const central = fv.central_value ? `${fmtPrice(fv.central_value)} ${fv.currency ?? ""}`.trim() : "sin valor central (los métodos difieren mucho)";
+    lines.push(`Fair Value: ${central}${range}. Valuación${fv.label ? ` «${fv.label}»` : ""} del ${fmtDay(fv.created_at)}; es una estimación con tus supuestos, no una recomendación.`);
+  }
+  const buys = events.trades.filter((t) => t.side === "BUY").length;
+  const sells = events.trades.length - buys;
+  if (events.trades.length) lines.push(`${buys} ${buys === 1 ? "compra" : "compras"} y ${sells} ${sells === 1 ? "venta" : "ventas"} en el libro contable${events.reversed_excluded ? `; ${events.reversed_excluded} revertidos no se muestran` : ""}.`);
+  return lines;
+}
