@@ -338,6 +338,19 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .report-changes li .muted { margin: 0; }
 .report-changes p { padding: 0 14px 12px; margin-top: 10px; }
 
+/* ------------------------------------------------- Detalles del dashboard */
+.portfolio-result { margin: 14px 0 0; }
+.portfolio-result dd { font-size: var(--fs-lg); }
+.portfolio-result dd.portfolio-figure-sub { font-size: var(--fs-sm); }
+.portfolio-fx-stale { color: var(--warn-fg); font-weight: 600; }
+.portfolio-overview { transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+.portfolio-overview[aria-busy="true"] { opacity: 0.6 !important; }
+.skeleton { flex: none; border-radius: var(--radius); background: var(--surface-2); }
+.portfolio-tabs button, .segmented button, .data-table .sort, .report-changes summary { transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 120ms ease, color 120ms ease, border-color 120ms ease; }
+.portfolio-tabs button:active:not(:disabled), .segmented button:active:not(:disabled) { transform: scale(0.97); }
+.data-table .sort:active:not(:disabled) { transform: scale(0.98); }
+@media (hover: none) { .data-table tbody tr:hover { background: transparent; } }
+
 /* Tabla de cifras (posiciones, movimientos, liquidez, alertas). Se adapta a su propio ancho: en angosto oculta
    .col-wide y muestra .col-narrow, que repite ese dato debajo de la cifra principal. */
 .data-table { container-type: inline-size; display: flex; flex-direction: column; gap: 10px; }
@@ -360,9 +373,9 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
   .data-table table { min-width: 0; }
   .data-table .col-wide { display: none; }
   .data-table .col-narrow { display: block; font-size: var(--fs-xs); }
-  .data-table td, .data-table tbody th, .data-table thead th:not(:has(.sort)) { padding: 10px 8px; vertical-align: top; }
+  .data-table td, .data-table tbody th, .data-table thead th:not(:has(.sort)) { padding: 10px 6px; vertical-align: top; }
   .data-table tr > :first-child:not(:has(.sort)), .data-table tr > .col-wide:first-child + * { padding-left: 12px; }
-  .data-table .sort { min-height: 44px; padding: 10px 8px; }
+  .data-table .sort { min-height: 44px; padding: 10px 6px; }
   .data-table th:first-child .sort { padding-left: 12px; }
 }
 

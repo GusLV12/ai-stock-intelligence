@@ -86,7 +86,7 @@ export default function PositionsTable({ positions, currency }) {
                 </td>
                 <td className="num">
                   {fmtNumber(p.market_value)}
-                  <small className="src col-narrow">{fmtQty(p.quantity)} × {fmtNumber(p.market_price)}</small>
+                  <small className="src col-narrow"><span className="nowrap">{fmtQty(p.quantity)}</span> <span className="nowrap">× {fmtNumber(p.market_price)}</span></small>
                   <small className="src col-narrow">costo {fmtNumber(p.average_cost)}</small>
                   {!shared && p.price_provider && (
                     <small className="src col-narrow">{providerLabel(p.price_provider)} · {fmtAge(p.price_age_hours)}</small>

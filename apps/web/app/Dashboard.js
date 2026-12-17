@@ -9,6 +9,7 @@ import GbmImport from "./GbmImport";
 import PositionsTable from "./PositionsTable";
 
 const STALE_HOURS = 48;
+const FX_REFRESH_MS = 5 * 60 * 1000;
 
 function Figure({ label, value, sub, tone }) {
   return (
@@ -26,9 +27,11 @@ function Summary({ data, currency }) {
   const perf = data.performance?.[currency];
   const fx = currency === "USD" ? data.fx : null;
   const inMxn = fx?.total_value_mxn != null;
+  const [now] = useState(() => Date.now());
+  const fxAge = inMxn ? (now - new Date(fx.observed_at).getTime()) / 3_600_000 : 0;
   const missing = [
     data.unpriced_positions > 0 && "hay posiciones sin precio",
-    t.cash == null ? "no hay efectivo reportado" : !t.cash_complete && "el efectivo reportado está incompleto",
+    data.report?.cash_conflict ? "los archivos difieren sobre el efectivo" : t.cash == null ? "no hay efectivo reportado" : !t.cash_complete && "el efectivo reportado está incompleto",
   ].filter(Boolean);
 
   return (
@@ -39,10 +42,19 @@ function Summary({ data, currency }) {
           {fmtNumber(inMxn ? fx.total_value_mxn : t.total_value ?? t.market_value)} <span>{inMxn ? "MXN" : currency}</span>
         </p>
         {inMxn && <p className="portfolio-total-alt">{fmtNumber(t.total_value)} {currency}</p>}
+        <dl className="portfolio-result">
+          <Figure
+            label="Ganancia no realizada"
+            value={`${fmtSigned(t.unrealized_pnl)}${t.unrealized_pnl != null ? ` ${currency}` : ""}`}
+            sub={t.unrealized_pct != null ? `${fmtSigned(t.unrealized_pct, "%")} sobre el costo` : null}
+            tone={signClass(t.unrealized_pnl)}
+          />
+        </dl>
         {t.total_value == null && <p className="muted small">No se suma un total: {missing.join(" y ") || "faltan datos"}.</p>}
         {inMxn && (
           <p className="muted small">
             {fx.pair} {fx.rate} ({providerLabel(fx.provider)}, {fmtDateTime(fx.observed_at)}). Es una referencia, no el tipo de cambio de tu broker.
+            {fxAge > STALE_HOURS && <b className="portfolio-fx-stale"> Este tipo de cambio tiene {fmtAge(fxAge)}.</b>}
           </p>
         )}
       </div>
@@ -53,17 +65,11 @@ function Summary({ data, currency }) {
           <Figure
             label="Efectivo"
             value={fmtNumber(t.cash)}
-            sub={t.cash_observed_at
+            sub={data.report?.cash_conflict ? "Los archivos de la misma fecha difieren sobre el efectivo; revisa ambas fuentes." : t.cash_observed_at
               ? `${t.cash_complete ? "" : "Parcial. "}Reporte del ${fmtDate(t.cash_observed_at)}; no incluye movimientos posteriores.`
               : "Sin reporte de efectivo."}
           />
           <Figure label={data.report ? "Costo aproximado" : "Costo"} value={fmtNumber(t.cost_basis)} />
-          <Figure
-            label="Ganancia no realizada"
-            value={fmtSigned(t.unrealized_pnl)}
-            sub={t.unrealized_pct != null ? fmtSigned(t.unrealized_pct, "%") : null}
-            tone={signClass(t.unrealized_pnl)}
-          />
           <Figure
             label="Ganancia realizada"
             value={fmtSigned(t.realized_pnl)}
@@ -84,11 +90,25 @@ function Summary({ data, currency }) {
   );
 }
 
+/** Silueta del resumen y la tabla: al llegar los datos nada salta de lugar. */
+function Loading() {
+  return (
+    <main className="wrap" aria-busy="true">
+      <header className="top"><h1>Mi portafolio</h1></header>
+      <p className="sr" role="status">Cargando…</p>
+      <div className="skeleton" style={{ height: 44 }} />
+      <div className="skeleton" style={{ height: 232 }} />
+      <div className="skeleton" style={{ height: 120 }} />
+      <div className="skeleton" style={{ height: 320 }} />
+    </main>
+  );
+}
+
 /** Un solo aviso con el origen y la antigüedad de lo que se ve; se resalta si algo exige atención. */
 function DataStatus({ data, requested }) {
   const { prices, report, unpriced_positions: unpriced } = data;
   const stale = prices.oldest_age_hours != null && prices.oldest_age_hours > STALE_HOURS;
-  const attention = stale || unpriced > 0 || prices.uses_fallback;
+  const attention = stale || unpriced > 0 || prices.uses_fallback || report?.cash_conflict;
   return (
     <p className={`notice ${attention ? "warn" : ""}`} role="status">
       {report
@@ -99,6 +119,7 @@ function DataStatus({ data, requested }) {
             ? `Precios de ${prices.providers.map(providerLabel).join(", ")} (no son tiempo real): el más antiguo tiene ${fmtAge(prices.oldest_age_hours)} y el más reciente es del ${fmtDate(prices.newest_at)}.`
             : "No hay precios disponibles."}</>}
       {stale && <b> Precios desactualizados.</b>}
+      {report?.cash_conflict && <b> Los archivos de la misma fecha difieren sobre el efectivo.</b>}
       {unpriced > 0 && ` ${unpriced} ${unpriced === 1 ? "posición" : "posiciones"} sin precio.`}
       {prices.uses_fallback &&
         " Incluye una fuente alterna no oficial (Yahoo Finance): puede retrasarse, cambiar o fallar sin aviso; verifica contra tu broker."}
@@ -182,6 +203,7 @@ export default function Dashboard() {
   const [currency, setCurrency] = useState("");
   const [source, setSource] = useState("report");
   const [notice, setNotice] = useState("");
+  const [switching, setSwitching] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -203,7 +225,32 @@ export default function Dashboard() {
     };
   }, [router]);
 
-  if (state.status === "loading") return <p className="center" role="status">Cargando…</p>;
+  // El tipo de cambio se pide al abrir y cada pocos minutos con la pestaña visible; si falla queda el anterior,
+  // con su fecha a la vista.
+  const ready = state.status === "ready";
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    const refresh = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const fx = await api("/api/v1/market/fx/refresh", { method: "POST" });
+        if (!fx.updated || !alive) return;
+        const data = await api(`/api/v1/portfolio/dashboard${source === "report" ? "?source=report" : ""}`);
+        if (alive) setState({ status: "ready", data });
+      } catch {
+        // sin conexión o sesión vencida: la pantalla conserva lo que ya mostraba
+      }
+    };
+    refresh();
+    const timer = setInterval(refresh, FX_REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [ready, source]);
+
+  if (state.status === "loading") return <Loading />;
   if (state.status === "error")
     return (
       <main className="wrap">
@@ -225,6 +272,8 @@ export default function Dashboard() {
   }
 
   async function changeSource(next) {
+    if (next === source || switching) return;
+    setSwitching(true);
     try {
       const refreshed = await api(`/api/v1/portfolio/dashboard${next === "report" ? "?source=report" : ""}`);
       setSource(next);
@@ -233,6 +282,8 @@ export default function Dashboard() {
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) router.replace("/login");
       else setNotice(`No se pudo cambiar la fuente de posiciones: ${err.message}. Intenta de nuevo.`);
+    } finally {
+      setSwitching(false);
     }
   }
 
@@ -256,7 +307,7 @@ export default function Dashboard() {
       {notice && <p role="alert" className="notice warn">{notice}</p>}
 
       {view === "gbm" ? <GbmImport onImported={reloadDashboard} /> : (
-        <MotionPanel className="portfolio-overview">
+        <MotionPanel className="portfolio-overview" aria-busy={switching}>
           {!t ? (
             <div className="card empty">
               <h2>Aún no hay posiciones</h2>
