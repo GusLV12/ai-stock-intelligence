@@ -20,9 +20,6 @@ export default function GbmImport({ onImported }) {
   const [file, setFile] = useState(null);
   const [date, setDate] = useState("");
   const [result, setResult] = useState(null);
-  const [plan, setPlan] = useState(null);
-  const [planError, setPlanError] = useState("");
-  const [applied, setApplied] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
@@ -87,41 +84,19 @@ export default function GbmImport({ onImported }) {
   }, []);
 
   function changeAccount(value) {
-    setAccount(value); setResult(null); setPlan(null); setPlanError(""); setApplied(null);
+    setAccount(value); setResult(null);
     setPdf(null); setPdfResult(null); setPending([]); setPendingLoading(Boolean(value)); setError(""); setWarning("");
-  }
-
-  async function loadPlan(snapshotId) {
-    setPlan(null); setPlanError("");
-    try { setPlan(await api(`/api/v1/snapshots/${snapshotId}/sync-plan`)); }
-    catch (e) {
-      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) router.replace("/login");
-      else setPlanError(e.message);
-    }
   }
 
   async function upload(event) {
     event.preventDefault();
     if (!file || !account) return;
-    setError(""); setWarning(""); setResult(null); setPlan(null); setApplied(null); setBusy(true);
+    setError(""); setWarning(""); setResult(null); setBusy(true);
     try {
       const fields = { account };
       if (date) fields.as_of = new Date(date).toISOString();
       const data = await apiUpload("/api/v1/imports/positions", file, fields);
       setResult(data);
-      if (!data.synced_at) await loadPlan(data.id);
-      await refreshSummary();
-      await loadPending(account);
-    } catch (e) { fail(e); }
-    finally { setBusy(false); }
-  }
-
-  async function applySync() {
-    if (!result) return;
-    setError(""); setBusy(true);
-    try {
-      const data = await api(`/api/v1/snapshots/${result.id}/sync`, { method: "POST" });
-      setResult(data); setPlan(null); setApplied(data.result);
       await refreshSummary();
       await loadPending(account);
     } catch (e) { fail(e); }
@@ -178,10 +153,10 @@ export default function GbmImport({ onImported }) {
   return (
     <MotionPanel className="portfolio-import" aria-label="Importar y conciliar GBM">
       <div className="portfolio-section-head">
-        <div><h2>Actualizar con GBM</h2><p className="muted">Carga el detalle de portafolio USA en XLSX; la app calcula qué compraste y vendiste y lo aplica al libro cuando lo confirmes.</p></div>
-        <span className="portfolio-tag">1. Cargar · 2. Revisar · 3. Aplicar</span>
+        <div><h2>Actualizar con GBM</h2><p className="muted">Carga el detalle de portafolio USA en XLSX para consultar las posiciones reportadas y comparar con el libro.</p></div>
+        <span className="portfolio-tag">1. Cargar · 2. Comparar</span>
       </div>
-      <p className="notice">Al cargar se guarda el reporte y se registran sus precios. El libro solo cambia cuando aplicas los cambios detectados, que se marcan como estimados hasta anexar tus PDF.</p>
+      <p className="notice">Al cargar se guarda el reporte y se registran sus precios. El Excel no crea compras ni ventas en el libro; las diferencias requieren revisión y no prueban una operación.</p>
       <form className="portfolio-import-form" onSubmit={upload}>
         <label>Cuenta GBM
           <select value={account} disabled={busy} onChange={(e) => changeAccount(e.target.value)} required>
@@ -210,34 +185,17 @@ export default function GbmImport({ onImported }) {
       </section>}
       {result && <MotionPanel className="portfolio-reconciliation" role="status">
         <h3>Resultado de la conciliación</h3>
-        <p className="muted small">Reporte del {fmtDateTime(result.as_of)}. {result.synced_at ? "Ya está aplicado al libro." : "Todavía no se aplica al libro."}</p>
-        {applied && <p className="notice">Libro actualizado: {applied.created.length} movimiento(s) estimado(s) registrado(s). Revísalos en <Link href="/movimientos">Movimientos</Link>.</p>}
+        <p className="muted small">Reporte del {fmtDateTime(result.as_of)}. La carga no crea movimientos en el libro.</p>
         <div className="tablewrap"><table><caption className="sr">Comparación del reporte con el libro</caption>
-          <thead><tr><th>Emisora</th><th>Reportado</th><th>En el libro</th><th>Diferencia</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Emisora</th><th>Reportado</th><th>En el libro</th><th>Diferencia</th><th>Costo reportado</th><th>Costo del libro</th><th>Estado</th></tr></thead>
           <tbody>{result.reconciliation.map((row, i) => <tr key={`${row.ticker}-${i}`}>
             <th scope="row">{row.ticker}</th><td>{fmtQty(row.reported_quantity)}</td><td>{fmtQty(row.ledger_quantity)}</td>
-            <td>{fmtQty(row.quantity_diff)}</td><td>{LABELS[row.status] ?? row.status}</td>
+            <td>{fmtQty(row.quantity_diff)}</td><td>{row.reported_average_cost ?? "—"}</td><td>{row.ledger_average_cost ?? "—"}</td><td>{LABELS[row.status] ?? row.status}</td>
           </tr>)}</tbody>
         </table></div>
-        {result.synced_at && result.reconciliation.some((row) => row.status === "diferencia") && <p className="muted small">Una «Diferencia» con cantidades iguales es de costo: GBM promedia el costo y el libro usa FIFO.</p>}
-        {result.cash_reconciliation && <p className="muted small">Efectivo: {CASH_LABELS[result.cash_reconciliation.status] ?? result.cash_reconciliation.status}. Reportado {result.cash_reconciliation.reported ?? "—"} USD; {result.cash_reconciliation.reason ?? `libro ${result.cash_reconciliation.ledger} USD`}</p>}
+        {result.reconciliation.some((row) => row.status === "diferencia") && <p className="muted small">Una «Diferencia» con cantidades iguales es de costo: GBM promedia el costo y el libro usa FIFO.</p>}
+        {result.cash_reconciliation && <p className="muted small">Efectivo: {CASH_LABELS[result.cash_reconciliation.status] ?? result.cash_reconciliation.status}. Reportado {result.cash_reconciliation.reported ?? "—"} USD; {result.cash_reconciliation.reason ?? (result.cash_reconciliation.ledger_complete ? `libro ${result.cash_reconciliation.ledger} USD` : "saldo del libro no verificable con el historial disponible")}.</p>}
       </MotionPanel>}
-      {result && !result.synced_at && <section className="portfolio-reconciliation" aria-label="Cambios detectados" aria-busy={busy}>
-        <h3>Cambios detectados para el libro</h3>
-        {planError && <p role="alert" className="notice warn">{planError}</p>}
-        {plan && !plan.moves.length && <p>El libro ya coincide con el reporte; no hay compras ni ventas que registrar.</p>}
-        {plan && plan.moves.length > 0 && <>
-          <p className="muted small">{plan.note}</p>
-          <div className="tablewrap"><table><caption className="sr">Compras y ventas estimadas</caption>
-            <thead><tr><th>Acción</th><th>Emisora</th><th>Títulos</th><th>Precio estimado</th><th>Base del precio</th><th>Libro → reporte</th></tr></thead>
-            <tbody>{plan.moves.map((m) => <tr key={`${m.ticker}-${m.action}`}>
-              <td>{m.action === "BUY" ? "Compra" : "Venta"} <small className="src">{m.blocked ? "No se aplicará" : "Estimado"}</small></td><th scope="row">{m.ticker}{m.new_instrument && <small className="src">Emisora nueva</small>}</th>
-              <td>{fmtQty(m.quantity)}</td><td>{m.price ?? "—"}</td><td>{m.blocked ?? m.price_basis}</td><td>{fmtQty(m.ledger_quantity)} → {fmtQty(m.reported_quantity)}</td>
-            </tr>)}</tbody>
-          </table></div>
-          <button type="button" disabled={busy || !plan.moves.some((m) => !m.blocked)} onClick={applySync}>{busy ? "Aplicando…" : `Aplicar ${plan.moves.filter((m) => !m.blocked).length} movimiento(s) al libro`}</button>
-        </>}
-      </section>}
       <section className="portfolio-reconciliation" aria-label="Anexar PDF de DriveWealth">
         <h3>Anexar compras, ventas y dividendos de tus PDF</h3>
         <p className="muted small">Carga tus estados de cuenta y confirmaciones de DriveWealth. Primero se revisan; nada llega al libro hasta que lo anexes. Lo anterior al saldo de apertura ya está incluido en tus cantidades y no se vuelve a sumar; los dividendos y depósitos sí se anexan.</p>

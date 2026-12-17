@@ -43,7 +43,7 @@ export function buildLayers({ events, drawings, candles, currency, layers, palet
   if (events && layers.trades) {
     for (const t of events.trades) {
       const verb = t.side === "BUY" ? "Compra" : "Venta";
-      items.push({ day: t.date, type: t.side, text: `${verb} de ${fmtQty(t.quantity)} a ${fmtPrice(t.price)} ${t.currency} · ${t.account}${t.estimated ? " (estimada)" : ""}` });
+      items.push({ day: t.date, type: t.side, text: `${verb} de ${fmtQty(t.quantity)} a ${fmtPrice(t.price)} ${t.currency} · ${t.account}${t.historical ? " (PDF; no sumada al libro)" : t.estimated ? " (estimada)" : ""}` });
     }
   }
   if (events && layers.income) {
@@ -81,7 +81,7 @@ export function buildLayers({ events, drawings, candles, currency, layers, palet
   const priceLines = [];
   const notes = [];
   const position = events?.position;
-  if (layers.cost && position) {
+  if (layers.cost && position?.average_cost != null) {
     priceLines.push({ price: Number(position.average_cost), color: p.b, lineWidth: 1, lineStyle: 2, title: "Tu costo" });
   }
   const fv = events?.fair_value;
@@ -105,7 +105,7 @@ export function describeEvents(events) {
   if (!events) return [];
   const lines = [];
   const { position: pos, fair_value: fv } = events;
-  if (pos) lines.push(`Tu costo promedio: ${fmtPrice(pos.average_cost)} ${pos.currency} por ${fmtQty(pos.quantity)} títulos${pos.accounts > 1 ? ` en ${pos.accounts} cuentas` : ""}, del libro contable.`);
+  if (pos) lines.push(`Tu costo promedio: ${pos.average_cost == null ? "no disponible" : `${fmtPrice(pos.average_cost)} ${pos.currency}`} por ${fmtQty(pos.quantity)} títulos${pos.accounts > 1 ? ` en ${pos.accounts} cuentas` : ""}, del ${pos.source ?? "libro contable"}${pos.report_as_of ? ` (reporte ${fmtDay(pos.report_as_of)})` : ""}.`);
   if (!fv) lines.push("Sin Fair Value guardado para esta emisora: calcúlalo en Fair Value para verlo aquí.");
   else if (!fv.evaluable) lines.push(`Tu última valuación (${fmtDay(fv.created_at)}) no fue evaluable: no hay Fair Value que dibujar.`);
   else {
@@ -115,6 +115,6 @@ export function describeEvents(events) {
   }
   const buys = events.trades.filter((t) => t.side === "BUY").length;
   const sells = events.trades.length - buys;
-  if (events.trades.length) lines.push(`${buys} ${buys === 1 ? "compra" : "compras"} y ${sells} ${sells === 1 ? "venta" : "ventas"} en el libro contable${events.reversed_excluded ? `; ${events.reversed_excluded} revertidos no se muestran` : ""}.`);
+  if (events.trades.length) lines.push(`${buys} ${buys === 1 ? "compra" : "compras"} y ${sells} ${sells === 1 ? "venta" : "ventas"} ${events.trades.some((t) => t.historical) ? "en el libro o documentadas en PDF" : "en el libro contable"}${events.reversed_excluded ? `; ${events.reversed_excluded} revertidos no se muestran` : ""}.`);
   return lines;
 }

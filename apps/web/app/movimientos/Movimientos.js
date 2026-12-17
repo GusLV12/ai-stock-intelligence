@@ -7,7 +7,7 @@ import { api, ApiError, fmtNumber, fmtPrice, fmtQty } from "../lib/api";
 import MovimientoForm, { TYPES } from "./MovimientoForm";
 
 const PAGE = 100;
-const ORIGINS = { MANUAL: "Manual", IMPORT: "PDF / CSV", OPENING: "Saldo de apertura", SNAPSHOT: "Reporte XLSX" };
+const ORIGINS = { MANUAL: "Manual", IMPORT: "PDF / CSV", OPENING: "Saldo de apertura", SNAPSHOT: "Reporte XLSX", PDF_COVERED: "PDF · no sumado al libro" };
 const mxDate = (date) => new Date(date).toLocaleDateString("es-MX", { timeZone: "America/Mexico_City", year: "numeric", month: "short", day: "numeric" });
 
 // Entradas y salidas de efectivo: solo signo, sin verde ni rojo. Una compra no es una pérdida ni un depósito una ganancia.
@@ -84,7 +84,7 @@ export default function Movimientos() {
 
   return <main className="wrap sales-page">
     <header className="top">
-      <div><h1>Movimientos</h1><p className="muted">Todo lo que registra tu libro contable, del más reciente al más antiguo.</p></div>
+      <div><h1>Movimientos</h1><p className="muted">Libro contable e historial documentado en PDF, del más reciente al más antiguo.</p></div>
       <button type="button" className={capture ? "ghost" : undefined} onClick={() => setCapture((value) => !value)} aria-expanded={capture}>{capture ? "Cerrar captura" : "Capturar movimiento"}</button>
     </header>
     {capture && <MovimientoForm accounts={accounts} onSaved={reload} />}
@@ -125,14 +125,14 @@ function History({ rows, count, busy, accountName, onReverse, onMore }) {
         <th scope="col" className="num">Efectivo</th><th scope="col" className="col-wide">Origen</th><th scope="col"><span className="sr">Acción</span></th>
       </tr></thead>
       <tbody>{rows.map((m) => {
-        const label = TYPES[m.type] ?? m.type;
+        const label = m.origin === "OPENING" ? "Saldo de apertura" : (TYPES[m.type] ?? m.type);
         const origin = ORIGINS[m.origin] ?? m.origin;
         const owner = accountName(m.account);
         // En un split la cantidad es la razón (títulos nuevos por cada uno), no títulos.
         const quantity = m.type === "SPLIT" ? `×${fmtQty(m.quantity)}` : fmtQty(m.quantity);
         const reversed = m.status === "REVERSED";
         return <tr key={m.id} className={reversed ? "is-reversed" : undefined}>
-          <td className="col-wide nowrap">{mxDate(m.date)}</td>
+          <td className="col-wide nowrap">{mxDate(m.date)}{m.time_inferred && <small className="src">Hora inferida</small>}</td>
           <td>
             <span className="tag-line">{label}{m.estimated && <span className="badge">Estimado</span>}{reversed && <span className="badge">Revertido</span>}</span>
             <small className="src col-narrow">{mxDate(m.date)}</small>
@@ -148,7 +148,7 @@ function History({ rows, count, busy, accountName, onReverse, onMore }) {
             {Number(m.fees) > 0 && <small className="src col-narrow">comisión {fmtNumber(m.fees)}</small>}
           </td>
           <td className="col-wide">{origin}{owner && <small className="src">{owner}</small>}</td>
-          <td className="row-action">{!reversed && <button type="button" className="quiet" onClick={() => onReverse(m)} aria-label={`Revertir ${label} ${m.ticker ?? ""} del ${mxDate(m.date)}`}>Revertir</button>}</td>
+          <td className="row-action">{!reversed && !m.historical && <button type="button" className="quiet" onClick={() => onReverse(m)} aria-label={`Revertir ${label} ${m.ticker ?? ""} del ${mxDate(m.date)}`}>Revertir</button>}</td>
         </tr>;
       })}</tbody></table></div>
     {rows.length < count && <div className="actions"><button type="button" className="ghost" disabled={busy} onClick={onMore}>Mostrar más</button></div>}
