@@ -72,6 +72,7 @@ const GROUPS = [
   [
     ["/", "Portafolio", "portafolio"],
     ["/movimientos", "Movimientos", "movimientos"],
+    ["/historial", "Libro desde estados", "movimientos"],
     ["/ventas", "Ventas por ejercicio", "ventas"],
   ],
   [
