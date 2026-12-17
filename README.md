@@ -6,6 +6,10 @@ Estado: Etapas 1–12 con trabajo entregado; pendientes y reglas del proyecto en
 
 > No es asesoría de inversión: las zonas, valuaciones y señales son estimaciones reproducibles, no predicciones. Nunca opera ni se conecta a un broker.
 
+El XLSX de GBM es una fotografía de posiciones y precios: se muestra como referencia actual y se compara con el libro sin crear compras ni ventas. Las diferencias no prueban operaciones, y el efectivo ausente no se considera cero. Para registrar operaciones se necesitan datos documentados y una acción explícita.
+
+Los PDF confirmados que ya estaban cubiertos por un saldo de apertura se muestran como historial documental sin volver a sumar sus operaciones. Si dos archivos de la misma fecha difieren sobre el efectivo, se conservan ambas evidencias y no se presenta un total completo hasta revisar las fuentes.
+
 Hay tres formas de usarla; elige la que corresponda:
 
 | Quiero… | Sección |

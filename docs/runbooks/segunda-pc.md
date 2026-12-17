@@ -29,5 +29,19 @@ No viajan por git (`db.sqlite3`, `imports/`, PDF y XLSX están ignorados). Para 
 `python manage.py backup_db --dest <carpeta>` en la PC origen (con `BACKUP_KEY` definida en tu terminal; la carpeta puede ser `infra\backups` o una USB), copia el `.asibak` y la clave por un canal seguro (nunca por git ni chat) y
 `python manage.py restore_db --target ...` en la nueva PC. Ver `docs/runbooks/despliegue-remoto.md`.
 
-## 5. Con más RAM
+## 5. Skills de diseño
+El dashboard se ajustó con estas skills de Claude Code. Para seguir con el mismo criterio en otra PC, instálalas en global:
+
+| Skill | Versión usada | Para qué |
+|---|---|---|
+| `impeccable` (`pbakaus/impeccable`) | 4.13.16 | Jerarquía, estados, adaptación a móvil y revisión final |
+| `emil-design-eng` (`emilkowalski/skills`) | commit 2f93ed7 | Respuesta al presionar, transiciones y detalles de interacción |
+
+```bash
+npx skills@latest add pbakaus/impeccable -g
+npx skills@latest add emilkowalski/skills -g
+```
+El proyecto ya trae `skills-lock.json` con `impeccable`, `web-design-guidelines` y `playwright-cli`; esa copia de `impeccable` es la 4.9.1.
+
+## 6. Con más RAM
 Con 24 GB caben Qlib y Ollama a la vez: se puede reintentar `eval_quant_llm` con `qwen3:4b/8b` (ver `docs/runbooks/quant-lab.md`).
