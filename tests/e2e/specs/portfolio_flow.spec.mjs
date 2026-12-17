@@ -5,43 +5,28 @@ import { login, watchErrors } from "./helpers.mjs";
 
 const XLSX = { name: "reporte.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from("simulado") };
 
-test("el XLSX propone compras y ventas estimadas y se aplican al libro", async ({ page }) => {
+test("el XLSX muestra diferencias sin crear movimientos", async ({ page }) => {
   const errors = watchErrors(page);
   const result = {
     id: 901, account: 1, as_of: "2026-11-28T23:30:18Z", synced_at: null, cash: "0.01", summary: { ok: 1, diferencia: 1 },
     cash_reconciliation: { status: "no_comparable", reported: "0.01", ledger: "0", ledger_complete: false, reason: "El libro tiene saldo de apertura." },
     reconciliation: [{ ticker: "AAA", reported_quantity: "3", ledger_quantity: "1", quantity_diff: "2", status: "diferencia" }],
   };
-  const plan = {
-    snapshot: 901,
-    moves: [{ ticker: "AAA", action: "BUY", quantity: "2", price: "130.0000", price_basis: "costo implícito", estimated: true, ledger_quantity: "1", reported_quantity: "3", new_instrument: false }],
-    summary: { buys: 1, sells: 0, new_instruments: 0 }, note: "Movimientos estimados de prueba.",
-  };
   await page.route("**/api/v1/imports/positions", (route) => route.fulfill({ status: 201, json: result }));
-  await page.route("**/api/v1/snapshots/901/sync-plan", (route) => route.fulfill({ json: plan }));
   let applied = false;
   await page.route("**/api/v1/snapshots/901/sync", (route) => {
     applied = true;
-    route.fulfill({
-      json: {
-        ...result, synced_at: "2026-11-30T01:00:00Z",
-        reconciliation: [{ ...result.reconciliation[0], ledger_quantity: "3", quantity_diff: "0", status: "ok" }],
-        result: { created: [{ ticker: "AAA", action: "BUY", transaction: 7 }], summary: plan.summary },
-      },
-    });
+    route.fulfill({ status: 400, json: {} });
   });
   await login(page);
   await page.getByRole("button", { name: "Importar y exportar GBM" }).click();
   await page.getByLabel("Archivo XLSX").setInputFiles(XLSX);
   await page.getByRole("button", { name: "Cargar y comparar" }).click();
-  await expect(page.getByRole("heading", { name: "Cambios detectados para el libro" })).toBeVisible();
-  await expect(page.getByText("Movimientos estimados de prueba.")).toBeVisible();
-  await expect(page.getByText("Estimado", { exact: true }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Aplicar 1 movimiento(s) al libro" }).click();
-  await expect(page.getByText(/Libro actualizado: 1 movimiento\(s\)/)).toBeVisible();
-  await expect(page.getByText("Ya está aplicado al libro.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Cambios detectados para el libro" })).toHaveCount(0);
-  expect(applied).toBe(true);
+  await expect(page.getByRole("heading", { name: "Resultado de la conciliación" })).toBeVisible();
+  await expect(page.getByText("La carga no crea movimientos en el libro.")).toBeVisible();
+  await expect(page.getByRole("row", { name: /AAA.*3.*1.*2.*Diferencia/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Aplicar.*movimiento/ })).toHaveCount(0);
+  expect(applied).toBe(false);
   expect(errors.filter((e) => !e.includes("40"))).toEqual([]);
 });
 
@@ -131,6 +116,22 @@ test("Movimientos marca lo estimado y lo revertido", async ({ page }) => {
   await expect(page.getByRole("row", { name: /CCC/ })).toContainText("×2");
   // Lo revertido ya no ofrece revertirse otra vez.
   await expect(page.getByRole("button", { name: /^Revertir/ })).toHaveCount(2);
+});
+
+test("el historial PDF cubierto no se suma ni se puede revertir", async ({ page }) => {
+  await page.route("**/api/v1/portfolio/movements**", (route) => route.fulfill({
+    json: { count: 2, results: [
+      { id: "P1", type: "BUY", account: 1, ticker: "AAA", date: "2026-11-01T17:00:00Z", quantity: "1", price: "10", fees: "0", amount: null, currency: "USD", origin: "PDF_COVERED", historical: true, time_inferred: true, status: "COVERED" },
+      { id: "T1", type: "BUY", account: 1, ticker: "BBB", date: "2026-11-02T17:00:00Z", quantity: "2", price: "12", fees: "0", amount: null, currency: "USD", origin: "OPENING", status: "CONFIRMED" },
+    ] },
+  }));
+  await login(page);
+  await page.goto("/movimientos");
+  const covered = page.getByRole("row", { name: /AAA/ });
+  await expect(covered).toContainText("PDF · no sumado al libro");
+  await expect(covered).toContainText("Hora inferida");
+  await expect(covered.getByRole("button", { name: /Revertir/ })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /BBB/ })).toContainText("Saldo de apertura");
 });
 
 test("Movimientos cabe en el celular con fecha, títulos y origen a la vista", async ({ page }) => {

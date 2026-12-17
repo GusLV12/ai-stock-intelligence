@@ -332,170 +332,64 @@ def run_synthetic(c, other):
         [r["status"] for r in rec["reconciliation"]] if s_rec == 200 else None,
     )
 
-    # ---------------- BB-15 plan ----------------
-    s_pl, plan = c.get(f"/api/v1/snapshots/{snap1['id']}/sync-plan")
-    got = (
-        {
-            m["ticker"]: (
-                m["action"],
-                nz(m["quantity"]),
-                nz(m["price"]),
-                m["new_instrument"],
-            )
-            for m in plan["moves"]
-        }
-        if s_pl == 200
-        else {}
+    # La fotografía no crea movimientos y las rutas antiguas de aplicación están bloqueadas.
+    s_pl, comparison = c.get(f"/api/v1/snapshots/{snap1['id']}/sync-plan")
+    check(
+        "BB-15",
+        "RF-21",
+        "la comparación conserva las diferencias sin proponer operaciones",
+        (200, {"falta_en_libro"}, 0),
+        (
+            s_pl,
+            {r["status"] for r in comparison.get("reconciliation", [])},
+            movements(c, acc)[1]["count"],
+        ),
     )
-    exp = {
-        "AAA": ("BUY", "2.5", "100", True),
-        "BBB": ("BUY", "4", "20.5", True),
-        "CCC": ("BUY", "1.23456789", "50", True),
-    }
-    check("BB-15", "RF-21", "plan = 3 compras con costo reportado y emisoras nuevas", exp, got)
-    check("BB-15", "RF-21", "el plan no escribe movimientos", 0, movements(c, acc)[1]["count"])
-
-    # ---------------- BB-16 aplicar ----------------
-    s_ap, applied = c.post(f"/api/v1/snapshots/{snap1['id']}/sync")
-    mv = movements(c, acc)[1]
+    s_ap, _ = c.post(f"/api/v1/snapshots/{snap1['id']}/sync")
+    s_open, _ = c.post(f"/api/v1/snapshots/{snap1['id']}/opening-balances")
     check(
         "BB-16",
         "RF-22",
-        "aplicar: 3 movimientos y conciliación sin diferencias",
-        (200, 3, {"ok"}),
-        (s_ap, mv["count"], {r["status"] for r in applied["reconciliation"]})
-        if s_ap == 200
-        else (s_ap, None, None),
-    )
-    check(
-        "BB-16",
-        "RF-23",
-        "los movimientos son estimados y llevan la fecha del reporte",
-        ({"SNAPSHOT"}, {"2026-03-10"}),
-        ({m["origin"] for m in mv["results"]}, {m["date"][:10] for m in mv["results"]}),
-    )
-    check(
-        "BB-16",
-        "RF-51",
-        "con movimientos estimados el efectivo no es comparable",
-        "no_comparable",
-        applied["cash_reconciliation"]["status"] if s_ap == 200 else None,
+        "la aplicación y apertura automática se rechazan sin movimientos",
+        (400, 400, 0),
+        (s_ap, s_open, movements(c, acc)[1]["count"]),
     )
 
-    # ---------------- BB-17 doble aplicación ----------------
-    s_ap2, _ = c.post(f"/api/v1/snapshots/{snap1['id']}/sync")
-    check(
-        "BB-17",
-        "RF-24",
-        "aplicar otra vez se rechaza y no duplica",
-        (400, 3),
-        (s_ap2, movements(c, acc)[1]["count"]),
-    )
-
-    # ---------------- BB-18 reporte anterior ----------------
-    f_old = make_xlsx([("AAA", 1, "100.00", "110.00")])
-    _, snap_old = c.upload("/api/v1/imports/positions", [(epoch_name(2026, 3, 1), f_old)], {"account": acc})
-    s_old, body_old = c.get(f"/api/v1/snapshots/{snap_old['id']}/sync-plan")
-    check(
-        "BB-18",
-        "RF-25",
-        "un reporte anterior a movimientos registrados no se sincroniza",
-        True,
-        s_old == 400 and "posteriores" in json.dumps(body_old),
-        s_old == 400 and "posteriores" in json.dumps(body_old),
-    )
-
-    # ---------------- BB-19 segundo reporte ----------------
+    # Los cambios entre fotografías son observaciones, no compras o ventas demostradas.
     f2 = make_xlsx(
-        [("AAA", 3.5, "110.00", "112.00"), ("BBB", 1.5, "20.50", "19.00"), ("DDD", 2, "30.00", "31.00")]
-    )
-    _, snap2 = c.upload("/api/v1/imports/positions", [(epoch_name(2026, 3, 20), f2)], {"account": acc})
-    s_p2, plan2 = c.get(f"/api/v1/snapshots/{snap2['id']}/sync-plan")
-    got2 = (
-        {m["ticker"]: (m["action"], nz(m["quantity"]), nz(m["price"])) for m in plan2["moves"]}
-        if s_p2 == 200
-        else {}
-    )
-    exp2 = {
-        "AAA": ("BUY", "1", "135"),
-        "BBB": ("SELL", "2.5", "19"),
-        "CCC": ("SELL", "1.23456789", "55"),
-        "DDD": ("BUY", "2", "30"),
-    }
-    check("BB-19", "RF-21", "plan del reporte 2: compra AAA, ventas BBB y CCC, emisora nueva DDD", exp2, got2)
-    s_a2, applied2 = c.post(f"/api/v1/snapshots/{snap2['id']}/sync")
-    check(
-        "BB-19",
-        "RF-22",
-        "al aplicar, cantidades del libro = reporte 2 (sin diferencias)",
-        {"ok"},
-        {r["status"] for r in applied2["reconciliation"]} if s_a2 == 200 else {s_a2},
-    )
-    s_pd, pend = c.get(f"/api/v1/imports/pending-sales?account={acc}")
-    check(
-        "BB-19",
-        "RF-22",
-        "las bajas quedan explicadas por ventas estimadas del libro",
-        {"estimada"},
-        {p["status"] for p in pend["pending"]} if s_pd == 200 else None,
-    )
-
-    # ---------------- BB-20 ventas y P&L ----------------
-    s_sl, sales = c.get("/api/v1/portfolio/sales")
-    _, ins_list = c.get("/api/v1/instruments")
-    ins_by_name = {
-        i["name"]: i["id"] for i in (ins_list if isinstance(ins_list, list) else ins_list.get("results", []))
-    }
-    mine = {s["instrument"]: s for s in sales if s["account"] == acc} if s_sl == 200 else {}
-    bbb, ccc = mine.get(ins_by_name.get("BBB")), mine.get(ins_by_name.get("CCC"))
-    if bbb:
-        check(
-            "BB-20",
-            "RF-31",
-            "BBB: costo FIFO 51.25, ingreso 47.50, resultado −3.75",
-            ("51.25", "47.5", "-3.75"),
-            (
-                nz(bbb["cost_basis"]),
-                nz(bbb["net_proceeds"]),
-                nz(bbb["realized_pnl_book"]),
-            ),
-        )
-    else:
-        check("BB-20", "RF-31", "existe la venta de BBB", True, False)
-    if ccc:
-        exp_cost, exp_net = D("1.23456789") * 50, D("1.23456789") * 55
-        ok_ccc = (
-            close(ccc["cost_basis"], exp_cost)
-            and close(ccc["net_proceeds"], exp_net)
-            and close(ccc["realized_pnl_book"], exp_net - exp_cost)
-        )
-        check(
-            "BB-20",
-            "RF-31",
-            "CCC: costo 61.7283945, ingreso 67.90123395, resultado 6.17283945",
-            f"{exp_cost}/{exp_net}/{exp_net - exp_cost}",
-            f"{ccc['cost_basis']}/{ccc['net_proceeds']}/{ccc['realized_pnl_book']}",
-            ok=ok_ccc,
-        )
-    else:
-        check("BB-20", "RF-31", "existe la venta de CCC", True, False)
-
-    # ---------------- BB-21 tolerancia ----------------
-    f3 = make_xlsx(
         [
-            ("AAA", "3.50000001", "110.00", "112.00"),
+            ("AAA", 3.5, "110.00", "112.00"),
             ("BBB", 1.5, "20.50", "19.00"),
             ("DDD", 2, "30.00", "31.00"),
         ]
     )
-    _, snap3 = c.upload("/api/v1/imports/positions", [(epoch_name(2026, 3, 25), f3)], {"account": acc})
-    s_p3, plan3 = c.get(f"/api/v1/snapshots/{snap3['id']}/sync-plan")
+    status2, snap2 = c.upload(
+        "/api/v1/imports/positions", [(epoch_name(2026, 3, 20), f2)], {"account": acc}
+    )
+    check(
+        "BB-19",
+        "RF-21",
+        "el segundo reporte se guarda sin inventar movimientos",
+        (201, 0),
+        (status2, movements(c, acc)[1]["count"]),
+    )
+    s_pd, pend = c.get(f"/api/v1/imports/pending-sales?account={acc}")
+    check(
+        "BB-20",
+        "RF-31",
+        "las disminuciones quedan pendientes de revisión",
+        {"pendiente_revision"},
+        {p["status"] for p in pend["pending"]} if s_pd == 200 else None,
+    )
+    s_sl, sales = c.get("/api/v1/portfolio/sales")
     check(
         "BB-21",
-        "RF-27",
-        "una diferencia de 1e-8 títulos no genera movimientos",
-        [],
-        plan3["moves"] if s_p3 == 200 else s_p3,
+        "RF-31",
+        "las fotografías no crean ventas en el libro",
+        (200, 0),
+        (s_sl, sum(1 for item in sales if item["account"] == acc))
+        if s_sl == 200
+        else (s_sl, None),
     )
 
     run_manual(c, other)
@@ -838,11 +732,20 @@ def run_pdf(c):
         sn2["cash_reconciliation"]["status"],
     )
 
-    # BB-56 apertura: lo anterior queda cubierto
+    # BB-56 la fotografía no crea una apertura que cubra operaciones reales.
     acc_a = new_account(c, "BB apertura")
     xo = make_xlsx([("OPN", 2, "10.00", "11.00")])
-    _, so = c.upload("/api/v1/imports/positions", [(epoch_name(2026, 3, 10), xo)], {"account": acc_a})
-    c.post(f"/api/v1/snapshots/{so['id']}/opening-balances")
+    _, so = c.upload(
+        "/api/v1/imports/positions", [(epoch_name(2026, 3, 10), xo)], {"account": acc_a}
+    )
+    opening_status, _ = c.post(f"/api/v1/snapshots/{so['id']}/opening-balances")
+    check(
+        "BB-56",
+        "RF-46",
+        "el reporte no crea una apertura automática",
+        400,
+        opening_status,
+    )
     pdf_o = confirmation_pdf(
         [
             ("OPN", "Buy", "10:00:00 AM", "1", "9", "2/1/2026", "0.00"),
@@ -850,14 +753,21 @@ def run_pdf(c):
         ]
     )
     s_o, b_o = c.upload(
-        "/api/v1/imports/drivewealth", [("apertura.pdf", pdf_o)], {"account": acc_a}, field="files"
+        "/api/v1/imports/drivewealth",
+        [("apertura.pdf", pdf_o)],
+        {"account": acc_a},
+        field="files",
     )
-    by_date = {r["data"]["trade_date"]: r["status"] for r in b_o["rows"]} if s_o == 201 else {}
+    by_date = (
+        {r["data"]["trade_date"]: r["status"] for r in b_o["rows"]}
+        if s_o == 201
+        else {}
+    )
     check(
         "BB-56",
         "RF-46",
-        "con apertura del 10-mar: la compra de febrero queda cubierta y la de abril se anexará",
-        {"2026-02-01": "COVERED", "2026-04-01": "VALID"},
+        "sin apertura automática, ambas compras documentadas se revisan",
+        {"2026-02-01": "VALID", "2026-04-01": "VALID"},
         by_date,
     )
     c.post(f"/api/v1/imports/{b_o['id']}/confirm")
@@ -865,8 +775,8 @@ def run_pdf(c):
     check(
         "BB-56",
         "RF-46",
-        "tras anexar, la posición suma la apertura (2) + abril (1) = 3, no 4",
-        "3",
+        "tras anexar, solo se registran las dos compras documentadas",
+        "2",
         nz(sum(D(m["quantity"]) for m in mv_o["results"] if m["type"] == "BUY")),
     )
 
@@ -924,33 +834,21 @@ def run_real(c, pdf_dir, xlsx):
             ),
         )
         if s_u == 201:
-            s_p, plan = c.get(f"/api/v1/snapshots/{snap['id']}/sync-plan")
-            moves = plan["moves"] if s_p == 200 else []
-            exp_moves = {
-                t: (expected.get(t, D(0)) - before.get(t, D(0)))
-                for t in set(expected) | set(before)
-                if abs(expected.get(t, D(0)) - before.get(t, D(0))) > D("0.00000001")
-            }
-            got_moves = {
-                m["ticker"]: (D(m["quantity"]) if m["action"] == "BUY" else -D(m["quantity"])) for m in moves
-            }
+            s_p, comparison = c.get(f"/api/v1/snapshots/{snap['id']}/sync-plan")
             check(
                 "REAL-02",
                 "RF-21",
-                "el plan = diferencia exacta entre el XLSX y el libro (por emisora)",
-                {k: nz(v) for k, v in sorted(exp_moves.items())},
-                {k: nz(v) for k, v in sorted(got_moves.items())},
+                "la comparación es de solo lectura",
+                (200, n0),
+                (s_p, movements(c, acc)[1]["count"]),
             )
-            check("REAL-02", "RF-21", "el plan no escribió movimientos", n0, movements(c, acc)[1]["count"])
-            s_a, ap = c.post(f"/api/v1/snapshots/{snap['id']}/sync")
-            check("REAL-03", "RF-22", "aplicar responde 200", 200, s_a)
-            after = book_positions(c, acc)
+            s_a, _ = c.post(f"/api/v1/snapshots/{snap['id']}/sync")
             check(
                 "REAL-03",
                 "RF-22",
-                "posiciones del libro = cantidades del XLSX (todas las emisoras)",
-                {k: nz(v) for k, v in sorted(expected.items())},
-                {k: nz(v) for k, v in sorted(after.items())},
+                "no se crean movimientos desde la fotografía",
+                (400, n0),
+                (s_a, movements(c, acc)[1]["count"]),
             )
     if pdf_dir:
         files = [(p.name, p.read_bytes()) for p in sorted(Path(pdf_dir).glob("*.pdf"))]

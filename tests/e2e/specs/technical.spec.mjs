@@ -140,27 +140,27 @@ test("tus operaciones, costo, Fair Value y notas aparecen sobre el gráfico", as
     json: {
       instrument_id: id, currency: "USD", reversed_excluded: 1, splits: [], theses: [],
       trades: [
-        { id: "T1", date: buyDay, side: "BUY", quantity: "3", price: "100.5", fees: "0", currency: "USD", account: "GBM", origin: "MANUAL", estimated: false },
+        { id: "P1", date: buyDay, side: "BUY", quantity: "3", price: "100.5", fees: "0", currency: "USD", account: "GBM", origin: "PDF_COVERED", historical: true, estimated: false },
         { id: "T2", date: sellDay, side: "SELL", quantity: "1", price: "112", fees: "0", currency: "USD", account: "GBM", origin: "MANUAL", estimated: false },
         { id: "T3", date: "2000-01-03", side: "BUY", quantity: "1", price: "1", fees: "0", currency: "USD", account: "GBM", origin: "MANUAL", estimated: false },
       ],
       dividends: [{ id: "C1", date: buyDay, kind: "DIVIDEND", amount: "1.25", currency: "USD", account: "GBM" }],
-      position: { quantity: "2", average_cost: "100.5", currency: "USD", accounts: 1 },
+      position: { quantity: "2", average_cost: "100.5", currency: "USD", accounts: 1, source: "reporte GBM", report_as_of: "2026-11-30T18:00:00Z" },
       fair_value: { id: 1, label: "Base", created_at: "2026-11-30T18:00:00Z", evaluable: true, currency: "USD", central_value: "120", low: "110", high: "130", saved: 1 },
     },
   }));
   await page.goto("/tecnico");
   const mine = page.getByRole("region", { name: "Tus datos sobre el gráfico" });
-  await expect(mine).toContainText("Tu costo promedio: 100.50 USD por 2 títulos, del libro contable.");
+  await expect(mine).toContainText("Tu costo promedio: 100.50 USD por 2 títulos, del reporte GBM");
   await expect(mine).toContainText("Fair Value: 120.00 USD, rango 110.00 a 130.00. Valuación «Base»");
-  await expect(mine).toContainText("2 compras y 1 venta en el libro contable; 1 revertidos no se muestran.");
+  await expect(mine).toContainText("2 compras y 1 venta en el libro o documentadas en PDF; 1 revertidos no se muestran.");
   await expect(mine).toContainText("1 evento es anterior al primer cierre guardado");
   // Sin cursor, la leyenda muestra la última vela y lo que pasó ese día.
   await expect(page.locator(".chart-legend")).toContainText("Venta de 1 a 112.00 USD · GBM");
   await mine.getByText(/Eventos en el gráfico/).click();
   const list = mine.locator(".chart-event-list");
   await expect(list.getByRole("listitem")).toHaveCount(2);
-  await expect(list).toContainText("Compra de 3 a 100.50 USD · GBM · Dividendo de 1.25 USD · GBM");
+  await expect(list).toContainText("Compra de 3 a 100.50 USD · GBM (PDF; no sumada al libro) · Dividendo de 1.25 USD · GBM");
   await page.getByRole("group", { name: "Tus datos en el gráfico" }).getByLabel("Compras y ventas").uncheck();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list).not.toContainText("Compra");

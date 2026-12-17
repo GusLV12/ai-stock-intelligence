@@ -26,6 +26,7 @@ const backendEnv = {
   E2E_BACKEND_PORT: String(BACK),
   DEMO_PASSWORD: DEMO_PASS,
   DJANGO_CSRF_TRUSTED_ORIGINS: `http://localhost:${FRONT}`,
+  FX_AUTO_REFRESH: "0",
 };
 
 export default defineConfig({
@@ -35,7 +36,7 @@ export default defineConfig({
     { name: "setup", testMatch: /setup\.mjs/ },
     {
       name: "app",
-      testMatch: /(portfolio|portfolio_flow|quant|paper|liquidity|screener|sales|technical|fair_value|intelligence)\.spec\.mjs/,
+      testMatch: /(portfolio|portfolio_flow|portfolio_history|quant|paper|liquidity|screener|sales|technical|fair_value|intelligence)\.spec\.mjs/,
       dependencies: ["setup"],
       use: { storageState: STATE },
     },

@@ -16,5 +16,5 @@ apps\backend\.venv\Scripts\python.exe tests\blackbox\run_blackbox.py --base http
   --real-xlsx "C:\ruta\reporte.xlsx" --real-pdf-dir "C:\ruta\reportes"
 ```
 
-Con `--real-*` aplica el XLSX y anexa los PDF **a esa instancia**: úsalo solo sobre una copia. Nunca versiones los archivos reales
+Con `--real-*` guarda el reporte XLSX y anexa los PDF **a esa instancia**: úsalo solo sobre una copia. El XLSX no crea movimientos. Nunca versiones los archivos reales
 ni los informes de esa corrida.

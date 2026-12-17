@@ -69,6 +69,21 @@ test("sin efectivo no se presenta un total", async ({ page }) => {
   await expect(summary).toContainText("No se suma un total: no hay efectivo reportado.");
 });
 
+test("si las fuentes discrepan sobre el efectivo no se presenta un total", async ({ page }) => {
+  await page.route(/\/api\/v1\/portfolio\/dashboard\?source=report$/, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    Object.assign(data.totals_by_currency.USD, { cash: null, total_value: null, cash_observed_at: null, cash_complete: false });
+    data.report = { ...(data.report ?? {}), as_of: "2026-11-28T18:00:00Z", cash_conflict: true };
+    data.fx = null;
+    await route.fulfill({ response, json: data });
+  });
+  await login(page);
+  const summary = page.getByRole("region", { name: "Resumen" });
+  await expect(summary.getByRole("heading", { name: "Valor de las posiciones" })).toBeVisible();
+  await expect(summary).toContainText("los archivos difieren sobre el efectivo");
+});
+
 test("la tabla de posiciones se ordena por columna", async ({ page }) => {
   await login(page);
   const table = page.getByRole("table", { name: "Posiciones" });
@@ -120,9 +135,8 @@ test("conciliación GBM accesible en móvil con movimiento reducido", async ({ p
   await page.getByLabel("Archivo XLSX").setInputFiles(path.join(os.tmpdir(), "asi-e2e-gbm_1794613125783.xlsx"));
   await page.getByRole("button", { name: "Cargar y comparar" }).click();
   await expect(page.getByRole("heading", { name: "Resultado de la conciliación" })).toBeVisible();
-  await expect(page.getByText("Todavía no se aplica al libro.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Cambios detectados para el libro" })).toBeVisible();
-  await expect(page.getByText(/Aplicar \d+ movimiento\(s\) al libro|El libro ya coincide con el reporte/)).toBeVisible();
+  await expect(page.getByText("La carga no crea movimientos en el libro.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Aplicar.*movimiento/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Posiciones", exact: true }).click();
   await expect(page.getByRole("rowheader", { name: "AAA", exact: true })).toBeVisible();
   expect(errors.filter((e) => !e.includes("400"))).toEqual([]);

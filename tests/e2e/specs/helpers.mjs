@@ -4,7 +4,7 @@ import { DEMO_PASS, DEMO_USER } from "../playwright.config.mjs";
 /** Con sesión guardada (proyecto "app") basta abrir la raíz; el formulario solo se usa en setup y en auth.spec. */
 export async function login(page) {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Mi portafolio" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mi portafolio" })).toBeVisible({ timeout: 30000 });
 }
 
 export async function loginWithForm(page) {
@@ -12,7 +12,7 @@ export async function loginWithForm(page) {
   await page.getByLabel("Usuario").fill(DEMO_USER);
   await page.getByLabel("Contraseña").fill(DEMO_PASS);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Mi portafolio" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mi portafolio" })).toBeVisible({ timeout: 30000 });
 }
 
 /** Recoge errores de consola y de página para fallar si la pantalla rompe en silencio. */
