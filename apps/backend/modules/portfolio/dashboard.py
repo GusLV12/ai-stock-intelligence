@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from modules.accounts.models import InvestmentAccount
 from modules.imports.models import PositionSnapshot
+from modules.imports.snapshots import snapshot_cash
 from modules.instruments.models import InstrumentIdentifier
 from modules.pricing.services import FALLBACK_PROVIDERS, latest_fx, latest_price
 
@@ -84,9 +85,11 @@ def build_dashboard(user, account_ids=None) -> dict:
         snap_qs = snap_qs.filter(account_id__in=list(account_ids))
     for s in snap_qs.order_by("as_of"):
         latest_snap[s.account_id] = s
+    cash_by_account = {account_id: snapshot_cash(s) for account_id, s in latest_snap.items()}
     for s in latest_snap.values():
-        if s.cash_amount is not None:
-            cash[s.cash_currency] += s.cash_amount
+        amount, conflict = cash_by_account[s.account_id]
+        if amount is not None and not conflict:
+            cash[s.cash_currency] += amount
             cash_dates[s.cash_currency].append(s.as_of)
 
     acc_qs = InvestmentAccount.objects.filter(owner=user)
@@ -101,7 +104,7 @@ def build_dashboard(user, account_ids=None) -> dict:
         cash_accounts = accounts
         cash_complete = bool(cash_accounts) and all(
             a.id in latest_snap
-            and latest_snap[a.id].cash_amount is not None
+            and cash_by_account[a.id][0] is not None
             and latest_snap[a.id].cash_currency == cur
             for a in cash_accounts
         )
@@ -202,10 +205,13 @@ def _instrument(pk):
     return Instrument.objects.get(pk=pk)
 
 
-def report_dashboard(user):
+def report_dashboard(user, account_ids=None):
     """Vista de una fotografía GBM, sin modificar ni completar el libro contable."""
-    accounts = list(InvestmentAccount.objects.filter(owner=user))
-    if len(accounts) != 1 or accounts[0].broker != InvestmentAccount.Broker.GBM_USA:
+    query = InvestmentAccount.objects.filter(owner=user, broker=InvestmentAccount.Broker.GBM_USA)
+    if account_ids is not None:
+        query = query.filter(id__in=account_ids)
+    accounts = list(query)
+    if len(accounts) != 1:
         return None
     snapshots = PositionSnapshot.objects.filter(account=accounts[0]).order_by("-as_of", "-id")
     snapshot = snapshots.first()
@@ -235,15 +241,19 @@ def report_dashboard(user):
     active = [line for line in lines if line.quantity > 0]
     costs_complete = all(line.average_cost is not None for line in active)
     prices_complete = all(line.market_price is not None for line in active)
-    total_value = sum(
-        (line.quantity * line.market_price for line in active if line.market_price is not None), ZERO
-    )
+
+    def report_value(line):
+        if line.market_value is not None:
+            return line.market_value
+        return line.quantity * line.market_price if line.market_price is not None else None
+
+    total_value = sum((report_value(line) for line in active if report_value(line) is not None), ZERO)
     total_cost = sum(
         (line.quantity * line.average_cost for line in active if line.average_cost is not None), ZERO
     )
     rows = []
     for line in active:
-        value = line.quantity * line.market_price if line.market_price is not None else None
+        value = report_value(line)
         cost = line.quantity * line.average_cost if line.average_cost is not None else None
         profit = value - cost if value is not None and cost is not None else None
         rows.append(
@@ -270,23 +280,24 @@ def report_dashboard(user):
         )
     rows.sort(key=lambda row: Decimal(row["market_value"] or "0"), reverse=True)
     cur = snapshot.cash_currency
+    reported_cash, cash_conflict = snapshot_cash(snapshot)
     pnl = total_value - total_cost if costs_complete and prices_complete else None
     totals = {
         cur: {
             "cost_basis": _q(total_cost) if costs_complete else None,
             "market_value": _q(total_value) if prices_complete else None,
-            "total_value": _q(_total_with_cash(total_value, snapshot.cash_amount, prices_complete)),
+            "total_value": _q(_total_with_cash(total_value, reported_cash, prices_complete)),
             "unrealized_pnl": _q(pnl),
             "unrealized_pct": _q(pnl / total_cost * 100) if pnl is not None and total_cost else None,
             "realized_pnl": None,
-            "cash": _q(snapshot.cash_amount),
-            "cash_observed_at": snapshot.as_of if snapshot.cash_amount is not None else None,
-            "cash_complete": snapshot.cash_amount is not None,
+            "cash": _q(reported_cash),
+            "cash_observed_at": snapshot.as_of if reported_cash is not None else None,
+            "cash_complete": reported_cash is not None,
         }
     }
     fx = None
     if cur == "USD" and (rate := latest_fx("USD", "MXN")):
-        total_usd = _total_with_cash(total_value, snapshot.cash_amount, prices_complete)
+        total_usd = _total_with_cash(total_value, reported_cash, prices_complete)
         total_mxn = total_usd * rate.rate if total_usd is not None else None
         fx = {
             "pair": "USD/MXN",
@@ -317,6 +328,7 @@ def report_dashboard(user):
         "unpriced_positions": sum(line.market_price is None for line in active),
         "report": {
             "as_of": snapshot.as_of,
+            "cash_conflict": cash_conflict,
             "previous_as_of": previous.as_of if previous else None,
             "changes": changes,
         },

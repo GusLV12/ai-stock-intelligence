@@ -110,6 +110,24 @@ def test_sin_politica_no_hay_incumplimientos(world):
     assert client_for(user).get("/api/v1/portfolio/exposure").json()["breaches"] == []
 
 
+def test_efectivo_desconocido_no_se_evalua_como_cero(world):
+    user, account, _ = world
+    PositionSnapshot.objects.filter(account=account).update(cash_amount=None)
+    c = client_for(user)
+    assert (
+        c.post(
+            "/api/v1/portfolio/policies",
+            {"name": "Prudente", "objective": "growth", "min_cash_pct": 15},
+            format="json",
+        ).status_code
+        == 201
+    )
+    result = c.get("/api/v1/portfolio/exposure").json()
+    assert result["cash_complete"] is False
+    assert not any(item["type"] == "min_cash" for item in result["breaches"])
+    assert any("no se evalúa el mínimo" in warning for warning in result["warnings"])
+
+
 def test_la_politica_mas_reciente_es_la_activa_y_se_conservan_las_anteriores(world):
     user, _, _ = world
     c = client_for(user)

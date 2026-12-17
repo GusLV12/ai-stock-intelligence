@@ -1,4 +1,5 @@
 import csv
+from datetime import datetime
 from decimal import Decimal
 
 from django.db.models import Sum
@@ -12,6 +13,7 @@ from modules.accounts.models import InvestmentAccount
 from modules.core.requests import as_id
 from modules.instruments.models import Instrument, InstrumentIdentifier
 
+from .documented import covered_pdf_trades
 from .fiscal import sales_for_year, year_summary
 from .models import CashEvent, LotDisposal, StockSplit, TaxLot, Transaction
 from .services import LedgerError, get_position, record_buy, record_sell
@@ -77,7 +79,7 @@ class MovementsView(APIView):
     """Historial unificado: compras, ventas, dividendos, retenciones y depósitos. Solo lectura.
     Filtros: account, type (BUY, SELL, DIVIDEND, WITHHOLDING, DEPOSIT, WITHDRAWAL), ticker, limit, offset."""
 
-    TYPES = {"BUY", "SELL", "DIVIDEND", "WITHHOLDING", "DEPOSIT", "WITHDRAWAL", "SPLIT"}
+    TYPES = {"BUY", "SELL", "OPENING", "DIVIDEND", "WITHHOLDING", "DEPOSIT", "WITHDRAWAL", "SPLIT"}
 
     def get(self, request):
         params = request.query_params
@@ -114,7 +116,9 @@ class MovementsView(APIView):
         if kind == "SPLIT":
             txs, cash = txs.none(), cash.none()
         elif kind in ("BUY", "SELL"):
-            txs, cash = txs.filter(operation=kind), cash.none()
+            txs, cash = txs.filter(operation=kind).exclude(origin="OPENING"), cash.none()
+        elif kind == "OPENING":
+            txs, cash = txs.filter(origin="OPENING"), cash.none()
         elif kind:
             txs, cash = txs.none(), cash.filter(kind=kind)
 
@@ -129,15 +133,33 @@ class MovementsView(APIView):
             gross = t.quantity * t.price_per_unit
             rows.append(
                 {
-                    "id": f"T{t.id}", "type": t.operation, "account": t.account_id,
+                    "id": f"T{t.id}", "type": "OPENING" if t.origin == "OPENING" else t.operation, "account": t.account_id,
                     "ticker": tickers.get(t.instrument_id), "instrument_name": names.get(t.instrument_id),
                     "date": t.executed_at, "quantity": _n(t.quantity), "price": _n(t.price_per_unit),
                     "fees": _n(t.fees),
-                    "amount": _n(-(gross + t.fees) if t.operation == "BUY" else gross - t.fees),
+                    "amount": None if t.origin == "OPENING" else _n(-(gross + t.fees) if t.operation == "BUY" else gross - t.fees),
                     "currency": t.currency, "origin": t.origin, "estimated": t.origin == "SNAPSHOT",
                     "status": t.status, "reference": t.broker_reference,
                 }
             )  # fmt: skip
+        if not kind or kind in ("BUY", "SELL"):
+            account_ids = [int(account)] if account else None
+            for row, event in covered_pdf_trades(request.user, account_ids):
+                if kind and event["operation"] != kind:
+                    continue
+                if ticker and str(event["ticker"]).upper() != ticker:
+                    continue
+                rows.append(
+                    {
+                        "id": f"P{row.id}", "type": event["operation"], "account": row.batch.account_id,
+                        "ticker": event["ticker"], "instrument_name": event["ticker"],
+                        "date": datetime.fromisoformat(event["executed_at"]), "quantity": event["quantity"],
+                        "price": event["price"], "fees": event["fees"], "amount": None,
+                        "currency": event["currency"], "origin": "PDF_COVERED", "estimated": False,
+                        "historical": True, "time_inferred": event.get("time_inferred", False),
+                        "status": "COVERED", "reference": "",
+                    }
+                )  # fmt: skip
         for e in cash:
             rows.append(
                 {

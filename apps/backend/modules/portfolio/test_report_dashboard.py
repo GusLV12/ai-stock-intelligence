@@ -16,6 +16,7 @@ from modules.portfolio.services import record_buy
 def test_reporte_refleja_reduccion_y_ausencia_sin_crear_ventas():
     user = get_user_model().objects.create_user("prueba")
     account = InvestmentAccount.objects.create(owner=user, name="GBM", broker="GBM_USA")
+    InvestmentAccount.objects.create(owner=user, name="Otra", broker="MERCADO_PAGO")
     for ticker in ("AAA", "BBB"):
         ins = Instrument.objects.create(asset_class="STOCK", name=ticker, quantity_scale=8)
         InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value=ticker)
@@ -37,7 +38,13 @@ def test_reporte_refleja_reduccion_y_ausencia_sin_crear_ventas():
             snapshot=old, ticker=ticker, quantity=D(10), average_cost=D(5), market_price=D(6), raw=[]
         )
     SnapshotLine.objects.create(
-        snapshot=latest, ticker="AAA", quantity=D(4), average_cost=D(5), market_price=D(7), raw=[]
+        snapshot=latest,
+        ticker="AAA",
+        quantity=D(4),
+        average_cost=D(5),
+        market_price=D(7),
+        market_value=D("27.99"),
+        raw=[],
     )
     client = APIClient()
     client.force_authenticate(user)
@@ -47,8 +54,8 @@ def test_reporte_refleja_reduccion_y_ausencia_sin_crear_ventas():
         "AAA": "disminucion",
         "BBB": "ausente",
     }
-    assert result["totals_by_currency"]["USD"]["market_value"] == "28.00"
-    assert result["totals_by_currency"]["USD"]["total_value"] == "33.00"  # 28 + 5 de efectivo
+    assert result["totals_by_currency"]["USD"]["market_value"] == "27.99"
+    assert result["totals_by_currency"]["USD"]["total_value"] == "32.99"  # 27.99 + 5 de efectivo
     assert result["totals_by_currency"]["USD"]["realized_pnl"] is None
     assert result["performance"]["USD"]["xirr_pct"] is None
     assert Transaction.objects.filter(operation="SELL").count() == 0

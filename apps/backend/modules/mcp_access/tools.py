@@ -5,13 +5,16 @@ from datetime import datetime, timedelta
 
 from django.utils import timezone
 
+from modules.accounts.models import InvestmentAccount
 from modules.calculators.engine import CalcError
 from modules.calculators.service import calculate, target_buy_price
 from modules.fundamentals.screener import ScreenError, run_screen
+from modules.imports.models import PositionSnapshot
 from modules.intelligence.risk_api import risk_report
 from modules.intelligence.shocks import ShockError
 from modules.intelligence.shocks_api import scenario_report
-from modules.portfolio.dashboard import build_dashboard
+from modules.portfolio.dashboard import build_dashboard, report_dashboard
+from modules.portfolio.documented import covered_pdf_trades
 from modules.portfolio.models import Transaction
 from modules.technical.api import _bars_for, _find_instrument, _freshness
 from modules.technical.signals import SignalError, analyze
@@ -27,8 +30,24 @@ DISCLAIMER = (
 )
 
 
+def _current_dashboard(cred):
+    ids = allowed_account_ids(cred)
+    accounts = list(InvestmentAccount.objects.filter(owner=cred.owner, id__in=ids))
+    reports = PositionSnapshot.objects.filter(account__in=accounts, account__broker="GBM_USA").exists()
+    if reports:
+        if len(accounts) != 1 or accounts[0].broker != InvestmentAccount.Broker.GBM_USA:
+            raise McpError(
+                "La consulta combina cuentas con reportes GBM; autoriza una cuenta para consultar su fotografía."
+            )
+        report = report_dashboard(cred.owner, account_ids=ids)
+        if report is None:
+            raise McpError("No se puede identificar un reporte GBM único para la cuenta autorizada.")
+        return report
+    return build_dashboard(cred.owner, account_ids=ids)
+
+
 def portfolio_summary(cred) -> dict:
-    d = build_dashboard(cred.owner, account_ids=allowed_account_ids(cred))
+    d = _current_dashboard(cred)
     return {
         "totals_by_currency": d["totals_by_currency"],
         "fx": d["fx"],
@@ -36,13 +55,15 @@ def portfolio_summary(cred) -> dict:
         "prices": d["prices"],
         "unpriced_positions": d["unpriced_positions"],
         "position_count": len(d["positions"]),
-        "disclaimer": DISCLAIMER,
+        "report": d.get("report"),
+        "disclaimer": (d["disclaimer"] + " No es asesoría de inversión.") if d.get("report") else DISCLAIMER,
     }
 
 
 def list_positions(cred) -> dict:
-    d = build_dashboard(cred.owner, account_ids=allowed_account_ids(cred))
-    return {"positions": d["positions"], "prices": d["prices"], "disclaimer": DISCLAIMER}
+    d = _current_dashboard(cred)
+    return {"positions": d["positions"], "prices": d["prices"], "report": d.get("report"),
+            "disclaimer": (d["disclaimer"] + " No es asesoría de inversión.") if d.get("report") else DISCLAIMER}  # fmt: skip
 
 
 def _parse_day(raw: str | None, name: str, end_of_day: bool = False) -> datetime | None:
@@ -71,34 +92,47 @@ def get_transactions(cred, start: str | None = None, end: str | None = None, lim
         raise McpError("start no puede ser posterior a end.")
     if (end_dt - start_dt).days > MAX_SPAN_DAYS:
         raise McpError(f"El periodo no puede exceder {MAX_SPAN_DAYS} días.")
+    account_ids = allowed_account_ids(cred)
     qs = (
         Transaction.objects.filter(
-            account_id__in=allowed_account_ids(cred),
+            account_id__in=account_ids,
             status=Transaction.Status.CONFIRMED,
             executed_at__gte=start_dt,
             executed_at__lte=end_dt,
         )
+        .exclude(origin__in=("OPENING", "SNAPSHOT"))
         .select_related("instrument", "account")
         .order_by("-executed_at", "-id")[: int(limit)]
     )
-    return {
-        "period": {"start": start_dt.isoformat(), "end": end_dt.isoformat()},
-        "transactions": [
-            {
-                "date": t.executed_at.isoformat(),
-                "account": t.account.name,
-                "instrument": t.instrument.name,
-                "operation": t.operation,
-                "quantity": format(t.quantity.normalize(), "f"),
-                "price": format(t.price_per_unit.normalize(), "f"),
-                "fees": format(t.fees.normalize(), "f"),
-                "currency": t.currency,
-                "origin": t.origin,
-            }
-            for t in qs
-        ],
-        "disclaimer": DISCLAIMER,
-    }
+    transactions = [
+        {
+            "date": t.executed_at.isoformat(),
+            "account": t.account.name,
+            "instrument": t.instrument.name,
+            "operation": t.operation,
+            "quantity": format(t.quantity.normalize(), "f"),
+            "price": format(t.price_per_unit.normalize(), "f"),
+            "fees": format(t.fees.normalize(), "f"),
+            "currency": t.currency,
+            "origin": t.origin,
+            "historical": False,
+        }
+        for t in qs
+    ]
+    for row, event in covered_pdf_trades(cred.owner, account_ids):
+        at = datetime.fromisoformat(event["executed_at"])
+        if not start_dt <= at <= end_dt:
+            continue
+        transactions.append(
+            {"date": at.isoformat(), "account": row.batch.account.name, "instrument": event["ticker"],
+             "operation": event["operation"], "quantity": event["quantity"], "price": event["price"],
+             "fees": event["fees"], "currency": event["currency"], "origin": "PDF_COVERED",
+             "historical": True, "time_inferred": event.get("time_inferred", False)}
+        )  # fmt: skip
+    transactions.sort(key=lambda item: datetime.fromisoformat(item["date"]), reverse=True)
+    return {"period": {"start": start_dt.isoformat(), "end": end_dt.isoformat()},
+            "transactions": transactions[: int(limit)],
+            "disclaimer": "Operaciones documentadas; las históricas no se sumaron al libro. " + DISCLAIMER}  # fmt: skip
 
 
 CALC_ERRORS = (CalcError, TypeError, ValueError, KeyError, AttributeError)

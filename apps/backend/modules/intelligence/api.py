@@ -90,8 +90,20 @@ class ExposureView(APIView):
     def get(self, request):
         loaded = load_holdings(request.user)
         policy = active_policy(request.user)
-        result = exposure.analyze(loaded["holdings"], _policy_dict(policy) if policy else None)
-        if result["evaluable"]:
+        cash_missing = any(not source["available"] for source in loaded["provenance"]["cash_reports"])
+        policy_data = _policy_dict(policy) if policy else None
+        if cash_missing and policy_data:
+            policy_data["min_cash_pct"] = None
+        result = exposure.analyze(loaded["holdings"], policy_data)
+        from_report = any(h.position_source == "GBM_REPORT" for h in loaded["holdings"])
+        if result["evaluable"] and from_report:
+            result["reconciliation"].update(
+                {
+                    "comparable": False,
+                    "reason": "Las posiciones GBM provienen del reporte; el libro contable es otra fuente.",
+                }
+            )
+        elif result["evaluable"]:
             dash = build_dashboard(request.user)["totals_by_currency"].get("USD")
             if (
                 dash
@@ -113,6 +125,11 @@ class ExposureView(APIView):
                 )
         result["unpriced_positions"] = loaded["unpriced"]
         result["provenance"] = loaded["provenance"]
+        result["cash_complete"] = not cash_missing
+        if cash_missing:
+            result.setdefault("warnings", []).append(
+                "El efectivo no está disponible para todas las cuentas; el valor calculado puede ser parcial y no se evalúa el mínimo de efectivo."
+            )
         result["fx"] = loaded["fx"]
         result["disclaimer"] = (
             "Exposición calculada con precios observados (no tiempo real). No es asesoría de inversión."

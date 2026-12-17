@@ -12,9 +12,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modules.accounts.models import InvestmentAccount
-from modules.instruments.models import Instrument
+from modules.imports.models import PositionSnapshot
+from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.intelligence.thesis_models import InvestmentThesis
-from modules.portfolio.models import CashEvent, StockSplit, TaxLot, Transaction
+from modules.portfolio.documented import covered_pdf_trades
+from modules.portfolio.models import CashEvent, StockSplit, Transaction
 from modules.portfolio.services import get_position
 from modules.valuations.models import Valuation
 
@@ -41,31 +43,66 @@ def _day(moment) -> str:
     return moment.astimezone(MX).date().isoformat()
 
 
-def _position(user, instrument):
-    """Costo promedio de tus cuentas con la regla del libro contable (get_position: lotes FIFO abiertos, con comisión).
-
-    El libro solo acepta operaciones en la moneda de la emisora, así que el costo está en esa moneda.
-    """
-    account_ids = sorted(
-        set(
-            TaxLot.objects.filter(
-                account__owner=user, instrument=instrument, quantity_remaining__gt=0
-            ).values_list("account_id", flat=True)
-        )
+def _unambiguous_tickers(instrument):
+    values = InstrumentIdentifier.objects.filter(instrument=instrument, kind="TICKER").values_list(
+        "value", flat=True
     )
-    if not account_ids:
-        return None
+    return {
+        value.upper()
+        for value in values
+        if InstrumentIdentifier.objects.filter(kind="TICKER", value__iexact=value)
+        .values("instrument_id")
+        .distinct()
+        .count()
+        == 1
+    }
+
+
+def _position(user, instrument):
+    """GBM usa la última fotografía; cuentas sin reporte usan lotes del libro."""
+    tickers = _unambiguous_tickers(instrument)
     quantity = cost = Decimal(0)
-    for account in InvestmentAccount.objects.filter(id__in=account_ids):
+    account_count = 0
+    complete_cost = True
+    sources = set()
+    observations = []
+    for account in InvestmentAccount.objects.filter(owner=user):
+        snap = None
+        if account.broker == InvestmentAccount.Broker.GBM_USA:
+            snap = PositionSnapshot.objects.filter(account=account).order_by("-as_of", "-id").first()
+        if snap is not None and snap.lines.exists():
+            if snap.cash_currency != instrument.currency:
+                continue
+            lines = [
+                line for line in snap.lines.all() if line.ticker.upper() in tickers and line.quantity > 0
+            ]
+            if len(lines) != 1:
+                continue
+            line = lines[0]
+            quantity += line.quantity
+            if line.average_cost is None:
+                complete_cost = False
+            else:
+                cost += line.quantity * line.average_cost
+            sources.add("reporte GBM")
+            observations.append(snap.as_of)
+            account_count += 1
+            continue
         pos = get_position(account, instrument)
-        quantity += pos.quantity
-        cost += pos.cost_basis
+        if pos.quantity > 0:
+            quantity += pos.quantity
+            cost += pos.cost_basis
+            sources.add("libro contable")
+            account_count += 1
+    if not quantity:
+        return None
     return {
         "quantity": _n(quantity),
-        "average_cost": _n((cost / quantity).quantize(Decimal("0.0001"))),
+        "average_cost": _n((cost / quantity).quantize(Decimal("0.0001"))) if complete_cost else None,
         "currency": instrument.currency,
-        "accounts": len(account_ids),
-        "source": "Libro contable: lotes abiertos con comisión incluida, como en Portafolio con el libro contable.",
+        "accounts": account_count,
+        "source": " y ".join(sorted(sources)),
+        "report_as_of": _day(min(observations)) if observations else None,
     }
 
 
@@ -110,8 +147,29 @@ class ChartEventsView(APIView):
                 "currency": t.currency, "account": t.account.name, "origin": t.origin,
                 "estimated": t.origin == "SNAPSHOT",
             }
-            for t in txs.filter(status=CONFIRMED).order_by("executed_at", "id")
+            for t in txs.filter(status=CONFIRMED).exclude(origin__in=("OPENING", "SNAPSHOT")).order_by("executed_at", "id")
         ]  # fmt: skip
+        tickers = _unambiguous_tickers(instrument)
+        for row, event in covered_pdf_trades(user):
+            if str(event.get("ticker") or "").upper() not in tickers:
+                continue
+            trades.append(
+                {
+                    "id": f"P{row.id}",
+                    "date": event["trade_date"],
+                    "side": event["operation"],
+                    "quantity": _n(event["quantity"]),
+                    "price": _n(event["price"]),
+                    "fees": _n(event["fees"]),
+                    "currency": event["currency"],
+                    "account": row.batch.account.name,
+                    "origin": "PDF_COVERED",
+                    "estimated": False,
+                    "historical": True,
+                    "time_inferred": event.get("time_inferred", False),
+                }
+            )
+        trades.sort(key=lambda item: (item["date"], item["id"]))
         cash = CashEvent.objects.filter(
             account__owner=user, instrument=instrument, kind__in=("DIVIDEND", "WITHHOLDING")
         ).select_related("account")
@@ -151,7 +209,7 @@ class ChartEventsView(APIView):
                 "position": _position(user, instrument),
                 "fair_value": _fair_value(user, instrument),
                 "reversed_excluded": reversed_count,
-                "note": "Del libro contable y de tus valuaciones y tesis guardadas; lo revertido no se muestra. "
-                "Fechas en hora de Ciudad de México, como en Movimientos.",
+                "note": "Posiciones GBM del último reporte; operaciones documentadas del libro y los PDF. "
+                "Los saldos de apertura y movimientos estimados no se presentan como compras o ventas reales.",
             }
         )

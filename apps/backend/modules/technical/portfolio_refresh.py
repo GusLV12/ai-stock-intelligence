@@ -6,7 +6,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from modules.instruments.models import Instrument, InstrumentIdentifier
-from modules.portfolio.models import TaxLot
+from modules.intelligence.holdings import load_holdings
 from modules.pricing.history import refresh_history
 from modules.pricing.history_models import DailyClose
 from modules.pricing.providers import ProviderError, ProviderRateLimit, YahooProvider
@@ -34,7 +34,7 @@ def create_run(user, source="manual", schedule_date=None):
 
 
 def _portfolio(user):
-    ids = TaxLot.objects.filter(account__owner=user, quantity_remaining__gt=0).values_list("instrument_id", flat=True).distinct()
+    ids = {holding.instrument_id for holding in load_holdings(user)["holdings"] if holding.instrument_id is not None}
     return list(Instrument.objects.filter(id__in=ids, asset_class__in=["STOCK", "ETF", "ADR"]).order_by("id").prefetch_related("identifiers"))
 
 

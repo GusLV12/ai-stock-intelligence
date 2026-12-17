@@ -18,6 +18,8 @@ Expone tu portafolio a clientes MCP (p. ej. Claude Code) por `stdio`. **No puede
 
 Cada credencial tiene scopes y **cuentas** explícitos; el servidor solo ve esas cuentas.
 
+Para una cuenta GBM autorizada con un reporte, el resumen y las posiciones usan la última fotografía GBM con su fecha. El historial incluye las operaciones documentadas en PDF cubiertas por una apertura, identificadas como históricas y sin sumarlas al libro. Si se autorizan varias cuentas y alguna tiene reporte GBM, el resumen falla explícitamente hasta que se autorice una sola cuenta, para no mezclar fuentes. El efectivo con evidencias discrepantes se muestra como no disponible.
+
 ## Crear, ver y revocar una clave
 
 ```bash

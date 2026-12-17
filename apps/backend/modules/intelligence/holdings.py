@@ -1,16 +1,18 @@
 """Posiciones valoradas del usuario como base común de exposición, rebalanceo y shocks.
 
-Valor = títulos del libro × último precio observado (con su proveedor y antigüedad). Una posición sin precio
-NO se valora ni se mezcla en los pesos: se lista aparte. El efectivo reportado por el broker entra como
-clase CASH. Las posiciones en MXN se convierten a USD solo si hay un tipo de cambio de referencia."""
+Para cuentas GBM con fotografía disponible se usan posiciones y precios del último reporte; para las demás,
+el libro y el último precio observado. El efectivo solo se incorpora si fue reportado."""
 
+from collections import defaultdict
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 
 from django.utils import timezone
 
 from modules.accounts.models import InvestmentAccount
 from modules.imports.models import PositionSnapshot
+from modules.imports.snapshots import snapshot_cash
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.api import _positions_for
 from modules.pricing.services import latest_fx, latest_price
@@ -36,6 +38,8 @@ class Holding:
     price_provider: str | None
     price_age_hours: float | None
     quantity_scale: int = 6
+    position_source: str = "LIBRO"
+    position_as_of: datetime | None = None
 
 
 def _to_base(value: Decimal, currency: str, fx_usd_mxn: Decimal | None) -> Decimal | None:
@@ -48,6 +52,8 @@ def _to_base(value: Decimal, currency: str, fx_usd_mxn: Decimal | None) -> Decim
 
 def load_holdings(user, account_ids=None) -> dict:
     """`account_ids` (opcional) limita todo a esas cuentas (p. ej. las que autoriza una credencial MCP)."""
+    if account_ids is not None:
+        account_ids = set(account_ids)
     now = timezone.now()
     fx = latest_fx("USD", "MXN")
     fx_rate = fx.rate if fx else None
@@ -55,8 +61,24 @@ def load_holdings(user, account_ids=None) -> dict:
     instruments = {i.id: i for i in Instrument.objects.all()}
     accounts = {a.id: a for a in InvestmentAccount.objects.filter(owner=user)}
 
+    selected_accounts = [a for a in accounts.values() if account_ids is None or a.id in account_ids]
+    latest = {}
+    snaps = PositionSnapshot.objects.filter(account_id__in=[a.id for a in selected_accounts])
+    for snapshot in snaps.order_by("as_of", "id").prefetch_related("lines"):
+        latest[snapshot.account_id] = snapshot
+    reports = {
+        a.id: latest[a.id]
+        for a in selected_accounts
+        if a.broker == InvestmentAccount.Broker.GBM_USA and a.id in latest and latest[a.id].lines.exists()
+    }
+    identifiers = defaultdict(set)
+    for ident in InstrumentIdentifier.objects.filter(kind="TICKER"):
+        identifiers[ident.value.upper()].add(ident.instrument_id)
+
     holdings, unpriced, unconverted = [], [], []
     for r in _positions_for(user, account_ids=account_ids):
+        if r["account"] in reports:
+            continue
         if r["quantity"] == 0:  # ya vendida: no es exposición ni "sin precio"
             continue
         ins = instruments[r["instrument"]]
@@ -79,37 +101,78 @@ def load_holdings(user, account_ids=None) -> dict:
         elif base is None:
             unconverted.append(h.ticker)
 
+    for account_id, snapshot in reports.items():
+        account = accounts[account_id]
+        for line in snapshot.lines.all():
+            if line.quantity <= 0:
+                continue
+            matches = identifiers.get(line.ticker.upper(), set())
+            ins = instruments.get(next(iter(matches))) if len(matches) == 1 else None
+            if ins and ins.currency != snapshot.cash_currency:
+                ins = None
+            price = line.market_price
+            value = (
+                line.market_value
+                if line.market_value is not None
+                else (line.quantity * price if price is not None else None)
+            )
+            base = _to_base(value, snapshot.cash_currency, fx_rate) if value is not None else None
+            h = Holding(
+                ticker=line.ticker, name=ins.name if ins else line.ticker,
+                instrument_id=ins.id if ins else None, asset_class=ins.asset_class if ins else "UNKNOWN",
+                sector_kind=ins.sector_kind if ins else "unclassified", currency=snapshot.cash_currency,
+                account=account.name, broker=account.broker, quantity=line.quantity, price=price,
+                value=value, value_base=base, price_provider="GBM_REPORT" if price is not None else None,
+                price_age_hours=round((now - snapshot.as_of).total_seconds() / 3600, 1) if price is not None else None,
+                quantity_scale=ins.quantity_scale if ins else 8, position_source="GBM_REPORT",
+                position_as_of=snapshot.as_of,
+            )  # fmt: skip
+            holdings.append(h)
+            if value is None:
+                unpriced.append(h.ticker)
+            elif base is None:
+                unconverted.append(h.ticker)
+
     # Efectivo del último reporte de cada cuenta (solo USD se incorpora a la base).
-    latest = {}
-    snaps = PositionSnapshot.objects.filter(account__owner=user)
-    if account_ids is not None:
-        snaps = snaps.filter(account_id__in=list(account_ids))
-    for s in snaps.order_by("as_of"):
-        latest[s.account_id] = s
     cash = []
     for s in latest.values():
-        if s.cash_amount and s.cash_amount > 0:
-            base = _to_base(s.cash_amount, s.cash_currency, fx_rate)
+        amount, conflict = snapshot_cash(s)
+        if amount is not None and amount > 0 and not conflict:
+            base = _to_base(amount, s.cash_currency, fx_rate)
             h = Holding("CASH", f"Efectivo ({accounts[s.account_id].name})", None, "CASH", "non_financial", s.cash_currency,
-                        accounts[s.account_id].name, accounts[s.account_id].broker, s.cash_amount, Decimal(1),
-                        s.cash_amount, base, "REPORTE", None)  # fmt: skip
+                        accounts[s.account_id].name, accounts[s.account_id].broker, amount, Decimal(1),
+                        amount, base, "REPORTE", None)  # fmt: skip
             cash.append(h)
-    selected_accounts = [a for a in accounts.values() if account_ids is None or a.id in account_ids]
     price_sources = [
-        {"ticker": h.ticker, "account": h.account, "provider": h.price_provider, "age_hours": h.price_age_hours}
+        {"ticker": h.ticker, "account": h.account, "provider": h.price_provider, "age_hours": h.price_age_hours,
+         "position_source": h.position_source, "position_as_of": h.position_as_of}
         for h in holdings
-    ]
+    ]  # fmt: skip
     cash_sources = [
-        {"account": a.name, "source": latest[a.id].source, "observed_at": latest[a.id].as_of,
-         "currency": latest[a.id].cash_currency, "available": latest[a.id].cash_amount is not None}
-        if a.id in latest else {"account": a.name, "source": None, "observed_at": None, "currency": None, "available": False}
+        {
+            "account": a.name,
+            "source": latest[a.id].source,
+            "observed_at": latest[a.id].as_of,
+            "currency": latest[a.id].cash_currency,
+            "available": snapshot_cash(latest[a.id])[0] is not None,
+            "conflict": snapshot_cash(latest[a.id])[1],
+        }
+        if a.id in latest
+        else {"account": a.name, "source": None, "observed_at": None, "currency": None, "available": False}
         for a in selected_accounts
     ]
     return {
         "holdings": [*holdings, *cash],
         "unpriced": unpriced,
         "unconverted": unconverted,
-        "fx": {"pair": "USD/MXN", "rate": fx_rate, "provider": fx.provider, "observed_at": fx.observed_at,
-               "age_hours": round((now - fx.observed_at).total_seconds() / 3600, 1)} if fx else None,
+        "fx": {
+            "pair": "USD/MXN",
+            "rate": fx_rate,
+            "provider": fx.provider,
+            "observed_at": fx.observed_at,
+            "age_hours": round((now - fx.observed_at).total_seconds() / 3600, 1),
+        }
+        if fx
+        else None,
         "provenance": {"prices": price_sources, "cash_reports": cash_sources},
     }

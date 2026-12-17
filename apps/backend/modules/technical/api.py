@@ -9,7 +9,6 @@ from rest_framework.views import APIView
 
 from modules.instruments.models import InstrumentIdentifier
 from modules.intelligence.holdings import load_holdings
-from modules.portfolio.models import TaxLot
 from modules.pricing.history_models import DailyClose
 from modules.valuations.fair_value import plain
 
@@ -24,13 +23,12 @@ DELAY_NOTE = "Cierres diarios de un proveedor gratuito: no son tiempo real y pue
 
 
 def _held_instrument_ids(user):
-    """Mismos pares del libro que _positions_for, sin cargar valoraciones para un selector."""
-    return set(
-        TaxLot.objects.filter(account__owner=user, quantity_remaining__gt=0)
-        .exclude(instrument__asset_class="CASH")
-        .values_list("instrument_id", flat=True)
-        .distinct()
-    )
+    """Las emisoras actuales de GBM vienen del reporte; otras cuentas usan el libro."""
+    return {
+        h.instrument_id
+        for h in load_holdings(user)["holdings"]
+        if h.instrument_id is not None and h.asset_class != "CASH"
+    }
 
 
 def _bars_from_rows(rows, days):
@@ -83,7 +81,10 @@ def _bulk_bars_for(instrument_ids, days):
         technical[row.instrument_id].append(row)
     for row in DailyClose.objects.filter(instrument_id__in=ids).order_by("instrument_id", "date"):
         legacy[row.instrument_id].append(row)
-    return {ident: _bars_from_rows(_merge_bars(technical.get(ident, []), legacy.get(ident, [])), days) for ident in ids}
+    return {
+        ident: _bars_from_rows(_merge_bars(technical.get(ident, []), legacy.get(ident, [])), days)
+        for ident in ids
+    }
 
 
 def _freshness(bars, provider):
