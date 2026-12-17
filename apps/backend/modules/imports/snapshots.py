@@ -3,6 +3,7 @@
 from datetime import datetime
 from decimal import Decimal
 
+from django.db import IntegrityError
 from django.db import transaction as db_transaction
 from django.utils import timezone
 
@@ -10,15 +11,25 @@ from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.models import TaxLot
 from modules.portfolio.services import get_position, record_buy
+from modules.pricing.models import MarketPrice
 from modules.pricing.services import record_price
 
 from .gbm_positions import as_of_from_filename, parse_portfolio_xlsx
-from .models import PositionSnapshot, SnapshotLine
+from .models import PositionSnapshot, SnapshotEvidence, SnapshotLine
 from .services import ImportError_
 
 QTY_TOLERANCE = Decimal("0.00000001")  # GBM reporta títulos con 8 decimales
 COST_TOLERANCE = Decimal("0.005")  # costo promedio reportado a centavos
 GBM_QUANTITY_SCALE = 8
+
+
+def snapshot_cash(snapshot):
+    """No ofrece un saldo como completo si otra copia de la misma fecha lo contradice o lo omite."""
+    if any(
+        value != snapshot.cash_amount for value in snapshot.evidence.values_list("cash_amount", flat=True)
+    ):
+        return None, True
+    return snapshot.cash_amount, False
 
 
 def _find_instrument(ticker: str) -> Instrument | None:
@@ -57,10 +68,47 @@ def import_snapshot(
         raise ImportError_("Indica la fecha del reporte (as_of); el nombre del archivo no la trae.")
     if as_of.tzinfo is None:
         raise ImportError_("La fecha del reporte debe incluir zona horaria.")
-    snap = PositionSnapshot.objects.create(
-        account=account, filename=filename[:255], file_sha256=parsed["sha256"], as_of=as_of,
-        cash_amount=parsed["cash"],
-    )  # fmt: skip
+    existing_snapshot = PositionSnapshot.objects.filter(account=account, as_of=as_of).first()
+    if existing_snapshot is not None:
+        old = {line.ticker: line for line in existing_snapshot.lines.all()}
+        fields = ("quantity", "average_cost", "market_price", "market_value")
+        if set(old) != {line["ticker"] for line in parsed["lines"]} or any(
+            any(getattr(old[line["ticker"]], field) != line[field] for field in fields)
+            for line in parsed["lines"]
+            if line["ticker"] in old
+        ):
+            raise ImportError_(
+                "Ya existe un reporte con la misma fecha y hora y posiciones distintas; revisa ambas fuentes."
+            )
+        if parsed["cash"] == existing_snapshot.cash_amount:
+            raise ImportError_(
+                "Ya existe un reporte para esta cuenta con la misma fecha y hora; revisa el reporte guardado."
+            )
+        _, created = SnapshotEvidence.objects.get_or_create(
+            snapshot=existing_snapshot,
+            file_sha256=parsed["sha256"],
+            defaults={"filename": filename[:255], "cash_amount": parsed["cash"]},
+        )
+        if not created:
+            raise ImportError_("Este archivo ya fue cargado para esta cuenta.")
+        return existing_snapshot
+    for line in parsed["lines"]:
+        ins = _find_instrument(line["ticker"])
+        if ins is None or line["market_price"] is None:
+            continue
+        existing = MarketPrice.objects.filter(
+            instrument=ins, provider="GBM_REPORT", observed_at=as_of
+        ).first()
+        if existing is not None and existing.price != line["market_price"]:
+            raise ImportError_("Existe un precio distinto para la misma emisora y fecha; revisa el reporte.")
+    try:
+        with db_transaction.atomic():
+            snap = PositionSnapshot.objects.create(
+                account=account, filename=filename[:255], file_sha256=parsed["sha256"], as_of=as_of,
+                cash_amount=parsed["cash"],
+            )  # fmt: skip
+    except IntegrityError as exc:
+        raise ImportError_("Ya existe un reporte para esta cuenta y fecha o archivo.") from exc
     SnapshotLine.objects.bulk_create(SnapshotLine(snapshot=snap, **ln) for ln in parsed["lines"])
     ingest_prices(snap)
     return snap
@@ -74,7 +122,9 @@ def ingest_prices(snapshot: PositionSnapshot) -> int:
         ins = _find_instrument(line.ticker)
         if ins is None or line.market_price is None:
             continue
-        _, created = record_price(ins, line.market_price, "GBM_REPORT", snapshot.as_of)
+        price, created = record_price(ins, line.market_price, "GBM_REPORT", snapshot.as_of)
+        if price.price != line.market_price:
+            raise ImportError_("Existe un precio distinto para la misma emisora y fecha; revisa el reporte.")
         count += int(created)
     return count
 
@@ -114,6 +164,7 @@ def reconcile(snapshot: PositionSnapshot) -> list[dict]:
         out.append(row)
     for pair in (
         TaxLot.objects.filter(account=account, quantity_remaining__gt=0)
+        .order_by()  # el orden por fecha del lote entraría en el DISTINCT y repetiría la emisora
         .values_list("instrument_id", flat=True)
         .distinct()
     ):

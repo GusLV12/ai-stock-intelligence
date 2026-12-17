@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from rest_framework.test import APIClient
 
 from modules.accounts.models import InvestmentAccount
@@ -36,12 +37,12 @@ def test_deteccion_de_ausencias_y_reducciones_sin_ventas():
 
 
 @pytest.mark.django_db
-def test_rechaza_comparacion_con_fechas_empatadas():
+def test_no_se_pueden_guardar_dos_reportes_con_la_misma_fecha():
     user = get_user_model().objects.create_user("ana")
     acc = InvestmentAccount.objects.create(owner=user, name="GBM", broker="GBM_USA")
-    for index in range(2):
-        snap = PositionSnapshot.objects.create(
-            account=acc, file_sha256=str(index) * 64, as_of=datetime(2026, 1, 1, tzinfo=UTC)
-        )
-        SnapshotLine.objects.create(snapshot=snap, ticker="AAA", quantity=Decimal(2 - index), raw=[])
+    when = datetime(2026, 1, 1, tzinfo=UTC)
+    snap = PositionSnapshot.objects.create(account=acc, file_sha256="0" * 64, as_of=when)
+    SnapshotLine.objects.create(snapshot=snap, ticker="AAA", quantity=Decimal(2), raw=[])
+    with pytest.raises(IntegrityError), transaction.atomic():
+        PositionSnapshot.objects.create(account=acc, file_sha256="1" * 64, as_of=when)
     assert pending_sales(acc) == []

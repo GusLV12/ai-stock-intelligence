@@ -24,6 +24,7 @@ from .snapshots import (
     create_instrument_for,
     ingest_prices,
     reconcile,
+    snapshot_cash,
 )
 
 ZERO = Decimal(0)
@@ -206,8 +207,15 @@ def apply_snapshot_sync(snapshot: PositionSnapshot) -> dict:
 def reconcile_cash(snapshot: PositionSnapshot) -> dict:
     """Efectivo del reporte contra el que implica el libro. Solo es comparable si el libro es completo
     (sin aperturas ni movimientos estimados); si no, se dice, no se inventa."""
-    reported = snapshot.cash_amount
+    reported, conflict = snapshot_cash(snapshot)
     ledger = ledger_cash(snapshot.account, snapshot.cash_currency)
+    if conflict:
+        return {
+            "status": "no_comparable",
+            "reported": None,
+            **_cash_ledger(ledger),
+            "reason": "Los archivos de la misma fecha no coinciden sobre el efectivo; revisa ambas fuentes.",
+        }
     if reported is None:
         return {"status": "sin_dato", "reported": None, **_cash_ledger(ledger)}
     if not ledger["complete"]:
@@ -222,4 +230,7 @@ def reconcile_cash(snapshot: PositionSnapshot) -> dict:
 
 
 def _cash_ledger(ledger):
-    return {"ledger": str(ledger["amount"]), "ledger_complete": ledger["complete"]}
+    return {
+        "ledger": str(ledger["amount"]) if ledger["complete"] else None,
+        "ledger_complete": ledger["complete"],
+    }

@@ -79,7 +79,23 @@ class PositionSnapshot(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["account", "file_sha256"], name="uniq_snapshot_file_per_account")
+            models.UniqueConstraint(fields=["account", "file_sha256"], name="uniq_snapshot_file_per_account"),
+            models.UniqueConstraint(fields=["account", "as_of"], name="uniq_snapshot_time_per_account"),
+        ]
+
+
+class SnapshotEvidence(models.Model):
+    """Otro archivo de la misma fotografía, conservado sin duplicar posiciones ni movimientos."""
+
+    snapshot = models.ForeignKey(PositionSnapshot, on_delete=models.PROTECT, related_name="evidence")
+    filename = models.CharField(max_length=255, blank=True)
+    file_sha256 = models.CharField(max_length=64)
+    cash_amount = models.DecimalField(max_digits=38, decimal_places=10, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["snapshot", "file_sha256"], name="uniq_snapshot_evidence_file")
         ]
 
 

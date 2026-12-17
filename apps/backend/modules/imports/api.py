@@ -21,8 +21,8 @@ from .manual import register_movement, reverse_movement
 from .models import ImportBatch, PositionSnapshot
 from .pending import pending_sales
 from .services import ImportError_, confirm_import, preview_import
-from .snapshots import apply_opening_balances, import_snapshot, reconcile
-from .sync import apply_snapshot_sync, plan_snapshot_sync, reconcile_cash
+from .snapshots import import_snapshot, reconcile, snapshot_cash
+from .sync import reconcile_cash
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
@@ -125,11 +125,13 @@ def _snapshot_data(snap: PositionSnapshot, rows):
     summary = {}
     for r in rows:
         summary[r["status"]] = summary.get(r["status"], 0) + 1
+    cash, cash_conflict = snapshot_cash(snap)
     return {
         "id": snap.id,
         "account": snap.account_id,
         "as_of": snap.as_of,
-        "cash": str(snap.cash_amount) if snap.cash_amount is not None else None,
+        "cash": str(cash) if cash is not None else None,
+        "cash_conflict": cash_conflict,
         "opening_applied_at": snap.opening_applied_at,
         "synced_at": snap.synced_at,
         "cash_reconciliation": reconcile_cash(snap),
@@ -341,29 +343,20 @@ class SnapshotSyncPlanView(APIView):
 
     def get(self, request, pk):
         snap = _get_snapshot(request, pk)
-        try:
-            return Response(plan_snapshot_sync(snap))
-        except (ImportError_, ValueError) as exc:
-            raise serializers.ValidationError({"detail": str(exc)}) from exc
+        return Response(_snapshot_data(snap, reconcile(snap)))
 
 
 class SnapshotSyncView(APIView):
     def post(self, request, pk):
-        snap = _get_snapshot(request, pk)
-        try:
-            result = apply_snapshot_sync(snap)
-        except (ImportError_, ValueError) as exc:
-            raise serializers.ValidationError({"detail": str(exc)}) from exc
-        snap.refresh_from_db()
-        return Response({"result": result, **_snapshot_data(snap, reconcile(snap))})
+        _get_snapshot(request, pk)
+        raise serializers.ValidationError(
+            {"detail": "El reporte no genera movimientos. Registra solo operaciones documentadas."}
+        )
 
 
 class SnapshotOpeningView(APIView):
     def post(self, request, pk):
-        snap = _get_snapshot(request, pk)
-        try:
-            result = apply_opening_balances(snap)
-        except (ImportError_, ValueError) as exc:
-            raise serializers.ValidationError({"detail": str(exc)}) from exc
-        snap.refresh_from_db()
-        return Response({"result": result, **_snapshot_data(snap, reconcile(snap))})
+        _get_snapshot(request, pk)
+        raise serializers.ValidationError(
+            {"detail": "El reporte no genera movimientos. Registra solo operaciones documentadas."}
+        )

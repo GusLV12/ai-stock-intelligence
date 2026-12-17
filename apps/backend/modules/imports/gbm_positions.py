@@ -87,17 +87,36 @@ def parse_portfolio_xlsx(content: bytes) -> dict:
     section = "equities"
     for r in rows[header_idx + 1 :]:
         first = str(r[0] or "").strip()
+        if section == "other" and not first and any(c not in (None, "") for c in r[1:]):
+            raise ImportError_(
+                "El archivo contiene operaciones en una sección adicional que aún no se puede interpretar; "
+                "no se importó el reporte."
+            )
         if not first:
             continue
         if first.lower() == HEADER_KEY:
             continue
-        if first.lower() == "liquidez":
+        if first.lower() == "liquidez" and section != "cash":
             section = "cash"
             continue
+        # GBM puede incluir otra tabla (emisora, tipo y fecha) después de las posiciones.
+        # Sus filas no son posiciones y no deben interpretarse con las columnas anteriores.
+        if (
+            first.lower() == "emisora"
+            and str(r[1] or "").strip().lower() == "tipo"
+            and "fecha" in str(r[2] or "").strip().lower()
+        ):
+            section = "other"
+            continue
         if section == "cash":
-            if first.lower() == "efectivo":
+            if first.lower() in ("efectivo", "liquidez"):  # GBM ha usado ambos nombres para la fila
                 cash = money(r[col["value"]])
             continue
+        if section != "equities":
+            raise ImportError_(
+                "El archivo contiene operaciones en una sección adicional que aún no se puede interpretar; "
+                "no se importó el reporte."
+            )
         if r[col["quantity"]] in (None, "", "-"):
             continue
         lines.append(

@@ -162,3 +162,18 @@ def test_api_permisos_vista_previa_y_aplicacion(account, monkeypatch):
     done = upload(client, confirm="true")
     assert done.status_code == 200 and done.json()["applied"] is True
     assert Transaction.objects.filter(status="CONFIRMED").exists()
+
+
+def test_la_comparacion_no_repite_emisoras_con_varios_lotes(account):
+    from .snapshots import import_snapshot, reconcile
+    from .test_snapshots import AS_OF, ROWS, make_xlsx
+
+    ins = Instrument.objects.create(asset_class="STOCK", name="ZZZ", quantity_scale=8)
+    InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value="ZZZ")
+    for day in (1, 2, 3):
+        record_buy(
+            account=account, instrument=ins, quantity=D(1), price=D(10), executed_at=AS_OF.replace(day=day)
+        )
+    snap = import_snapshot(account, make_xlsx(ROWS), as_of=AS_OF)
+    tickers = [r["ticker"] for r in reconcile(snap)]
+    assert len(tickers) == len(set(tickers)) and tickers.count("ZZZ") == 1

@@ -209,17 +209,31 @@ def test_api_plan_y_sincronizacion(account):
     client = APIClient()
     client.force_authenticate(account.owner)
     plan = client.get(f"/api/v1/snapshots/{s.id}/sync-plan")
-    assert plan.status_code == 200 and plan.json()["summary"]["buys"] == 1
+    assert plan.status_code == 200 and plan.json()["summary"]["falta_en_libro"] == 1
     assert not Transaction.objects.exists()
     res = client.post(f"/api/v1/snapshots/{s.id}/sync")
-    assert res.status_code == 200 and res.json()["summary"] == {"ok": 1}
-    assert res.json()["synced_at"] is not None
+    assert res.status_code == 400
+    assert not Transaction.objects.exists()
     assert client.post(f"/api/v1/snapshots/{s.id}/sync").status_code == 400
     otro = APIClient()
     otro.force_authenticate(get_user_model().objects.create_user("otro", password="x"))
     assert otro.get(f"/api/v1/snapshots/{s.id}/sync-plan").status_code == 404
     assert otro.post(f"/api/v1/snapshots/{s.id}/sync").status_code == 404
     assert APIClient().get(f"/api/v1/snapshots/{s.id}/sync-plan").status_code in (401, 403)
+
+
+def test_comparacion_expone_diferencia_de_costo_con_cantidad_igual(account):
+    ins = instrument("AAA")
+    record_buy(account=account, instrument=ins, quantity=D(2), price=D(10), executed_at=D1)
+    s = snap(account, [row("AAA", 2, "$20.00")], D2)
+    client = APIClient()
+    client.force_authenticate(account.owner)
+    result = client.get(f"/api/v1/snapshots/{s.id}/sync-plan")
+    assert result.status_code == 200
+    assert result.json()["reconciliation"][0]["status"] == "diferencia"
+    assert D(result.json()["reconciliation"][0]["quantity_diff"]) == 0
+    assert client.post(f"/api/v1/snapshots/{s.id}/sync").status_code == 400
+    assert Transaction.objects.count() == 1
 
 
 def test_el_historial_de_ventas_de_una_venta_inferida_queda_marcado(account):
