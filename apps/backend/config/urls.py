@@ -10,6 +10,7 @@ from modules.core import observability
 from modules.fundamentals.api import ImportView as FundamentalsImportView
 from modules.fundamentals.api import InstrumentFinancialsView
 from modules.fundamentals.screener_api import RunDetailView, RunListView, RunScreenView
+from modules.imports.anchor_api import StatementHistoryView
 from modules.imports.api import (
     DriveWealthImportView,
     DriveWealthMultiPreviewView,
@@ -174,6 +175,7 @@ urlpatterns = [
     path("api/v1/imports/pending-sales", PendingSnapshotSalesView.as_view(), name="pending-snapshot-sales"),
     path("api/v1/imports/drivewealth/preview", DriveWealthPreviewView.as_view(), name="drivewealth-preview"),
     path("api/v1/imports/drivewealth", DriveWealthImportView.as_view(), name="drivewealth-import"),
+    path("api/v1/imports/statement-history", StatementHistoryView.as_view(), name="statement-history"),
     path(
         "api/v1/imports/drivewealth/preview-many",
         DriveWealthMultiPreviewView.as_view(),
