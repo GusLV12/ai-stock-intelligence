@@ -105,7 +105,7 @@ def import_snapshot(
         with db_transaction.atomic():
             snap = PositionSnapshot.objects.create(
                 account=account, filename=filename[:255], file_sha256=parsed["sha256"], as_of=as_of,
-                cash_amount=parsed["cash"],
+                cash_amount=parsed["cash"], omitted=parsed["omitted"],
             )  # fmt: skip
     except IntegrityError as exc:
         raise ImportError_("Ya existe un reporte para esta cuenta y fecha o archivo.") from exc

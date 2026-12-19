@@ -134,6 +134,7 @@ def _snapshot_data(snap: PositionSnapshot, rows):
         "cash_conflict": cash_conflict,
         "opening_applied_at": snap.opening_applied_at,
         "synced_at": snap.synced_at,
+        "omitted": snap.omitted,
         "cash_reconciliation": reconcile_cash(snap),
         "summary": summary,
         "reconciliation": _rec_data(rows),

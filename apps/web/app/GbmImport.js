@@ -187,6 +187,7 @@ export default function GbmImport({ onImported }) {
           <tbody>{[...pending].sort(byAttention).map((item) => <tr key={item.id}><th scope="row">{item.ticker}</th><td>{CHANGE_KINDS[item.kind] ?? item.kind}</td><td>{fmtQty(item.quantity)}</td><td>{fmtDateTime(item.previous_as_of)}</td><td>{fmtDateTime(item.current_as_of)}</td><td>{PENDING_LABELS[item.status] ?? item.status}{item.status === "parcial" && <small className="src">Faltan {fmtQty(item.remaining)} títulos</small>}</td></tr>)}</tbody>
         </table></div>}
       </section>}
+      {result?.omitted?.length > 0 && <p className="notice warn" role="alert">Se importaron las acciones, pero no estas filas del archivo (opciones u operaciones): {result.omitted.join("; ")}.</p>}
       {result && <MotionPanel className="portfolio-reconciliation" role="status">
         <h3>Resultado de la conciliación</h3>
         <p className="muted small">Reporte del {fmtDateTime(result.as_of)}. La carga no crea movimientos en el libro.</p>

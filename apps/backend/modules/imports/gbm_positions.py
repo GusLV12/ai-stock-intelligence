@@ -83,16 +83,13 @@ def parse_portfolio_xlsx(content: bytes) -> dict:
     if None in (col["ticker"], col["avg"], col["price"], col["value"]):
         raise ImportError_("Formato no reconocido: faltan columnas de costo, precio o valor de mercado.")
 
-    lines, cash = [], None
+    lines, cash, omitted = [], None, []
     section = "equities"
     for r in rows[header_idx + 1 :]:
         first = str(r[0] or "").strip()
-        if section == "other" and not first and any(c not in (None, "") for c in r[1:]):
-            raise ImportError_(
-                "El archivo contiene operaciones en una sección adicional que aún no se puede interpretar; "
-                "no se importó el reporte."
-            )
         if not first:
+            if section == "other" and any(c not in (None, "") for c in r[1:]):
+                omitted.append(" · ".join(str(c).strip() for c in r[1:4] if c not in (None, "")))
             continue
         if first.lower() == HEADER_KEY:
             continue
@@ -112,11 +109,10 @@ def parse_portfolio_xlsx(content: bytes) -> dict:
             if first.lower() in ("efectivo", "liquidez"):  # GBM ha usado ambos nombres para la fila
                 cash = money(r[col["value"]])
             continue
-        if section != "equities":
-            raise ImportError_(
-                "El archivo contiene operaciones en una sección adicional que aún no se puede interpretar; "
-                "no se importó el reporte."
-            )
+        if section == "other":
+            # Opciones u operaciones: no son posiciones en acciones. Se omiten y se informa cuáles.
+            omitted.append(" · ".join(str(c).strip() for c in r[:3] if c not in (None, "")))
+            continue
         if r[col["quantity"]] in (None, "", "-"):
             continue
         lines.append(
@@ -134,4 +130,4 @@ def parse_portfolio_xlsx(content: bytes) -> dict:
     tickers = [ln["ticker"] for ln in lines]
     if len(set(tickers)) != len(tickers):
         raise ImportError_("El archivo repite emisoras; no se puede importar sin ambigüedad.")
-    return {"lines": lines, "cash": cash, "sha256": sha}
+    return {"lines": lines, "cash": cash, "sha256": sha, "omitted": omitted}

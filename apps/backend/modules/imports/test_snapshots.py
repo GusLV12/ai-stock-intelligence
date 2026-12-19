@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 
 from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument, InstrumentIdentifier
+from modules.portfolio.dashboard import report_dashboard
 from modules.portfolio.fiscal import sales_for_year
 from modules.portfolio.services import get_position, record_buy, record_sell
 
@@ -83,8 +84,10 @@ def test_parser_ignora_tabla_adicional_y_conserva_liquidez():
     ws.cell(8, 2, "Compra")
     buf = io.BytesIO()
     wb.save(buf)
-    with pytest.raises(ImportError_, match="contiene operaciones"):
-        parse_portfolio_xlsx(buf.getvalue())
+    parsed = parse_portfolio_xlsx(buf.getvalue())
+    # Lo que no es una acción se omite y se informa; las posiciones se importan igual.
+    assert [line["ticker"] for line in parsed["lines"]] == ["AAA", "BBB"]
+    assert parsed["omitted"] == ["ZZZ · Compra"]
 
 
 def test_rechaza_reporte_distinto_con_misma_fecha(account):
@@ -238,3 +241,17 @@ def test_api_snapshot_conciliacion_y_apertura(account):
 def test_el_efectivo_se_lee_con_cualquiera_de_los_dos_nombres(label):
     parsed = parse_portfolio_xlsx(make_xlsx(ROWS, cash="$5.00", cash_label=label))
     assert parsed["cash"] == D(5) and len(parsed["lines"]) == 2
+
+
+def test_las_filas_que_no_son_acciones_se_guardan_y_se_avisan(account):
+    wb = openpyxl.load_workbook(io.BytesIO(make_xlsx(ROWS)))
+    ws = wb.active
+    ws.append(["Emisora", "Tipo", "Fecha de operación"])
+    ws.append(["ZZZ", "Call", "2026-12-18"])
+    buf = io.BytesIO()
+    wb.save(buf)
+
+    snap = import_snapshot(account, buf.getvalue(), as_of=AS_OF)
+    assert snap.lines.count() == 2
+    assert snap.omitted == ["ZZZ · Call · 2026-12-18"]
+    assert report_dashboard(account.owner)["report"]["omitted"] == snap.omitted

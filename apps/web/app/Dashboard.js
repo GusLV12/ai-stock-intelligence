@@ -173,6 +173,11 @@ function changeLabel(c) {
 }
 
 /** Diferencias de cantidad contra el reporte anterior, plegadas para no empujar el resumen hacia abajo. */
+function Omitted({ report }) {
+  if (!report?.omitted?.length) return null;
+  return <p className="notice warn" role="note">El total solo incluye acciones. Filas del reporte que quedaron fuera: {report.omitted.join("; ")}.</p>;
+}
+
 function ReportChanges({ report }) {
   if (!report?.previous_as_of) return null;
   const { changes } = report;
@@ -365,6 +370,7 @@ export default function Dashboard() {
               <Summary data={data} currency={cur} />
               <ValueHistory currency={cur} />
               <CashFlows flows={data.cash_flows?.[cur]} currency={cur} />
+              <Omitted report={data.report} />
               <ReportChanges report={data.report} />
               <Allocation positions={positions} currency={cur} />
               {positions.length > 0 && <PositionsTable positions={positions} currency={cur} />}

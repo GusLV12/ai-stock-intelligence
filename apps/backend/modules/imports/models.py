@@ -73,6 +73,7 @@ class PositionSnapshot(models.Model):
     as_of = models.DateTimeField()
     cash_amount = models.DecimalField(max_digits=38, decimal_places=10, null=True, blank=True)
     cash_currency = models.CharField(max_length=3, default="USD")
+    omitted = models.JSONField(default=list, blank=True)  # filas del archivo que no son posiciones en acciones
     opening_applied_at = models.DateTimeField(null=True, blank=True)
     synced_at = models.DateTimeField(null=True, blank=True)  # cuándo se llevó al libro (sync.py)
     created_at = models.DateTimeField(auto_now_add=True)

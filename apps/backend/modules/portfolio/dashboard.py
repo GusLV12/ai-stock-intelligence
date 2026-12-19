@@ -415,6 +415,7 @@ def report_dashboard(user, account_ids=None):
         "report": {
             "as_of": snapshot.as_of,
             "cash_conflict": cash_conflict,
+            "omitted": snapshot.omitted,
             "previous_as_of": previous.as_of if previous else None,
             "changes": changes,
         },
