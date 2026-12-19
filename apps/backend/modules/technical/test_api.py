@@ -1,5 +1,5 @@
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
 
 import pytest
@@ -11,6 +11,7 @@ from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.services import record_buy
 from modules.pricing.history_models import DailyClose
 from modules.pricing.services import record_price
+from modules.technical.api import _resample
 
 
 def client_for(user):
@@ -178,3 +179,30 @@ def test_autenticacion(world):
         ("post", "/api/v1/technical/trade-plan"),
     ):
         assert getattr(APIClient(), method)(url).status_code in (401, 403)
+
+
+def test_velas_semanales_y_mensuales_agrupan_sin_inventar_datos():
+    bars = [
+        {"date": date(2026, 1, day), "open": day, "high": day + 1, "low": day - 1, "close": day, "volume": 10}
+        for day in (29, 30)
+    ]
+    bars.append({"date": date(2026, 2, 2), "open": 40, "high": None, "low": 39, "close": 41, "volume": None})
+    week, next_week = _resample(bars, "w")
+    assert (week["start"], week["date"]) == (date(2026, 1, 29), date(2026, 1, 30))
+    assert (week["open"], week["high"], week["low"], week["close"], week["volume"]) == (29, 31, 28, 30, 20)
+    assert next_week["high"] is None and next_week["volume"] is None
+    assert [c["close"] for c in _resample(bars, "m")] == [30, 41]
+
+
+@pytest.mark.django_db
+def test_el_intervalo_agrupa_las_velas_pero_deja_la_variacion_diaria():
+    user = get_user_model().objects.create_user("semanal")
+    ins = Instrument.objects.create(asset_class="STOCK", name="SEM", quantity_scale=8)
+    InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value="SEM")
+    load_bars(ins)
+    url = "/api/v1/technical/analyze?ticker=SEM&days=5000"
+    daily = client_for(user).get(url).json()
+    weekly = client_for(user).get(url + "&interval=w").json()
+    assert weekly["interval"] == "w" and len(weekly["candles"]) < len(daily["candles"]) / 4
+    assert weekly["previous_close"] == daily["previous_close"] and weekly["signals"] == daily["signals"]
+    assert client_for(user).get(url + "&interval=x").status_code == 400

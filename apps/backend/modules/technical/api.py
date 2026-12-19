@@ -1,5 +1,6 @@
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
+from itertools import groupby
 
 from django.db.models import Count, Max, Q
 from django.utils import timezone
@@ -99,6 +100,33 @@ def _freshness(bars, provider):
     }
 
 
+# Periodo de cada vela agregada: semana ISO o mes calendario.
+PERIODS = {"w": lambda d: tuple(d.isocalendar())[:2], "m": lambda d: (d.year, d.month)}
+
+
+def _resample(bars, interval):
+    """Agrupa cierres diarios en velas semanales o mensuales. `date` es la última sesión del periodo (la del
+    periodo en curso aún puede cambiar) y `start` la primera. Si a algún día le falta un dato, la vela no lo
+    inventa."""
+
+    def whole(group, key, pick):
+        values = [b[key] for b in group]
+        return None if any(v is None for v in values) else pick(values)
+
+    return [
+        {
+            "date": group[-1]["date"],
+            "start": group[0]["date"],
+            "open": group[0]["open"],
+            "high": whole(group, "high", max),
+            "low": whole(group, "low", min),
+            "close": group[-1]["close"],
+            "volume": whole(group, "volume", sum),
+        }
+        for group in (list(g) for _, g in groupby(bars, key=lambda b: PERIODS[interval](b["date"])))
+    ]
+
+
 def _line(dates, values, digits=4):
     return [
         {"time": d.isoformat(), "value": round(v, digits)}
@@ -159,6 +187,9 @@ class AnalyzeView(APIView):
             raise serializers.ValidationError({"days": "Entero."}) from None
         if not 30 <= days <= MAX_DAYS:
             raise serializers.ValidationError({"days": f"Debe estar entre 30 y {MAX_DAYS}."})
+        interval = request.query_params.get("interval", "d")
+        if interval != "d" and interval not in PERIODS:
+            raise serializers.ValidationError({"interval": "Usa d, w o m."})
         instrument = _find_instrument(ticker, request.query_params.get("instrument_id"))
         if instrument is None:
             raise serializers.ValidationError({"ticker": "Emisora no encontrada."})
@@ -172,6 +203,11 @@ class AnalyzeView(APIView):
         except SignalError as exc:
             raise serializers.ValidationError({"detail": str(exc)}) from exc
 
+        # Señales, niveles y contexto son siempre diarios; velas y series siguen el intervalo pedido.
+        previous_close = bars[-2]["close"]
+        freshness = _freshness(bars, provider)
+        if interval != "d":
+            bars = _resample(bars, interval)
         dates = [b["date"] for b in bars]
         closes = [b["close"] for b in bars]
         has_ohlc = all(b["high"] is not None for b in bars)
@@ -204,11 +240,12 @@ class AnalyzeView(APIView):
                 "low": b["low"],
                 "close": b["close"],
                 "volume": b["volume"],
+                **({"start": b["start"].isoformat()} if "start" in b else {}),
             }
             for b in bars
         ]
-        return Response(plain({"ticker": ticker, "evaluable": True, "has_ohlc": has_ohlc, "freshness": _freshness(bars, provider),
-                               "candles": candles, "series": series, **result}))  # fmt: skip
+        return Response(plain({"ticker": ticker, "evaluable": True, "has_ohlc": has_ohlc, "freshness": freshness,
+                               "interval": interval, "previous_close": previous_close, "candles": candles, "series": series, **result}))  # fmt: skip
 
 
 class ScanView(APIView):
