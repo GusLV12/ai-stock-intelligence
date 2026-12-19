@@ -340,6 +340,9 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 
 /* ------------------------------------------------- Detalles del dashboard */
 .portfolio-result { margin: 14px 0 0; }
+.cash-flows { display: flex; flex-direction: column; gap: 14px; }
+.cash-flows h2 { margin: 0; }
+.cash-flows dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px 24px; margin: 0; }
 .portfolio-result dd { font-size: var(--fs-lg); }
 .portfolio-result dd.portfolio-figure-sub { font-size: var(--fs-sm); }
 .portfolio-fx-stale { color: var(--warn-fg); font-weight: 600; }

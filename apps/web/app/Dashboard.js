@@ -90,6 +90,40 @@ function Summary({ data, currency }) {
   );
 }
 
+/** Lo que el libro registra de dinero que entra y sale; no es un saldo ni se suma al efectivo del reporte. */
+function CashFlows({ flows, currency }) {
+  if (!flows) return null;
+  return (
+    <section className="card cash-flows" aria-labelledby="cash-flows-title">
+      <div>
+        <h2 id="cash-flows-title">Dividendos y depósitos</h2>
+        <p className="muted small">
+          Registrados en el libro del {fmtDate(flows.from)} al {fmtDate(flows.to)}, en {currency}. Lo que no se haya anexado no aparece; no es tu saldo de efectivo.
+        </p>
+      </div>
+      <dl>
+        <Figure label="Dividendos netos" value={fmtNumber(flows.net_dividends)} sub={`${fmtNumber(flows.dividends)} cobrados`} />
+        <Figure label="Retenciones" value={fmtNumber(flows.withholdings)} />
+        <Figure label="Depósitos" value={fmtNumber(flows.deposits)} />
+        {Number(flows.withdrawals) > 0 && <Figure label="Retiros" value={fmtNumber(flows.withdrawals)} />}
+      </dl>
+      {flows.by_issuer.length > 0 && (
+        <details className="report-changes">
+          <summary>Dividendos netos por emisora ({flows.by_issuer.length})</summary>
+          <ul>
+            {flows.by_issuer.map((row) => (
+              <li key={row.ticker}>
+                <b>{row.ticker}</b>
+                <span>{fmtNumber(row.net)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
 /** Silueta del resumen y la tabla: al llegar los datos nada salta de lugar. */
 function Loading() {
   return (
@@ -328,6 +362,7 @@ export default function Dashboard() {
                 <select value={cur} onChange={(e) => setCurrency(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
               </label>}
               <Summary data={data} currency={cur} />
+              <CashFlows flows={data.cash_flows?.[cur]} currency={cur} />
               <ReportChanges report={data.report} />
               <Allocation positions={positions} currency={cur} />
               {positions.length > 0 && <PositionsTable positions={positions} currency={cur} />}

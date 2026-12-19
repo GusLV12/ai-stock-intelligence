@@ -109,3 +109,32 @@ def test_un_precio_posterior_actualiza_el_valor_sin_cambiar_cantidades(db):
     assert rows["AAA"]["quantity"] == str(ROWS[0][1]) and rows["AAA"]["market_value"] == "89.16"
     assert rows["BBB"]["market_price"] == "19.00" and rows["BBB"]["price_provider"] == "GBM_REPORT"
     assert data["prices"]["updated"] == 1
+
+
+@pytest.mark.django_db
+def test_el_libro_resume_dividendos_y_depositos_sin_contar_lo_revertido():
+    from modules.portfolio.dashboard import build_dashboard
+    from modules.portfolio.models import CashEvent
+
+    user = get_user_model().objects.create_user("efectivo")
+    account = InvestmentAccount.objects.create(owner=user, name="GBM", broker="GBM_USA")
+    ins = Instrument.objects.create(asset_class="STOCK", name="AAA", quantity_scale=8)
+    InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value="AAA")
+    for day, kind, amount, status, issuer in (
+        (1, "DEPOSIT", "100", "CONFIRMED", None),
+        (2, "DIVIDEND", "10", "CONFIRMED", ins),
+        (3, "WITHHOLDING", "1", "CONFIRMED", ins),
+        (4, "DEPOSIT", "999", "REVERSED", None),
+    ):
+        CashEvent.objects.create(
+            account=account, kind=kind, amount=D(amount), currency="USD", status=status,
+            instrument=issuer, occurred_at=datetime(2026, 6, day, tzinfo=UTC),
+        )  # fmt: skip
+    flows = build_dashboard(user)["cash_flows"]["USD"]
+    assert (flows["deposits"], flows["dividends"], flows["withholdings"], flows["net_dividends"]) == (
+        "100.00",
+        "10.00",
+        "1.00",
+        "9.00",
+    )
+    assert flows["by_issuer"] == [{"ticker": "AAA", "net": "9.00"}] and flows["to"].day == 3

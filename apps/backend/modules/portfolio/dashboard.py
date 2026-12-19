@@ -17,6 +17,7 @@ from modules.pricing.models import MarketPrice
 from modules.pricing.services import FALLBACK_PROVIDERS, latest_fx, latest_price
 
 from .api import _positions_for
+from .models import CashEvent, Transaction
 from .performance import money_weighted_return
 
 ZERO = Decimal(0)
@@ -34,6 +35,48 @@ def _total_with_cash(market_value, cash, complete):
 
 def _age_hours(now, moment):
     return round((now - moment).total_seconds() / 3600, 1)
+
+
+def cash_flows(accounts, tickers=None) -> dict:
+    """Depósitos, retiros, dividendos y retenciones confirmados del libro, por moneda. Son los movimientos
+    registrados en su periodo, no un saldo: no sustituyen ni se suman al efectivo del reporte GBM."""
+    if tickers is None:
+        tickers = dict(
+            InstrumentIdentifier.objects.filter(kind="TICKER").values_list("instrument_id", "value")
+        )
+    out = {}
+    events = CashEvent.objects.filter(account__in=accounts, status=Transaction.Status.CONFIRMED).order_by(
+        "occurred_at", "id"
+    )
+    for ev in events:
+        cur = out.setdefault(
+            ev.currency,
+            {
+                "totals": defaultdict(lambda: ZERO),
+                "issuers": defaultdict(lambda: ZERO),
+                "from": ev.occurred_at,
+            },
+        )
+        cur["to"] = ev.occurred_at
+        cur["totals"][ev.kind] += ev.amount
+        if ev.kind in (CashEvent.Kind.DIVIDEND, CashEvent.Kind.WITHHOLDING):
+            cur["issuers"][tickers.get(ev.instrument_id, "Sin emisora")] += ev.signed_amount
+    return {
+        currency: {
+            "from": c["from"],
+            "to": c["to"],
+            "deposits": _q(c["totals"]["DEPOSIT"]),
+            "withdrawals": _q(c["totals"]["WITHDRAWAL"]),
+            "dividends": _q(c["totals"]["DIVIDEND"]),
+            "withholdings": _q(c["totals"]["WITHHOLDING"]),
+            "net_dividends": _q(c["totals"]["DIVIDEND"] - c["totals"]["WITHHOLDING"]),
+            "by_issuer": [
+                {"ticker": ticker, "net": _q(net)}
+                for ticker, net in sorted(c["issuers"].items(), key=lambda item: (-item[1], item[0]))
+            ],
+        }
+        for currency, c in out.items()
+    }
 
 
 def build_dashboard(user, account_ids=None) -> dict:
@@ -191,6 +234,7 @@ def build_dashboard(user, account_ids=None) -> dict:
         "fx": fx_block,
         "performance": performance,
         "totals_by_currency": out_totals,
+        "cash_flows": cash_flows(accounts, tickers),
         "positions": positions,
         "unpriced_positions": sum(1 for r in rows if r["market_value"] is None),
         "disclaimer": (
