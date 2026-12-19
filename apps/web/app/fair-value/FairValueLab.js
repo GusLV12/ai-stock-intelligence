@@ -141,7 +141,7 @@ function Result({ r, saved }) {
   );
 }
 
-export default function FairValueLab() {
+export default function FairValueLab({ multiples }) {
   const router = useRouter();
   const [defaults, setDefaults] = useState({});
   const [formKey, setFormKey] = useState(0);
@@ -246,6 +246,7 @@ export default function FairValueLab() {
         <button type="button" aria-pressed={mode === "guided"} className={mode === "guided" ? "" : "ghost"} onClick={() => setMode("guided")}>Modo guiado</button>
         <button type="button" aria-pressed={mode === "advanced"} className={mode === "advanced" ? "" : "ghost"} onClick={() => setMode("advanced")}>Modo avanzado</button>
       </div>
+      {multiples}
       <section className="fv-search card" aria-labelledby="fv-search-title">
         <div><h2 id="fv-search-title">1. Buscar y cargar una acción</h2><p className="muted">Busca por símbolo o nombre entre las emisoras registradas; también puedes capturar los datos manualmente.</p>
           <label className="field"><span>Buscar acción por símbolo o nombre</span><input type="search" disabled={state.status === "loading" || state.saving} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ej. AAPL" /></label>

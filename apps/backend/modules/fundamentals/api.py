@@ -26,7 +26,7 @@ class ImportView(APIView):
                    "published_at": "2026-02-20", "currency": "USD", "revenue": 1200,
                    "gross_profit": 400, "net_income": 100, "cfo": 150, "capex": 30,
                    "total_assets": 1100, "current_assets": 500, "current_liabilities": 300,
-                   "long_term_debt": 250, "total_debt": 300, "cash": 80, "shares_outstanding": 100}
+                   "long_term_debt": 250, "total_debt": 300, "cash": 80, "shares_outstanding": 100, "equity": 500}
         content = make_xlsx([CSV_COLUMNS, [example.get(col) for col in CSV_COLUMNS]], "Estados financieros")
         response = HttpResponse(content, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         response["Content-Disposition"] = 'attachment; filename="plantilla-estados-financieros.xlsx"'

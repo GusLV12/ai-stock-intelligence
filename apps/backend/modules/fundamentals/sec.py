@@ -54,6 +54,7 @@ INSTANT = {
     "current_liabilities": ["LiabilitiesCurrent"],
     "long_term_debt": ["LongTermDebtNoncurrent"],
     "cash": ["CashAndCashEquivalentsAtCarryingValue"],
+    "equity": ["StockholdersEquity"],
 }
 DEBT_COMPONENTS = ["LongTermDebtNoncurrent", "LongTermDebtCurrent", "ShortTermBorrowings", "CommercialPaper"]
 SHARES = ["WeightedAverageNumberOfDilutedSharesOutstanding"]
