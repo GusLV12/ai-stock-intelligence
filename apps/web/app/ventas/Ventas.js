@@ -12,6 +12,30 @@ const YEARS = Array.from({ length: 6 }, (_, i) => THIS_YEAR - i);
 const mxDate = (date) => new Date(date).toLocaleDateString("es-MX", { timeZone: "America/Mexico_City", year: "numeric", month: "short", day: "numeric" });
 const quantityText = (value) => String(value).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 
+const mxn = (value) => (value == null ? "—" : fmtMoney(value, "MXN"));
+
+function PesoSummary({ totals, busy, message, fetchRates }) {
+  return <section className="card sales-mxn" aria-labelledby="sales-mxn-title">
+    <div className="sales-section-head"><div><h2 id="sales-mxn-title">En pesos, de referencia</h2>
+      <p className="muted small">Cada operación del libro al FIX de Banxico de su fecha, con costo FIFO. No es ganancia fiscal: falta el costo promedio actualizado y el tipo de cambio que marca el Código Fiscal.</p></div>
+      {totals.missing_rates > 0 && <button type="button" onClick={fetchRates} disabled={busy}>{busy ? "Consultando Banxico…" : "Traer tipos de cambio"}</button>}</div>
+    {message && <p className="notice warn" role="status">{message}</p>}
+    {totals.missing_rates > 0 && <p className="muted small">Faltan tipos de cambio para {totals.missing_rates} {totals.missing_rates === 1 ? "operación" : "operaciones"}; los totales incompletos no se muestran.</p>}
+    <dl className="sales-breakdown">
+      <div><dt>Ingreso neto de las ventas</dt><dd>{mxn(totals.net_proceeds)}</dd></div>
+      <div><dt>Costo al tipo de cambio de compra</dt><dd>{mxn(totals.cost)}</dd></div>
+      <div><dt>Resultado en pesos</dt><dd className={signClass(totals.result)}>{mxn(totals.result)}</dd></div>
+      {totals.estimated_sales > 0 && <>
+        <div><dt>· de ventas documentadas ({totals.documented_sales})</dt><dd className={signClass(totals.result_documented)}>{mxn(totals.result_documented)}</dd></div>
+        <div><dt>· de ventas con datos estimados ({totals.estimated_sales})</dt><dd className={signClass(totals.result_estimated)}>{mxn(totals.result_estimated)}</dd></div>
+      </>}
+      <div><dt>Dividendos</dt><dd>{mxn(totals.dividends)}</dd></div>
+      <div><dt>Retenciones</dt><dd>{mxn(totals.withholding)}</dd></div>
+    </dl>
+    {totals.estimated_sales > 0 && <p className="muted small">Las estimadas usan costo, precio o fecha inferidos de tus reportes: no las des por buenas hasta anexar los PDF.</p>}
+  </section>;
+}
+
 function SaleDetail({ sale, close }) {
   const closeRef = useRef(null);
   const reduced = useReducedMotion();
@@ -34,6 +58,13 @@ function SaleDetail({ sale, close }) {
       <div><dt>Resultado contable</dt><dd className={signClass(sale.realized_pnl_book)}>{fmtSigned(sale.realized_pnl_book)} {sale.currency}</dd></div>
     </dl>
     <p className="muted small">Ingreso bruto − comisión − costo contable = resultado. No es ganancia fiscal ni cálculo de impuestos.</p>
+    {sale.result_mxn != null && <><h3>En pesos, de referencia</h3>
+      <dl className="sales-breakdown">
+        <div><dt>FIX de la venta</dt><dd>{Number(sale.fx_sale).toFixed(4)}</dd></div>
+        <div><dt>Ingreso neto</dt><dd>{mxn(sale.net_proceeds_mxn)}</dd></div>
+        <div><dt>Costo al FIX de cada compra</dt><dd>{mxn(sale.cost_mxn)}</dd></div>
+        <div><dt>Resultado en pesos</dt><dd className={signClass(sale.result_mxn)}>{mxn(sale.result_mxn)}</dd></div>
+      </dl></>}
     <h3>Por revisar</h3><ul className="sales-pending">{sale.pending.map((p) => <li key={p}>{p}</li>)}</ul>
   </motion.aside>;
 }
@@ -51,6 +82,8 @@ export default function Ventas() {
   const [revision, setRevision] = useState(0);
   const [exportError, setExportError] = useState("");
   const triggerRef = useRef(null);
+  const [fetching, setFetching] = useState(false);
+  const [fxMessage, setFxMessage] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -71,7 +104,17 @@ export default function Ventas() {
     return () => { alive = false; };
   }, [year, account, revision, router]);
 
-  function resetFilter(setter, value) { setSelected(null); setState({ status: "loading" }); setter(value); }
+  async function fetchRates() {
+    setFetching(true); setFxMessage("");
+    try {
+      const suffix = account ? `?account=${encodeURIComponent(account)}` : "";
+      const result = await api(`/api/v1/tax/years/${year}/fx${suffix}`, { method: "POST" });
+      if (result.reason) setFxMessage(result.reason);
+      setRevision((x) => x + 1);
+    } catch (error) { setFxMessage(error.message); }
+    setFetching(false);
+  }
+  function resetFilter(setter, value) { setSelected(null); setFxMessage(""); setState({ status: "loading" }); setter(value); }
   const closeDetail = useCallback(() => { setSelected(null); triggerRef.current?.focus(); }, []);
   async function download() {
     setExportError("");
@@ -96,6 +139,7 @@ export default function Ventas() {
     {state.status === "loading" && <p role="status">Cargando…</p>}
     {state.status === "error" && <p role="alert" className="error">{state.message}</p>}
     {state.status === "ready" && <><p className="notice warn" role="note">{state.summary.warning}</p>
+      {state.summary.mxn.dividend_events + state.summary.sales_count > 0 && <PesoSummary totals={state.summary.mxn} busy={fetching} message={fxMessage} fetchRates={fetchRates} />}
       {state.summary.sales_count === 0 ? <section className="card sales-empty"><h2>Sin ventas en {year}</h2>
         <p>Cuando registres o importes ventas de este ejercicio aparecerán aquí con su costo y pendientes.</p>
         <div className="actions"><button type="button" onClick={() => setImporting(true)}>Importar movimientos</button><Link className="btn ghost" href="/">Ver portafolio</Link></div></section>

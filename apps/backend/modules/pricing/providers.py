@@ -167,6 +167,23 @@ class BanxicoFixProvider:
             raise ProviderError("Banxico no devolvió un dato para la fecha solicitada.")
         return rate, observed
 
+    def fetch_fix_range(self, start, end) -> list[tuple[Decimal, datetime]]:
+        """Todos los FIX publicados entre dos fechas; los días sin dato no aparecen."""
+        url = (
+            f"https://www.banxico.org.mx/SieAPIRest/service/v1/series/{self.SERIES}"
+            f"/datos/{start.isoformat()}/{end.isoformat()}"
+        )
+        data = self._http(url, headers={"Bmx-Token": self._token, "Accept": "application/json"})
+        try:
+            rows = data["bmx"]["series"][0]["datos"]
+        except (KeyError, IndexError, TypeError):
+            raise ProviderError("Respuesta de Banxico con formato inesperado.") from None
+        return [
+            self._parse_fix({"bmx": {"series": [{"datos": [row]}]}})
+            for row in rows
+            if str(row.get("dato", "")).strip().upper() != "N/E"
+        ]
+
     @staticmethod
     def _parse_fix(data):
         try:

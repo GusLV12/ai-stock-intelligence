@@ -1,5 +1,6 @@
 import csv
-from datetime import datetime
+import os
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.db.models import Sum
@@ -12,9 +13,11 @@ from rest_framework.views import APIView
 from modules.accounts.models import InvestmentAccount
 from modules.core.requests import as_id
 from modules.instruments.models import Instrument, InstrumentIdentifier
+from modules.pricing.providers import BanxicoFixProvider, ProviderError, reserve_provider
+from modules.pricing.services import record_fx
 
 from .documented import covered_pdf_trades
-from .fiscal import sales_for_year, year_summary
+from .fiscal import FIX_MAX_GAP, needed_fix_dates, sales_for_year, year_summary
 from .models import CashEvent, LotDisposal, StockSplit, TaxLot, Transaction
 from .services import LedgerError, get_position, record_buy, record_sell
 
@@ -279,6 +282,31 @@ class TaxYearSalesView(APIView):
         return Response(_stringify(sales_for_year(request.user, year, _tax_account(request))))
 
 
+class TaxYearFxView(APIView):
+    """Descarga de Banxico los tipos de cambio que le faltan al ejercicio. Solo se envían fechas."""
+
+    def post(self, request, year):
+        days = needed_fix_dates(request.user, year, _tax_account(request))
+        if not days:
+            return Response({"saved": 0, "missing": 0, "reason": None})
+        token = os.getenv("BANXICO_TOKEN", "").strip()
+        if not token:
+            return Response({"saved": 0, "missing": len(days), "reason": "Falta configurar BANXICO_TOKEN."})
+        try:
+            reserve_provider("BANXICO_FIX")
+            rows = BanxicoFixProvider(token).fetch_fix_range(days[0] - timedelta(days=FIX_MAX_GAP), days[-1])
+        except ProviderError as exc:
+            return Response({"saved": 0, "missing": len(days), "reason": str(exc)})
+        saved = sum(record_fx("USD", "MXN", rate, "BANXICO_FIX", observed)[1] for rate, observed in rows)
+        return Response(
+            {
+                "saved": saved,
+                "missing": len(needed_fix_dates(request.user, year, _tax_account(request))),
+                "reason": None,
+            }
+        )
+
+
 def _tax_account(request):
     account = request.query_params.get("account")
     if not account:
@@ -324,6 +352,10 @@ class TaxYearExportView(APIView):
                 "Costo FIFO",
                 "Resultado contable",
                 "Pendientes",
+                "Tipo de cambio venta (FIX)",
+                "Ingreso neto MXN",
+                "Costo MXN",
+                "Resultado MXN (referencia)",
             ]
         )
         writer.writerow(["Aviso", year, "", "", "", "", "", "", "", "", "", _csv_text(summary["warning"])])
@@ -361,6 +393,10 @@ class TaxYearExportView(APIView):
                     sale["cost_basis_book"],
                     sale["realized_pnl_book"],
                     _csv_text("; ".join(sale["pending"])),
+                    sale["fx_sale"],
+                    sale["net_proceeds_mxn"],
+                    sale["cost_mxn"],
+                    sale["result_mxn"],
                 ]
             )
         return response
