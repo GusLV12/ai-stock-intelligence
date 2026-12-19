@@ -20,6 +20,7 @@ from .documented import covered_pdf_trades
 from .fiscal import FIX_MAX_GAP, needed_fix_dates, sales_for_year, year_summary
 from .models import CashEvent, LotDisposal, StockSplit, TaxLot, Transaction
 from .services import LedgerError, get_position, record_buy, record_sell
+from .tax_export import build_xlsx
 
 
 class TransactionSerializer(serializers.ModelSerializer):
@@ -399,6 +400,18 @@ class TaxYearExportView(APIView):
                     sale["result_mxn"],
                 ]
             )
+        return response
+
+
+class TaxYearXlsxView(APIView):
+    def get(self, request, year):
+        account_id = _tax_account(request)
+        summary = year_summary(request.user, year, account_id)
+        content = build_xlsx(year, summary, sales_for_year(request.user, year, account_id))
+        response = HttpResponse(
+            content, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+        response["Content-Disposition"] = f'attachment; filename="ventas-{year}.xlsx"'
         return response
 
 

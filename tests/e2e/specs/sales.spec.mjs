@@ -29,6 +29,17 @@ test("desglose por venta accesible y exportación del ejercicio", async ({ page 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exportar resumen CSV" }).click();
   expect((await download).suggestedFilename()).toBe("ventas-2026.csv");
+  const excel = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exportar a Excel" }).click();
+  expect((await excel).suggestedFilename()).toBe("ventas-2026.xlsx");
+  // En papel salen todas las ventas aunque la búsqueda filtre la pantalla, y no salen menú ni botones.
+  await page.getByRole("searchbox", { name: "Buscar emisora" }).fill("no existe");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".print-only")).toContainText("Ventas del ejercicio 2026");
+  await expect(page.locator(".print-only tbody tr").first()).toBeVisible();
+  await expect(page.locator(".sidebar")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Exportar a Excel" })).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
   expect(errors).toEqual([]);
 });
 

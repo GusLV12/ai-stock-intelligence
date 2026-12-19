@@ -69,6 +69,15 @@ function SaleDetail({ sale, close }) {
   </motion.aside>;
 }
 
+/* Solo sale en papel: todas las ventas del ejercicio, sin el filtro de búsqueda y con sus pendientes. */
+function PrintSheet({ year, account, sales }) {
+  return <section className="print-only" aria-hidden="true">
+    <h2>Ventas del ejercicio {year} · {account ?? "Todas las cuentas"}</h2>
+    {sales.length > 0 && <table><thead><tr><th>Fecha</th><th>Emisora</th><th className="num">Títulos</th><th className="num">Ingreso bruto</th><th className="num">Comisión</th><th className="num">Costo FIFO</th><th className="num">Resultado</th><th className="num">Resultado MXN</th><th>Pendientes</th></tr></thead>
+      <tbody>{sales.map((s) => <tr key={s.id}><td>{mxDate(s.executed_at)}</td><td>{s.ticker || s.instrument}</td><td className="num">{quantityText(s.quantity)}</td><td className="num">{fmtMoney(s.gross_proceeds, s.currency)}</td><td className="num">{fmtMoney(s.fees, s.currency)}</td><td className="num">{fmtMoney(s.cost_basis_book, s.currency)}</td><td className="num">{fmtSigned(s.realized_pnl_book)} {s.currency}</td><td className="num">{mxn(s.result_mxn)}</td><td>{s.pending.join("; ")}</td></tr>)}</tbody></table>}
+  </section>;
+}
+
 export default function Ventas() {
   const router = useRouter();
   const [year, setYear] = useState(THIS_YEAR);
@@ -116,13 +125,13 @@ export default function Ventas() {
   }
   function resetFilter(setter, value) { setSelected(null); setFxMessage(""); setState({ status: "loading" }); setter(value); }
   const closeDetail = useCallback(() => { setSelected(null); triggerRef.current?.focus(); }, []);
-  async function download() {
+  async function download(ext) {
     setExportError("");
     try {
       const suffix = account ? `?account=${encodeURIComponent(account)}` : "";
-      const blob = await apiDownloadGet(`/api/v1/tax/years/${year}/export${suffix}`);
+      const blob = await apiDownloadGet(`/api/v1/tax/years/${year}/export${ext === "xlsx" ? ".xlsx" : ""}${suffix}`);
       const url = URL.createObjectURL(blob); const link = document.createElement("a");
-      link.href = url; link.download = `ventas-${year}.csv`; link.click(); URL.revokeObjectURL(url);
+      link.href = url; link.download = `ventas-${year}.${ext}`; link.click(); URL.revokeObjectURL(url);
     } catch (error) { setExportError(error.message); }
   }
   const sales = state.status === "ready" ? state.sales.filter((s) => `${s.ticker} ${s.instrument}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) : [];
@@ -130,7 +139,9 @@ export default function Ventas() {
   return <main className="wrap sales-page">
     <header className="top"><div><h1>Ventas por ejercicio</h1><p className="muted">Resumen contable preliminar; no es declaración ni cálculo de impuestos.</p></div>
       <div className="actions"><button type="button" className="ghost" onClick={() => setImporting((value) => !value)} aria-expanded={importing} aria-controls="sales-import-region">Importar movimientos</button>
-        <button type="button" onClick={download} disabled={state.status !== "ready"}>Exportar resumen CSV</button></div></header>
+        <button type="button" className="ghost" onClick={() => download("csv")} disabled={state.status !== "ready"}>Exportar resumen CSV</button>
+        <button type="button" className="ghost" onClick={() => window.print()} disabled={state.status !== "ready"}>Imprimir o guardar PDF</button>
+        <button type="button" onClick={() => download("xlsx")} disabled={state.status !== "ready"}>Exportar a Excel</button></div></header>
     <div className="sales-filters"><label>Cuenta <select value={account} onChange={(e) => resetFilter(setAccount, e.target.value)}><option value="">Todas las cuentas</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       <label>Ejercicio (hora de México) <select value={year} onChange={(e) => resetFilter(setYear, Number(e.target.value))}>{YEARS.map((y) => <option key={y}>{y}</option>)}</select></label></div>
     {accountsError && <p role="alert" className="notice warn">No se pudieron cargar las cuentas: {accountsError}</p>}
@@ -157,6 +168,7 @@ export default function Ventas() {
           {!sales.length && <p className="muted">No hay ventas que coincidan con la búsqueda.</p>}
         </section></>}
     </>}
+    {state.status === "ready" && <PrintSheet year={year} account={accounts.find((a) => String(a.id) === account)?.name} sales={state.sales} />}
     {selected && <SaleDetail sale={selected} close={closeDetail} />}
   </main>;
 }

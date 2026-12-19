@@ -45,6 +45,7 @@ from modules.portfolio.api import (
     TaxYearFxView,
     TaxYearSalesView,
     TaxYearSummaryView,
+    TaxYearXlsxView,
     TransactionsView,
 )
 from modules.portfolio.dashboard import DashboardView, HistoryView
@@ -101,6 +102,7 @@ urlpatterns = [
     path("api/v1/tax/years/<int:year>/summary", TaxYearSummaryView.as_view(), name="tax-summary"),
     path("api/v1/tax/years/<int:year>/sales", TaxYearSalesView.as_view(), name="tax-sales"),
     path("api/v1/tax/years/<int:year>/export", TaxYearExportView.as_view(), name="tax-export"),
+    path("api/v1/tax/years/<int:year>/export.xlsx", TaxYearXlsxView.as_view(), name="tax-export-xlsx"),
     path("api/v1/tax/years/<int:year>/fx", TaxYearFxView.as_view(), name="tax-fx"),
     path("api/v1/portfolio/policies", PoliciesView.as_view(), name="policies"),
     path("api/v1/portfolio/rebalance-preview", RebalancePreviewView.as_view(), name="rebalance-preview"),

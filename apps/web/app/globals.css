@@ -717,3 +717,18 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .paper-records .tablewrap, .paper-proposal .tablewrap { max-width: 100%; }
 @media (max-width: 1050px) { .paper-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .paper-workspace { grid-template-columns: minmax(0,1fr); } }
 @media (max-width: 520px) { .paper-page .card { padding: 14px; } .paper-stat strong { font-size: var(--fs-md); } .paper-tabs button { flex: 1 1 auto; } }
+
+/* ---------------------------------------------------------------- Impresión */
+.print-only { display: none; }
+@media print {
+  @page { size: landscape; margin: 12mm; }
+  :root, :root[data-theme] { color-scheme: light; }
+  body { background: #fff; font-size: 11px; }
+  .shell { display: block; }
+  .sidebar, .skip, .sales-drawer, .sales-page .actions, .sales-page button, .sales-filters, #sales-import-region, .sales-table-section, .sales-empty .actions { display: none !important; }
+  .print-only { display: block; }
+  .print-only table { width: 100%; border-collapse: collapse; }
+  .print-only th, .print-only td { padding: 3px 5px; border: 1px solid #bbb; text-align: left; vertical-align: top; }
+  .print-only .num { text-align: right; white-space: nowrap; }
+  .print-only tr, .sales-summary { break-inside: avoid; }
+}
