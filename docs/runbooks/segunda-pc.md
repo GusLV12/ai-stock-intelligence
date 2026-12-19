@@ -29,6 +29,11 @@ No viajan por git (`db.sqlite3`, `imports/`, PDF y XLSX están ignorados). Para 
 `python manage.py backup_db --dest <carpeta>` en la PC origen (con `BACKUP_KEY` definida en tu terminal; la carpeta puede ser `infra\backups` o una USB), copia el `.asibak` y la clave por un canal seguro (nunca por git ni chat) y
 `python manage.py restore_db --target ...` en la nueva PC. Ver `docs/runbooks/despliegue-remoto.md`.
 
+### Respaldo en esta PC
+`.\respaldar.ps1 -NuevaClave` muestra una clave (guárdala en tu gestor de contraseñas; sin ella el respaldo no se abre).
+Después, `.\respaldar.ps1` pide la clave, crea un respaldo cifrado en `Escritorio\backups` y comprueba que se restaura.
+No hay tarea programada: habría que dejar la clave guardada en la PC.
+
 ## 5. Skills de diseño
 El dashboard se ajustó con estas skills de Claude Code. Para seguir con el mismo criterio en otra PC, instálalas en global:
 
