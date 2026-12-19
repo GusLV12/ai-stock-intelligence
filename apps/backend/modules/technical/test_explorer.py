@@ -78,6 +78,10 @@ def test_dibujos_persisten_y_pertenecen_al_usuario(world):
     assert client.post(url, {**data, "points": data["points"][:1]}, format="json").status_code == 400
     assert APIClient().get(f"{url}?instrument_id={instruments['AAA'].id}").status_code in (401, 403)
 
+    fib = {**data, "kind": "fib"}
+    assert client.post(url, fib, format="json").status_code == 201
+    assert client.post(url, {**fib, "points": data["points"][:1]}, format="json").status_code == 400
+
 
 def test_volumen_incompleto_y_filtros_invalidos(world):
     user, instruments = world
