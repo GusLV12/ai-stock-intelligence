@@ -21,7 +21,7 @@ Django 6 + DRF (`apps/backend`), Next.js 16 JS (`apps/web`, lee `apps/web/AGENTS
 |---|---|
 | `accounts`, `instruments` | Cuentas de inversión, emisoras (`Instrument.research_only` las oculta de API/screener) |
 | `portfolio` | Libro de transacciones, lotes FIFO, efectivo y dividendos (`CashEvent`), splits, reversas (nunca se borra), XIRR solo si es evaluable, centro fiscal preliminar |
-| `imports` | CSV canónico; XLSX de GBM como fotografía de posiciones y comparación de solo lectura; PDF de DriveWealth que se anexan (`drivewealth_ledger.py`); captura manual sin duplicados (`manual.py`). El XLSX no crea movimientos desde la API. |
+| `imports` | CSV canónico; XLSX de GBM como fotografía de posiciones y comparación de solo lectura; PDF de DriveWealth que se anexan (`drivewealth_ledger.py`); captura manual sin duplicados (`manual.py`). Al cargar el XLSX no se crean movimientos (ver «Reglas de diseño»). |
 | `pricing` | Precios/FX con procedencia y cadena de proveedores (Twelve Data/Banxico → Yahoo no oficial) con cortacircuito; `DailyClose` OHLCV + `adj_close` |
 | `valuations` | DCF, sensibilidad, DDM, múltiplos, Reverse DCF, ASI Fair Value |
 | `calculators` | CAGR, FX, TWR, dividendos, precio máximo de compra |
@@ -50,7 +50,11 @@ Comandos de gestión útiles: `refresh_market_data`, `refresh_price_history --ra
 ## Reglas de diseño que no deben romperse
 
 - Cada cifra lleva **procedencia y antigüedad**; si no es evaluable se dice, no se inventa.
-- Posiciones GBM: la última fotografía XLSX manda en Portafolio, Inteligencia y el selector técnico; el libro sigue siendo una fuente distinta. Los PDF cubiertos por una apertura se muestran como historial documentado sin sumar cantidades ni efectivo por segunda vez. Si dos archivos de la misma fecha discrepan sobre el efectivo, no se muestra un total completo.
+- **Fuentes de verdad (decisión del usuario):** el XLSX de GBM manda en las **posiciones** (qué se tiene y cuánto); los estados y confirmaciones PDF mandan en las **operaciones** (fecha y precio).
+  - Cargar el XLSX guarda la fotografía y la compara; no escribe en el libro por sí solo.
+  - Si el libro difiere del XLSX, se ajusta **solo cuando el usuario lo pide**, con movimientos `origin=SNAPSHOT` (cantidad exacta; precio y fecha estimados, siempre marcados), ensayando antes en una copia y con respaldo. Hoy se hace con `imports.sync.apply_snapshot_sync`; la app no tiene botón para ello.
+  - Al anexar después los PDF que concilian con un periodo estimado, los datos reales reemplazan a los estimados (con reversa, nunca borrando).
+- Posiciones GBM: la última fotografía XLSX manda en Portafolio, Inteligencia y el selector técnico; el libro sigue siendo una fuente distinta. Los PDF cubiertos por una apertura se muestran como historial documentado sin sumar cantidades ni efectivo por segunda vez. Si dos archivos de la misma fecha discrepan sobre el efectivo, no se muestra un total completo. Los precios sí se actualizan: la vista del reporte usa una observación posterior (Yahoo) si la hay, con su proveedor y antigüedad.
 - Cierres: `close` nunca se modifica; `adj_close` se actualiza hacia atrás en cada descarga.
 - Quant: features solo con datos ≤ t; etiqueta con retraso; partición temporal con purga; un candidato se elige solo por validación; el resultado final y `dataset_hash`/`result_hash` son inmutables y reproducibles (`verify`).
 - Paper: estado reconstruido por `replay` desde órdenes ejecutadas; órdenes y diario inmutables; solo largos.
@@ -66,12 +70,12 @@ Comandos de gestión útiles: `refresh_market_data`, `refresh_price_history --ra
 - Qlib real: `workers/qlib/.venv311` (Python 3.11); LightGBM: `workers/qlib/.venv`. Qlib, Ollama y Docker no caben a la vez en RAM.
 - El gráfico (lightweight-charts) falla con fechas duplicadas: deduplicar.
 
-## Estado (2026-12-05)
+## Estado (2026-12-16)
 
 Portafolio (ver `docs/qa/`):
-- Hecho: XLSX → reporte y comparación con el libro, PDF DriveWealth → libro, efectivo, splits y captura y reversa en `/movimientos`. Las rutas antiguas de aplicación automática del XLSX están bloqueadas.
+- Hecho: XLSX → reporte y comparación con el libro, PDF DriveWealth → libro, efectivo, splits y captura y reversa en `/movimientos`. Las rutas antiguas de aplicación automática del XLSX están bloqueadas. «Libro desde estados» (`/historial`, `imports/anchor.py`) arma el libro a partir de los estados mensuales.
 - **No duplicar** (preferencia del usuario): un movimiento idéntico se rechaza salvo petición expresa; lo capturado no se vuelve a anexar desde PDF.
-- La conciliación del libro depende de documentos reales; una fotografía de posiciones no prueba compras, ventas ni efectivo. «Empezar desde un estado de cuenta» solo se ensayó con un script sobre una copia; falta construirlo.
+- La conciliación del libro depende de documentos reales; una fotografía de posiciones no prueba compras, ventas ni efectivo.
 - Abiertos: riesgos por lectura y exactitud financiera sin verificar (`docs/qa/auditoria-modulos.md`); decisiones sobre efectivo en dashboard/MCP/asistente y avisos de compras entre reportes.
 
 Resto del proyecto:
