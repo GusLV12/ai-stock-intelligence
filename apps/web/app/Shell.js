@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import { api, ApiError } from "./lib/api";
 import { setThemePreference, useThemePreference } from "./lib/theme";
 
@@ -18,6 +19,12 @@ const ICONS = {
     <>
       <path d="M4 7h13M13 3l4 4-4 4" />
       <path d="M20 17H7M11 13l-4 4 4 4" />
+    </>
+  ),
+  libro: (
+    <>
+      <path d="M5 4a2 2 0 0 1 2-2h12v18H7a2 2 0 0 0-2 2z" />
+      <path d="M5 4v18M9 7h6M9 11h6" />
     </>
   ),
   ventas: (
@@ -72,7 +79,7 @@ const GROUPS = [
   [
     ["/", "Portafolio", "portafolio"],
     ["/movimientos", "Movimientos", "movimientos"],
-    ["/historial", "Libro desde estados", "movimientos"],
+    ["/historial", "Libro desde estados", "libro"],
     ["/ventas", "Ventas por ejercicio", "ventas"],
   ],
   [
@@ -135,12 +142,16 @@ function SessionMenu() {
 
 export default function Shell({ children }) {
   const pathname = usePathname();
+  // En el teléfono el menú es un panel; se recuerda en qué pantalla se abrió para cerrarlo al navegar.
+  const [openAt, setOpenAt] = useState(null);
+  const open = openAt === pathname;
   if (pathname === "/login") return children;
+  const current = GROUPS.flat().find(([href]) => isActive(pathname, href))?.[1];
 
   return (
     <div className="shell">
       <a className="skip" href="#contenido">Saltar al contenido</a>
-      <aside className="sidebar">
+      <aside className="sidebar" onKeyDown={(e) => { if (e.key === "Escape") setOpenAt(null); }}>
         <Link className="brand" href="/" aria-label="AI Stock Intelligence, inicio">
           <span className="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -149,22 +160,29 @@ export default function Shell({ children }) {
           </span>
           <span className="brand-name">AI Stock<br />Intelligence</span>
         </Link>
-        <nav aria-label="Menú principal">
-          <ul className="sidenav">
-            {GROUPS.flatMap((group, gi) => [
-              ...(gi > 0 ? [<li key={`sep-${gi}`} className="sep" aria-hidden="true" />] : []),
-              ...group.map(([href, label, icon]) => (
-                <li key={href}>
-                  <Link href={href} title={label} aria-current={isActive(pathname, href) ? "page" : undefined}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[icon]}</svg>
-                    <span className="lbl">{label}</span>
-                  </Link>
-                </li>
-              )),
-            ])}
-          </ul>
-        </nav>
-        <SessionMenu />
+        <span className="menu-title" aria-hidden="true">{current}</span>
+        <button type="button" className="menu-toggle" aria-expanded={open} aria-controls="menu-lateral" onClick={() => setOpenAt(open ? null : pathname)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">{open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
+          Menú
+        </button>
+        <div id="menu-lateral" className="sidebar-body" data-open={open}>
+          <nav aria-label="Menú principal">
+            <ul className="sidenav">
+              {GROUPS.flatMap((group, gi) => [
+                ...(gi > 0 ? [<li key={`sep-${gi}`} className="sep" aria-hidden="true" />] : []),
+                ...group.map(([href, label, icon]) => (
+                  <li key={href}>
+                    <Link href={href} title={label} onClick={() => setOpenAt(null)} aria-current={isActive(pathname, href) ? "page" : undefined}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[icon]}</svg>
+                      <span className="lbl">{label}</span>
+                    </Link>
+                  </li>
+                )),
+              ])}
+            </ul>
+          </nav>
+          <SessionMenu />
+        </div>
       </aside>
       <div className="shell-main" id="contenido" tabIndex={-1}>{children}</div>
     </div>
