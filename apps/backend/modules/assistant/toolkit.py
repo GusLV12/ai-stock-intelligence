@@ -17,7 +17,9 @@ TOOL_SPECS = [
             "name": "portfolio_summary",
             "description": (
                 "Totales del portafolio por moneda (costo, valor de mercado, ganancia no realizada y realizada, "
-                "efectivo), total en MXN de referencia, rendimiento XIRR y fuente/antigüedad de los precios."
+                "efectivo), total en MXN de referencia, rendimiento XIRR y fuente/antigüedad de los precios. En "
+                "ledger_cash_flows: dividendos cobrados, retenciones, depósitos y retiros registrados en el libro entre "
+                "dos fechas (no es un saldo)."
             ),
             "parameters": {"type": "object", "properties": {}},
         },

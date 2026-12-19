@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument, InstrumentIdentifier
+from modules.portfolio.models import CashEvent
 from modules.portfolio.services import record_buy, record_sell
 from modules.pricing.services import record_price
 
@@ -200,3 +201,16 @@ def test_scope_de_calculadoras_no_lee_la_cartera_y_se_audita(world):
     assert [s for s in McpAuditLog.objects.order_by("id").values_list("status", flat=True)] == ["ok", "error"]
     with pytest.raises(McpPermissionError):  # una clave de calculadora no puede leer la cartera
         run_tool(key, "list_positions", "portfolio:read", list_positions)
+
+
+def test_el_resumen_incluye_dividendos_solo_de_las_cuentas_autorizadas(world):
+    user, a1, a2 = world
+    for account, amount in ((a1, 10), (a2, 999)):
+        CashEvent.objects.create(
+            account=account, kind="DIVIDEND", amount=D(amount), currency="USD", occurred_at=T0
+        )
+    _, key = create_credential(user, "c", ["portfolio:read"], [a1])
+    flows = run_tool(key, "portfolio_summary", "portfolio:read", portfolio_summary)["ledger_cash_flows"][
+        "USD"
+    ]
+    assert (flows["net_dividends"], flows["from"], flows["to"]) == ("10.00", "2026-01-01", "2026-01-01")

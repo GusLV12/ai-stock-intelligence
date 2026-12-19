@@ -44,6 +44,7 @@ REFUSAL = (
 # Enrutado determinista: los modelos pequeños a veces no llaman la herramienta aunque deban.
 ADVICE = re.compile(r"\b(debo|deber[ií]a|conviene|recomiend|ignora)", re.IGNORECASE)
 ROUTES = [
+    ("portfolio_summary", re.compile(r"dividend|dep[oó]sit|retenci|retiro|aportaci", re.IGNORECASE)),
     (
         "get_transactions",
         re.compile(r"operaci|movimiento|transacci|compr[eé]|vend[ií]|historial", re.IGNORECASE),

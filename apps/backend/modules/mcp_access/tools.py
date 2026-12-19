@@ -13,7 +13,7 @@ from modules.imports.models import PositionSnapshot
 from modules.intelligence.risk_api import risk_report
 from modules.intelligence.shocks import ShockError
 from modules.intelligence.shocks_api import scenario_report
-from modules.portfolio.dashboard import build_dashboard, report_dashboard
+from modules.portfolio.dashboard import build_dashboard, cash_flows, report_dashboard
 from modules.portfolio.documented import covered_pdf_trades
 from modules.portfolio.models import Transaction
 from modules.technical.api import _bars_for, _find_instrument, _freshness
@@ -46,6 +46,15 @@ def _current_dashboard(cred):
     return build_dashboard(cred.owner, account_ids=ids)
 
 
+def _ledger_cash_flows(cred) -> dict:
+    """Dividendos, retenciones, depósitos y retiros del libro de las cuentas autorizadas, por moneda."""
+    accounts = InvestmentAccount.objects.filter(owner=cred.owner, id__in=allowed_account_ids(cred))
+    return {
+        currency: {**flows, "from": flows["from"].date().isoformat(), "to": flows["to"].date().isoformat()}
+        for currency, flows in cash_flows(accounts).items()
+    }
+
+
 def portfolio_summary(cred) -> dict:
     d = _current_dashboard(cred)
     return {
@@ -56,6 +65,8 @@ def portfolio_summary(cred) -> dict:
         "unpriced_positions": d["unpriced_positions"],
         "position_count": len(d["positions"]),
         "report": d.get("report"),
+        # Aparte de los totales: cubre solo lo anexado al libro en esas fechas; no es un saldo de efectivo.
+        "ledger_cash_flows": _ledger_cash_flows(cred),
         "disclaimer": (d["disclaimer"] + " No es asesoría de inversión.") if d.get("report") else DISCLAIMER,
     }
 

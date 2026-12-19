@@ -92,6 +92,7 @@ async def _call(name: str, scope: str, fn, **params):
 async def portfolio_summary() -> dict:
     """Totales del portafolio por moneda (costo, valor, ganancia no realizada y realizada, efectivo),
     tipo de cambio de referencia, rendimiento XIRR cuando es evaluable, y procedencia/antigüedad de los precios.
+    En ledger_cash_flows: dividendos, retenciones, depósitos y retiros del libro entre dos fechas (no es un saldo).
     Solo cuentas autorizadas para esta credencial. Scope: portfolio:read."""
     return await _call("portfolio_summary", "portfolio:read", tools.portfolio_summary)
 
