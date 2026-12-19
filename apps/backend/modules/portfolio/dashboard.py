@@ -422,6 +422,13 @@ def report_dashboard(user, account_ids=None):
     }
 
 
+class HistoryView(APIView):
+    def get(self, request):
+        from .history import value_history
+
+        return Response(value_history(request.user))
+
+
 class DashboardView(APIView):
     def get(self, request):
         if request.query_params.get("source") == "report":

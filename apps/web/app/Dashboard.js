@@ -7,6 +7,7 @@ import { MotionPanel } from "./lib/Motion";
 import Value from "./lib/Value";
 import GbmImport from "./GbmImport";
 import PositionsTable from "./PositionsTable";
+import ValueHistory from "./ValueHistory";
 
 const STALE_HOURS = 48;
 const MARKET_REFRESH_MS = 5 * 60 * 1000;
@@ -362,6 +363,7 @@ export default function Dashboard() {
                 <select value={cur} onChange={(e) => setCurrency(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
               </label>}
               <Summary data={data} currency={cur} />
+              <ValueHistory currency={cur} />
               <CashFlows flows={data.cash_flows?.[cur]} currency={cur} />
               <ReportChanges report={data.report} />
               <Allocation positions={positions} currency={cur} />

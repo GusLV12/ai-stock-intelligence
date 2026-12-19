@@ -1,0 +1,180 @@
+"""Evolución del valor de las acciones y rendimiento del periodo documentado.
+
+El valor diario sale del libro (títulos de cada día por su cierre) y solo llega hasta la última operación o
+movimiento de efectivo real: después el libro tiene movimientos estimados, con los que no se puede reconstruir
+ningún día. Para lo posterior quedan los totales que reportó GBM. No incluye efectivo.
+"""
+
+from bisect import bisect_right
+from collections import defaultdict
+from datetime import datetime
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from modules.accounts.models import InvestmentAccount
+from modules.imports.models import PositionSnapshot
+from modules.instruments.models import InstrumentIdentifier
+from modules.technical.api import _bulk_bars_for
+
+from .models import CashEvent, StockSplit, Transaction
+from .performance import MIN_DAYS, xirr
+
+MX = ZoneInfo("America/Mexico_City")
+ZERO = Decimal(0)
+ESTIMATED = ("SNAPSHOT",)
+QTY_TOLERANCE = Decimal("0.000001")
+MAX_BARS = 2000
+
+
+def _day(moment):
+    return moment.astimezone(MX).date()
+
+
+def _q(value):
+    return f"{value:.2f}"
+
+
+def _report_points(account) -> list[dict]:
+    points = {}
+    for snapshot in PositionSnapshot.objects.filter(account=account).order_by("as_of", "id"):
+        values = [line.market_value for line in snapshot.lines.all() if line.quantity > 0]
+        if values and all(v is not None for v in values):
+            points[_day(snapshot.as_of)] = sum(values, ZERO)  # del mismo día manda el último
+    return [{"date": day.isoformat(), "value": _q(value)} for day, value in sorted(points.items())]
+
+
+def _documented(account, currency: str) -> dict:
+    confirmed = Transaction.Status.CONFIRMED
+    txs = list(
+        Transaction.objects.filter(account=account, currency=currency, status=confirmed).order_by(
+            "executed_at", "id"
+        )
+    )
+    cash = list(CashEvent.objects.filter(account=account, currency=currency, status=confirmed))
+    real = [_day(t.executed_at) for t in txs if t.origin not in ("SNAPSHOT", "OPENING")]
+    real += [_day(e.occurred_at) for e in cash]
+    if not txs or not real:
+        return {"reason": "El libro no tiene operaciones documentadas."}
+    start, end = _day(txs[0].executed_at), max(real)
+    if any(t.origin in ESTIMATED and _day(t.executed_at) <= end for t in txs):
+        return {"reason": "Hay movimientos estimados dentro del periodo."}
+    if any(t.origin == "OPENING" and _day(t.executed_at) > start for t in txs):
+        return {"reason": "Hay saldos de apertura a mitad del periodo."}
+
+    bars = _bulk_bars_for({t.instrument_id for t in txs}, MAX_BARS)
+    closes = {
+        ident: ([b["date"] for b in rows], [Decimal(str(b["close"])) for b in rows])
+        for ident, (rows, _) in bars.items()
+    }
+    splits = list(StockSplit.objects.filter(account=account, status=confirmed))
+    if any(_day(s.effective_at) > start for s in splits):
+        # Los cierres ya guardados no se reescriben tras un split: la serie mezclaría dos bases de precio.
+        return {"reason": "No evaluable: hubo un split y los cierres guardados pueden no estar ajustados."}
+    days = sorted({start, end} | {d for dates, _ in closes.values() for d in dates if start < d <= end})
+
+    def quantities(day):
+        """Títulos al cierre de `day`, en las unidades de hoy."""
+        held = defaultdict(lambda: ZERO)
+        for t in txs:
+            when = _day(t.executed_at)
+            if when > day:
+                break
+            factor = Decimal(1)
+            for s in splits:
+                if s.instrument_id == t.instrument_id and _day(s.effective_at) > when:
+                    factor *= s.ratio
+            sign = 1 if t.operation == Transaction.Operation.BUY else -1
+            held[t.instrument_id] += sign * t.quantity * factor
+        return held
+
+    values, missing = {}, set()
+    for day in days:
+        total = ZERO
+        for ident, quantity in quantities(day).items():
+            if quantity <= QTY_TOLERANCE:
+                continue
+            dates, prices = closes.get(ident, ([], []))
+            i = bisect_right(dates, day)
+            if not i or (day - dates[i - 1]).days > 7:
+                missing.add(ident)
+                continue
+            total += quantity * prices[i - 1]
+        values[day] = total
+    if missing:
+        names = InstrumentIdentifier.objects.filter(kind="TICKER", instrument_id__in=missing)
+        return {
+            "reason": "Faltan cierres de " + ", ".join(sorted(n.value for n in names)) + ": "
+            "descarga su historial para calcular la evolución."
+        }
+
+    # Compras, ventas y dividendos de cada día; lo de un día sin cierre cuenta en el siguiente.
+    buys, sells, income = (defaultdict(lambda: ZERO) for _ in range(3))
+
+    def bucket(when):
+        return days[min(bisect_right(days, when) - (when in values), len(days) - 1)]
+
+    for t in txs:
+        when = _day(t.executed_at)
+        if when <= start or when > end:
+            continue
+        gross = t.quantity * t.price_per_unit
+        if t.operation == Transaction.Operation.BUY:
+            buys[bucket(when)] += gross + t.fees
+        else:
+            sells[bucket(when)] += gross - t.fees
+    for e in cash:
+        when = _day(e.occurred_at)
+        if start < when <= end and e.kind in (CashEvent.Kind.DIVIDEND, CashEvent.Kind.WITHHOLDING):
+            income[bucket(when)] += e.signed_amount
+
+    growth, invested, points, previous = Decimal(1), values[start], [], None
+    flows = [(start, -float(values[start]))]
+    for day in days:
+        if previous is not None:
+            base = values[previous] + buys[day]
+            if base > 0:
+                growth *= (values[day] + sells[day] + income[day]) / base
+            invested += buys[day] - sells[day]
+            net = sells[day] + income[day] - buys[day]
+            if net:
+                flows.append((day, float(net)))
+        points.append({"date": day.isoformat(), "value": _q(values[day]), "invested": _q(invested)})
+        previous = day
+    flows.append((end, float(values[end])))
+
+    span = (end - start).days
+    rate = xirr([(_midnight(d), amount) for d, amount in flows]) if span >= MIN_DAYS else None
+    # Un periodo menor a un año no se presenta anualizado (criterio GIPS).
+    money = None if rate is None else ((1 + rate) ** (min(span, 365) / 365) - 1) * 100
+    return {
+        "from": start,
+        "to": end,
+        "points": points,
+        "start_value": _q(values[start]),
+        "end_value": _q(values[end]),
+        "bought": _q(sum(buys.values(), ZERO)),
+        "sold": _q(sum(sells.values(), ZERO)),
+        "income": _q(sum(income.values(), ZERO)),
+        "gain": _q(values[end] + sum(sells.values(), ZERO) + sum(income.values(), ZERO)
+                   - values[start] - sum(buys.values(), ZERO)),
+        "twr_pct": _q((growth - 1) * 100),
+        "money_pct": None if money is None else f"{money:.2f}",
+        "annualized": rate is not None and span >= 365,
+        "reason": None,
+    }  # fmt: skip
+
+
+def _midnight(day):
+    return datetime(day.year, day.month, day.day, tzinfo=MX)
+
+
+def value_history(user, currency: str = "USD") -> dict:
+    accounts = list(InvestmentAccount.objects.filter(owner=user, broker=InvestmentAccount.Broker.GBM_USA))
+    if len(accounts) != 1:
+        return {"available": False, "reason": "Disponible con una sola cuenta de GBM Trading USA."}
+    return {
+        "available": True,
+        "currency": currency,
+        "documented": _documented(accounts[0], currency),
+        "reports": _report_points(accounts[0]),
+    }

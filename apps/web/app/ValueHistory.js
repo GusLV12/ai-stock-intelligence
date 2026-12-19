@@ -1,0 +1,91 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { createChart, LineSeries } from "lightweight-charts";
+import { api, fmtDay, fmtNumber, fmtSigned, signClass } from "./lib/api";
+import { chartOptions, chartPalette } from "./lib/chartTheme";
+import { useResolvedTheme } from "./lib/theme";
+
+const percent = (v) => fmtSigned(v, "%");
+
+/** Días hábiles vacíos entre el periodo calculado y los reportes: sin ellos, semanas sin dato se verían como un día. */
+function calendar(documented, reports) {
+  const first = documented.to ?? reports[0]?.date;
+  const last = reports[reports.length - 1]?.date;
+  const days = [];
+  if (!first || !last) return days;
+  for (let t = Date.parse(first) + 86_400_000; t <= Date.parse(last); t += 86_400_000) {
+    const date = new Date(t);
+    if (date.getUTCDay() % 6) days.push(date.toISOString().slice(0, 10));
+  }
+  return days;
+}
+
+function Chart({ documented, reports }) {
+  const theme = useResolvedTheme();
+  const ref = useRef(null);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return undefined;
+    const p = chartPalette();
+    const chart = createChart(box, { ...chartOptions(p, 260), width: box.clientWidth });
+    const add = (rows, key, options) => {
+      if (rows.length) chart.addSeries(LineSeries, { lineWidth: 2, priceLineVisible: false, ...options }).setData(rows.map((r) => ({ time: r.date, value: Number(r[key]) })));
+    };
+    add(documented.points ?? [], "value", { color: p.a, title: "Valor" });
+    add(documented.points ?? [], "invested", { color: p.c, lineWidth: 1, title: "Aportado" });
+    const byDate = new Map(calendar(documented, reports).map((date) => [date, { time: date }]));
+    for (const r of reports) byDate.set(r.date, { time: r.date, value: Number(r.value) });
+    if (reports.length) {
+      chart.addSeries(LineSeries, { color: p.b, lineWidth: 2, lineStyle: 1, pointMarkersVisible: true, priceLineVisible: false, title: "GBM" })
+        .setData([...byDate.values()].sort((a, b) => (a.time < b.time ? -1 : 1)));
+    }
+    chart.timeScale().fitContent();
+    const observer = new ResizeObserver(() => { chart.applyOptions({ width: box.clientWidth }); chart.timeScale().fitContent(); });
+    observer.observe(box);
+    return () => { observer.disconnect(); chart.remove(); };
+  }, [documented, reports, theme]);
+  return <div ref={ref} className="chartbox" role="img" aria-label="Evolución del valor de tus acciones" />;
+}
+
+/** Valor de las acciones en el tiempo y rendimiento del periodo que respaldan tus documentos. */
+export default function ValueHistory({ currency }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let alive = true;
+    api("/api/v1/portfolio/history")
+      .then((d) => { if (alive) setData(d); })
+      .catch((e) => { if (alive) setError(e.message); });
+    return () => { alive = false; };
+  }, []);
+  if (error) return <p className="notice warn" role="status">No se pudo cargar la evolución: {error}</p>;
+  if (!data?.available || data.currency !== currency) return null;
+  const { documented: doc, reports } = data;
+  if (!doc.points && !reports.length) return null;
+  return (
+    <section className="card value-history" aria-labelledby="value-history-title">
+      <div>
+        <h2 id="value-history-title">Evolución de tus acciones</h2>
+        <p className="muted small">
+          {doc.points
+            ? `Del ${fmtDay(doc.from)} al ${fmtDay(doc.to)}, calculado con tu libro y los cierres diarios. Después solo hay los totales de tus reportes de GBM. `
+            : `${doc.reason} Se muestran los totales de tus reportes de GBM. `}
+          En {currency}, sin efectivo.
+        </p>
+      </div>
+      {doc.points && (
+        <dl>
+          <div><dt className="muted small">Rendimiento del periodo (TWR)</dt><dd className={signClass(doc.twr_pct)}>{percent(doc.twr_pct)}</dd><dd className="muted small">sin el efecto de tus aportaciones</dd></div>
+          <div><dt className="muted small">{doc.annualized ? "Anual de tu dinero (XIRR)" : "Rendimiento de tu dinero (XIRR)"}</dt><dd className={signClass(doc.money_pct)}>{percent(doc.money_pct)}</dd><dd className="muted small">{doc.annualized ? "promedio por año" : "del periodo, sin anualizar"}</dd></div>
+          <div><dt className="muted small">Resultado del periodo</dt><dd className={signClass(doc.gain)}>{fmtSigned(doc.gain)}</dd><dd className="muted small">incluye {fmtNumber(doc.income)} de dividendos netos</dd></div>
+        </dl>
+      )}
+      <Chart documented={doc} reports={reports} />
+      <p className="muted small">
+        {doc.points && `Valor: de ${fmtNumber(doc.start_value)} a ${fmtNumber(doc.end_value)}. Aportado: el valor inicial más lo comprado (${fmtNumber(doc.bought)}) menos lo vendido (${fmtNumber(doc.sold)}). `}
+        {reports.length > 0 && `Último reporte de GBM: ${fmtNumber(reports[reports.length - 1].value)} el ${fmtDay(reports[reports.length - 1].date)}.`}
+      </p>
+    </section>
+  );
+}
