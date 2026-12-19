@@ -25,6 +25,47 @@ foreach ($puerto in 8010, 3010) {
     }
 }
 
+# Con una migracion pendiente el backend nunca queda listo: se aplica aqui, con copia previa de la base.
+Push-Location $backend
+$ErrorActionPreference = 'Continue'
+try {
+    & $python manage.py migrate --check *> $null
+    if ($LASTEXITCODE -ne 0) {
+        $carpeta = Join-Path ([Environment]::GetFolderPath('Desktop')) 'backups'
+        New-Item -ItemType Directory -Path $carpeta -Force | Out-Null
+        $copia = Join-Path $carpeta ("db-{0}-antes-de-migrar.sqlite3" -f (Get-Date -Format 'yyyy-MM-dd_HHmm'))
+        $codigo = @'
+import os, pathlib, sqlite3, sys
+sys.path.insert(0, '.')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+import django
+django.setup()
+from django.db import connection
+if connection.vendor != 'sqlite':
+    sys.exit(3)
+base = pathlib.Path(connection.settings_dict['NAME'])
+if base.exists() and base.stat().st_size:
+    origen = sqlite3.connect(base.resolve().as_uri() + '?mode=ro', uri=True)
+    destino = sqlite3.connect(sys.argv[1])
+    origen.backup(destino)
+    destino.close()
+    print('Copia de la base: ' + sys.argv[1])
+'@
+        $codigo | & $python - $copia
+        if ($LASTEXITCODE -eq 3) { throw 'PostgreSQL tiene migraciones pendientes o no responde. Revisalo, respalda y corre: python manage.py migrate' }
+        if ($LASTEXITCODE -ne 0) {
+            Remove-Item $copia -ErrorAction SilentlyContinue  # una copia a medias no es un respaldo
+            throw 'No se pudo copiar la base; no se aplico ninguna migracion.'
+        }
+        Write-Host 'Aplicando cambios pendientes de la base...'
+        & $python manage.py migrate --noinput
+        if ($LASTEXITCODE -ne 0) { throw "No se pudo actualizar la base. Si ya existia, su copia previa esta en $carpeta" }
+    }
+} finally {
+    $ErrorActionPreference = 'Stop'
+    Pop-Location
+}
+
 $env:DJANGO_CSRF_TRUSTED_ORIGINS = 'http://localhost:3010'
 $env:BACKEND_URL = 'http://127.0.0.1:8010'
 $registros = Join-Path ([System.IO.Path]::GetTempPath()) ("ai-stock-intelligence-" + [guid]::NewGuid().ToString('N'))
