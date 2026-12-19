@@ -2,12 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, LineSeries } from "lightweight-charts";
+import { AreaSeries, BarSeries, CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, LineSeries } from "lightweight-charts";
 import { api, ApiError, fmtAge, fmtDateTime, fmtDay, fmtPrice, fmtQty, providerLabel } from "../lib/api";
 import { chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
-import { buildLayers, DEFAULT_LAYERS, describeEvents, LAYERS } from "./chartLayers";
+import { buildLayers, describeMeasure, fibLevels, snapper, DEFAULT_LAYERS, describeEvents, LAYERS } from "./chartLayers";
 import { ChartHead, Signals } from "./DailySummary";
 import Explorer from "./Explorer";
 import SymbolSearch from "./SymbolSearch";
@@ -28,6 +28,14 @@ const SIGNALS = {
 };
 const RANGES = [[22, "1M"], [66, "3M"], [252, "1A"], [0, "Todo"]];
 // Cada indicador lleva la muestra del color con que se dibuja.
+// Intervalo de las velas: [clave, etiqueta, sesiones por vela, nombre en plural].
+const INTERVALS = [["d", "Diarias", 1, "días"], ["w", "Semanales", 4.85, "semanas"], ["m", "Mensuales", 21, "meses"]];
+const sessionsPerBar = (interval) => INTERVALS.find(([key]) => key === interval)?.[2] ?? 1;
+// Cómo se dibuja el precio. Sin máximos y mínimos solo hay línea o área.
+const CHART_TYPES = [["candles", "Velas"], ["bars", "Barras"], ["line", "Línea"], ["area", "Área"]];
+const OHLC_TYPES = ["candles", "bars"];
+/** Vela de una fecha: la primera que termina ese día o después. */
+const barOn = (candles, day) => Math.max(0, candles.findIndex((c) => c.time >= day));
 const OVERLAYS = [["sma", "SMA 20", ["b"]], ["ema", "EMA 50/200", ["a", "c"]], ["bollinger", "Bollinger", []]];
 const PANES = [["volume", "Volumen"], ["rsi", "RSI"], ["macd", "MACD"]];
 
@@ -58,7 +66,7 @@ function ChartLegend({ bar, events, picking }) {
   return (
     <div className="chart-legend">
       <p>
-        <strong>{barTime(bar.time)}</strong>
+        <strong>{bar.start && bar.start !== bar.time ? `${fmtDay(bar.start)} – ` : ""}{barTime(bar.time)}</strong>
         {values.map(([label, v]) => <span key={label}><abbr title={{ A: "Apertura", C: "Cierre" }[label]}>{label}</abbr> {fmtPrice(v)}</span>)}
         {bar.volume != null && <span>Vol {fmtQty(bar.volume)}</span>}
         {picking && <em>Haz clic para elegir este punto</em>}
@@ -72,10 +80,10 @@ function ChartLegend({ bar, events, picking }) {
  * Gráfica de precio con paneles opcionales y tus anotaciones. Se vuelve a dibujar cuando cambian las opciones,
  * pero conserva el acercamiento mientras sean las mismas velas y el mismo rango elegido.
  */
-function PriceChart({ data, overlays, panes, height = 420, drawings = [], selectedDrawing = null, range = 0, onPoint, annotations = null }) {
+function PriceChart({ data, overlays, panes, height = 420, drawings = [], selectedDrawing = null, range = 0, onPoint, annotations = null, type = "candles", focus = null }) {
   const theme = useResolvedTheme();
   const ref = useRef(null);
-  const view = useRef({ candles: null, range: null, logical: null });
+  const view = useRef({ candles: null, range: null, focus: null, logical: null });
   const onPointRef = useRef(onPoint);
   const [hover, setHover] = useState(null);
   useEffect(() => { onPointRef.current = onPoint; }, [onPoint]);
@@ -93,11 +101,15 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
     });
     const candles = data.candles ?? [];
     let priceSeries;
-    if (candles.length && candles[0].open != null) {
-      priceSeries = chart.addSeries(CandlestickSeries, { upColor: p.up, downColor: p.down, borderVisible: false, wickUpColor: p.up, wickDownColor: p.down });
+    if (candles.length && candles[0].open != null && OHLC_TYPES.includes(type)) {
+      priceSeries = type === "bars"
+        ? chart.addSeries(BarSeries, { upColor: p.up, downColor: p.down, thinBars: false })
+        : chart.addSeries(CandlestickSeries, { upColor: p.up, downColor: p.down, borderVisible: false, wickUpColor: p.up, wickDownColor: p.down });
       priceSeries.setData(candles.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
     } else if (candles.length) {
-      priceSeries = chart.addSeries(LineSeries, { color: p.a, lineWidth: 2 });
+      priceSeries = type === "area"
+        ? chart.addSeries(AreaSeries, { lineColor: p.a, lineWidth: 2, topColor: p.grid, bottomColor: "transparent" })
+        : chart.addSeries(LineSeries, { color: p.a, lineWidth: 2 });
       priceSeries.setData(candles.map((c) => ({ time: c.time, value: c.close })));
     }
     const line = (series, color, opts = {}, pane = 0) => {
@@ -116,12 +128,24 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
       const color = drawing.id === selectedDrawing ? p.up : p.b;
       if (drawing.kind === "horizontal" && priceSeries) {
         priceSeries.createPriceLine({ price: Number(drawing.points[0].price), color, lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "Nivel personal" });
+      } else if (drawing.kind === "fib" && priceSeries) {
+        for (const { ratio, price } of fibLevels(drawing.points)) {
+          priceSeries.createPriceLine({ price, color, lineWidth: 1, lineStyle: ratio === 0 || ratio === 1 ? 0 : 2, axisLabelVisible: true, title: `Fib ${+(ratio * 100).toFixed(1)}%` });
+        }
       } else if (drawing.kind === "trend") {
-        line(drawing.points.map((point) => ({ time: point.time, value: Number(point.price) })), color, { lineWidth: 2 });
+        // En velas agrupadas, cada punto va a la vela que contiene su fecha; si ambos caen en la misma no hay línea.
+        const snap = data.interval && data.interval !== "d" ? snapper(candles) : null;
+        const points = drawing.points.map((point) => ({ time: snap ? snap(point.time) : point.time, value: Number(point.price) })).sort((a, b) => (a.time < b.time ? -1 : 1));
+        if (points.every((point) => point.time) && points[0].time !== points[1]?.time) line(points, color, { lineWidth: 2 });
       }
     }
+    // La fecha a la que se pidió ir lleva su propia marca, junto a las de tus datos.
+    const target = focus && candles.length ? barOn(candles, focus.day) : null;
+    const markers = [...(annotations?.markers ?? [])];
+    if (target != null) markers.push({ time: candles[target].time, position: "aboveBar", shape: "arrowDown", color: p.b, text: "Aquí" });
+    markers.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+    if (priceSeries && markers.length) createSeriesMarkers(priceSeries, markers);
     if (priceSeries && annotations) {
-      if (annotations.markers.length) createSeriesMarkers(priceSeries, annotations.markers);
       for (const priceLine of annotations.priceLines) priceSeries.createPriceLine({ axisLabelVisible: true, ...priceLine });
     }
     if (priceSeries) chart.subscribeClick((event) => {
@@ -152,17 +176,20 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
     // Mismas velas y mismo rango: se respeta lo que el usuario acercó o desplazó.
     const scale = chart.timeScale();
     const saved = view.current;
-    if (saved.candles === candles && saved.range === range && saved.logical) scale.setVisibleLogicalRange(saved.logical);
+    if (target != null && (saved.focus !== focus || saved.candles !== candles)) {
+      const half = Math.round((range || 60) / 2);
+      scale.setVisibleLogicalRange({ from: target - half, to: target + half });
+    } else if (saved.candles === candles && saved.range === range && saved.logical) scale.setVisibleLogicalRange(saved.logical);
     else if (range && candles.length) scale.setVisibleLogicalRange({ from: Math.max(0, candles.length - range), to: candles.length - 1 });
     else scale.fitContent();
-    view.current = { candles, range, logical: scale.getVisibleLogicalRange() };
+    view.current = { candles, range, focus, logical: scale.getVisibleLogicalRange() };
     scale.subscribeVisibleLogicalRangeChange((logical) => { if (logical) view.current.logical = logical; });
     const observer = new ResizeObserver(() => chart.applyOptions({ width: box.clientWidth }));
     observer.observe(box);
     return () => { observer.disconnect(); chart.remove(); };
-  }, [data, overlays, panes, height, drawings, selectedDrawing, range, annotations, theme]);
+  }, [data, overlays, panes, height, drawings, selectedDrawing, range, annotations, type, focus, theme]);
   const candles = data?.candles ?? [];
-  const bar = (hover?.candles === candles && hover.bar) || candles[candles.length - 1];
+  const bar = (hover?.candles === candles && hover.bar) || candles[focus ? barOn(candles, focus.day) : candles.length - 1];
   return (
     <div className="chart-frame">
       <ChartLegend bar={bar} events={bar ? annotations?.byTime.get(bar.time) : null} picking={!!onPoint} />
@@ -184,12 +211,16 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
   const [overlays, setOverlays] = useState({ sma: false, ema: true, bollinger: false });
   const [panes, setPanes] = useState({ rsi: true, macd: false, volume: true });
   const [range, setRange] = useState(252);
+  const [interval, setBarInterval] = useState("d");
+  const [chartType, setChartType] = useState("candles");
+  const [focus, setFocus] = useState(null);
   const [drawings, setDrawings] = useState([]);
   const [drawingMode, setDrawingMode] = useState("");
   const [firstPoint, setFirstPoint] = useState(null);
   const [selectedDrawing, setSelectedDrawing] = useState(null);
   const [drawingMessage, setDrawingMessage] = useState("");
   const [manualKind, setManualKind] = useState("horizontal");
+  const [measure, setMeasure] = useState(null); // no se guarda: dos puntos para leer el cambio entre ellos
   const [noteDraft, setNoteDraft] = useState(null);
   const [events, setEvents] = useState(null);
   const [eventsError, setEventsError] = useState("");
@@ -198,11 +229,11 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
   useEffect(() => {
     if (!ticker) return undefined;
     let alive = true;
-    api(`/api/v1/technical/analyze?ticker=${encodeURIComponent(ticker)}&instrument_id=${instrumentId}&days=5000`)
+    api(`/api/v1/technical/analyze?ticker=${encodeURIComponent(ticker)}&instrument_id=${instrumentId}&days=5000&interval=${interval}`)
       .then((d) => { if (alive) setState({ status: "ready", data: d }); })
       .catch((err) => { if (alive && !guard(err)) setState({ status: "error", message: err.message }); });
     return () => { alive = false; };
-  }, [ticker, instrumentId, guard, refreshVersion]);
+  }, [ticker, instrumentId, interval, guard, refreshVersion]);
 
   useEffect(() => {
     if (!instrumentId) return undefined;
@@ -242,7 +273,9 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
   );
   const closeOn = useCallback((day) => {
     const candles = data?.candles ?? [];
-    const found = [...candles].reverse().find((c) => c.time <= day) ?? candles[0];
+    const found = data?.interval && data.interval !== "d"
+      ? candles.find((c) => c.time >= day) ?? candles[candles.length - 1]
+      : [...candles].reverse().find((c) => c.time <= day) ?? candles[0];
     return found ? String(found.close) : "1";
   }, [data]);
 
@@ -254,15 +287,23 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
       setDrawingMessage(kind === "note" ? "Nota guardada." : "Dibujo guardado.");
     } catch (error) { if (!guard(error)) setDrawingMessage(error.message); }
   }, [instrumentId, guard]);
+  const showMeasure = useCallback((points) => {
+    setMeasure({ points, instrumentId });
+    setDrawingMessage("Medición lista: el resultado está bajo el gráfico.");
+  }, [instrumentId]);
   const chartPoint = useCallback((point) => {
     if (drawingMode === "note") { setNoteDraft({ ...point, instrumentId }); setDrawingMessage(`Escribe qué pasó el ${fmtDay(point.time)}.`); }
     if (drawingMode === "horizontal") saveDrawing("horizontal", [point]);
-    if (drawingMode === "trend") {
+    if (drawingMode === "measure") {
+      if (!firstPoint) { setFirstPoint(point); setMeasure(null); setDrawingMessage("Selecciona el punto final."); }
+      else { showMeasure([firstPoint, point]); setDrawingMode(""); setFirstPoint(null); }
+    }
+    if (drawingMode === "trend" || drawingMode === "fib") {
       if (!firstPoint) { setFirstPoint(point); setDrawingMessage("Selecciona el segundo punto en otra fecha."); }
       else if (firstPoint.time === point.time) setDrawingMessage("Elige una fecha distinta para el segundo punto.");
-      else saveDrawing("trend", [firstPoint, point]);
+      else saveDrawing(drawingMode, [firstPoint, point]);
     }
-  }, [drawingMode, firstPoint, saveDrawing, instrumentId]);
+  }, [drawingMode, firstPoint, saveDrawing, showMeasure, instrumentId]);
   async function removeDrawing(id) {
     try { await api(`/api/v1/technical/drawings/${id}`, { method: "DELETE" }); setDrawings((current) => current.filter((d) => d.id !== id)); setSelectedDrawing(null); setDrawingMessage("Dibujo eliminado."); }
     catch (error) { if (!guard(error)) setDrawingMessage(error.message); }
@@ -273,8 +314,9 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
     const kind = form.get("kind");
     if (kind === "note") { saveDrawing("note", [{ time: form.get("date1"), price: closeOn(form.get("date1")) }], form.get("text")); return; }
     const points = [{ time: form.get("date1"), price: form.get("price1") }];
-    if (kind === "trend") points.push({ time: form.get("date2"), price: form.get("price2") });
-    saveDrawing(kind, points);
+    if (kind !== "horizontal") points.push({ time: form.get("date2"), price: form.get("price2") });
+    if (kind === "measure") showMeasure(points);
+    else saveDrawing(kind, points);
   }
   function submitNote(event) {
     event.preventDefault();
@@ -282,7 +324,17 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
     const day = form.get("date");
     saveDrawing("note", [{ time: day, price: closeOn(day) }], form.get("text"));
   }
-  function startMode(mode, message) { setDrawingMode(mode); setFirstPoint(null); setNoteDraft(null); setDrawingMessage(message); }
+  function goToDate(event) {
+    event.preventDefault();
+    setFocus({ day: new FormData(event.currentTarget).get("day"), instrumentId });
+  }
+  function startMode(mode, message) { setMeasure(null); setDrawingMode(mode); setFirstPoint(null); setNoteDraft(null); setDrawingMessage(message); }
+
+  // La medición se dibuja como una línea más mientras está a la vista.
+  const chartDrawings = useMemo(
+    () => (measure && String(measure.instrumentId) === String(instrumentId) ? [...ownDrawings, { id: "medicion", kind: "trend", points: measure.points }] : ownDrawings),
+    [ownDrawings, measure, instrumentId],
+  );
 
   if (!ticker) return <div className="technical-chart-area card empty"><h2>Sin emisoras</h2><p>{symbols === null ? "Cargando…" : "Descarga el historial con refresh_price_history."}</p></div>;
   if (state.status === "loading") return <p className="technical-chart-area" role="status">Cargando…</p>;
@@ -299,9 +351,19 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
       </p>}
       <ChartHead ticker={ticker} currency={currency} data={d} />
       <div className="chart-controls">
-        <div className="segmented" role="group" aria-label="Rango visible">
-          {RANGES.map(([value, label]) => <button key={label} type="button" aria-pressed={range === value} onClick={() => setRange(value)}>{label}</button>)}
+        <div className="segmented" role="group" aria-label="Periodo de cada vela">
+          {INTERVALS.map(([value, label]) => <button key={value} type="button" aria-pressed={interval === value} onClick={() => setBarInterval(value)}>{label}</button>)}
         </div>
+        <div className="segmented" role="group" aria-label="Rango visible">
+          {RANGES.map(([value, label]) => <button key={label} type="button" aria-pressed={range === value} onClick={() => { setRange(value); setFocus(null); }}>{label}</button>)}
+        </div>
+        {d.has_ohlc && <label className="chart-type">Estilo
+          <select value={chartType} onChange={(e) => setChartType(e.target.value)}>{CHART_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        </label>}
+        <form className="chart-goto" onSubmit={goToDate}>
+          <label>Ir a<input key={instrumentId} name="day" type="date" required min={d.candles[0]?.start ?? d.candles[0]?.time} max={d.candles[d.candles.length - 1]?.time} /></label>
+          <button type="submit" className="ghost">Ir</button>
+        </form>
         <div className="chart-toggles" role="group" aria-label="Indicadores">
           {OVERLAYS.map(([k, l, colors]) => (
             <label key={k} className="check"><input type="checkbox" checked={overlays[k]} onChange={(e) => setOverlays({ ...overlays, [k]: e.target.checked })} /> {l}{colors.map((c) => <i key={c} style={{ background: palette()[c] }} aria-hidden="true" />)}</label>
@@ -316,7 +378,10 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
           ))}
         </div>
       </div>
-      <PriceChart data={chartData} overlays={overlays} panes={panes} height={panes.rsi || panes.macd || panes.volume ? 560 : 420} drawings={ownDrawings} selectedDrawing={selectedDrawing} range={range} onPoint={drawingMode ? chartPoint : undefined} annotations={annotations} />
+      <PriceChart data={chartData} overlays={overlays} panes={panes} height={panes.rsi || panes.macd || panes.volume ? 560 : 420} drawings={chartDrawings} selectedDrawing={selectedDrawing} range={range && Math.max(2, Math.round(range / sessionsPerBar(d.interval)))} onPoint={drawingMode ? chartPoint : undefined} type={chartType} focus={focus && sameInstrument(focus.instrumentId) ? focus : null} annotations={annotations} />
+      {measure && sameInstrument(measure.instrumentId) && (
+        <p className="notice" role="status">{describeMeasure(measure.points, d.candles)} <button type="button" className="ghost" onClick={() => { setMeasure(null); setDrawingMessage(""); }}>Quitar medición</button></p>
+      )}
       {noteDraft && sameInstrument(noteDraft.instrumentId) && (
         <form className="technical-drawing-form chart-note-form" onSubmit={submitNote}>
           <label>Fecha<input key={noteDraft.time} name="date" type="date" required defaultValue={noteDraft.time} /></label>
@@ -325,6 +390,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
           <button type="button" className="ghost" onClick={() => startMode("", "")}>Cancelar</button>
         </form>
       )}
+      {d.interval !== "d" && <p className="muted small">Los indicadores del gráfico usan velas {d.interval === "w" ? "semanales" : "mensuales"}. La variación, RSI, ATR, señales y soportes siguen siendo diarios.</p>}
       <section className="chart-events" aria-label="Tus datos sobre el gráfico">
         {eventsError && <p className="error small" role="alert">{eventsError}</p>}
         {summary.length > 0 && <ul className="muted small">{summary.map((line) => <li key={line}>{line}</li>)}</ul>}
@@ -334,7 +400,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
         </p>
         {annotations?.listed.length > 0 && (
           <details>
-            <summary>Eventos en el gráfico ({annotations.listed.length} {annotations.listed.length === 1 ? "día" : "días"})</summary>
+            <summary>Eventos en el gráfico ({annotations.listed.length} {INTERVALS.find(([key]) => key === d.interval)?.[3] ?? "días"})</summary>
             <ul className="chart-event-list">
               {annotations.listed.map(([time, texts]) => <li key={time}><time dateTime={time}>{fmtDay(time)}</time><span>{texts.join(" · ")}</span></li>)}
             </ul>
@@ -348,22 +414,24 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
           <button type="button" className={drawingMode === "note" ? "" : "ghost"} onClick={() => startMode("note", "Haz clic en la vela del día que quieres anotar.")}>Nota en una fecha</button>
           <button type="button" className={drawingMode === "horizontal" ? "" : "ghost"} onClick={() => startMode("horizontal", "Haz clic sobre el gráfico para colocar el nivel.")}>Nivel horizontal</button>
           <button type="button" className={drawingMode === "trend" ? "" : "ghost"} onClick={() => startMode("trend", "Selecciona dos puntos en el gráfico.")}>Línea de tendencia</button>
+          <button type="button" className={drawingMode === "fib" ? "" : "ghost"} onClick={() => startMode("fib", "Selecciona el inicio y el fin del movimiento.")}>Fibonacci</button>
+          <button type="button" className={drawingMode === "measure" ? "" : "ghost"} onClick={() => startMode("measure", "Selecciona el punto inicial.")}>Medir</button>
           {drawingMode && <button type="button" className="ghost" onClick={() => startMode("", "")}>Cancelar</button>}
         </div>
         <p role="status" className="muted small">{drawingMessage}</p>
         <details><summary>Introducir puntos con teclado</summary>
           <form className="technical-drawing-form" onSubmit={submitDrawing}>
-            <label>Tipo<select name="kind" value={manualKind} onChange={(e) => setManualKind(e.target.value)}><option value="note">Nota</option><option value="horizontal">Nivel horizontal</option><option value="trend">Línea de tendencia</option></select></label>
+            <label>Tipo<select name="kind" value={manualKind} onChange={(e) => setManualKind(e.target.value)}><option value="note">Nota</option><option value="horizontal">Nivel horizontal</option><option value="trend">Línea de tendencia</option><option value="fib">Fibonacci</option><option value="measure">Medición (no se guarda)</option></select></label>
             <label>{manualKind === "note" ? "Fecha" : "Fecha inicial"}<input name="date1" type="date" required defaultValue={String(d.as_of)} /></label>
             {manualKind === "note"
               ? <label className="wide">Qué pasó<input name="text" required maxLength={280} /></label>
               : <label>Precio inicial<input name="price1" type="number" min="0.00000001" step="any" required /></label>}
-            {manualKind === "trend" && <><label>Fecha final<input name="date2" type="date" required /></label><label>Precio final<input name="price2" type="number" min="0.00000001" step="any" required /></label></>}
-            <button type="submit">{manualKind === "note" ? "Guardar nota" : "Guardar dibujo"}</button>
+            {manualKind !== "note" && manualKind !== "horizontal" && <><label>Fecha final<input name="date2" type="date" required /></label><label>Precio final<input name="price2" type="number" min="0.00000001" step="any" required /></label></>}
+            <button type="submit">{manualKind === "note" ? "Guardar nota" : manualKind === "measure" ? "Medir" : "Guardar dibujo"}</button>
           </form>
         </details>
         {ownDrawings.length > 0 && <ul className="technical-drawing-list">{ownDrawings.map((drawing) => <li key={drawing.id}>
-          <button type="button" className="ghost" aria-pressed={selectedDrawing === drawing.id} onClick={() => setSelectedDrawing(drawing.id)}>{drawing.kind === "note" ? `Nota del ${fmtDay(drawing.points[0].time)}: ${drawing.text}` : `${drawing.kind === "horizontal" ? "Nivel" : "Tendencia"}: ${drawing.points.map((p) => `${p.time} · ${money(p.price)}`).join(" → ")}`}</button>
+          <button type="button" className="ghost" aria-pressed={selectedDrawing === drawing.id} onClick={() => setSelectedDrawing(drawing.id)}>{drawing.kind === "note" ? `Nota del ${fmtDay(drawing.points[0].time)}: ${drawing.text}` : `${{ horizontal: "Nivel", fib: "Fibonacci" }[drawing.kind] ?? "Tendencia"}: ${drawing.points.map((p) => `${p.time} · ${money(p.price)}`).join(" → ")}`}</button>
           <button type="button" className="ghost" aria-label={`Eliminar dibujo ${drawing.id}`} onClick={() => removeDrawing(drawing.id)}>Eliminar</button>
         </li>)}</ul>}
       </details>

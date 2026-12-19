@@ -20,11 +20,13 @@ const MARKS = {
   NOTE: { position: "aboveBar", shape: "circle", color: "a", text: "N" },
 };
 
-/** Primera vela en o después de la fecha (un evento en fin de semana cae en la siguiente sesión). */
-function snapper(candles) {
+/** Primera vela en o después de la fecha (un evento en fin de semana cae en la siguiente sesión; en velas
+ *  semanales o mensuales, `time` es el último día del periodo y `start` el primero). */
+export function snapper(candles) {
   const times = (candles ?? []).map((c) => c.time);
+  const first = candles?.[0]?.start ?? times[0];
   return (day) => {
-    if (!times.length || day < times[0] || day > times[times.length - 1]) return null;
+    if (!times.length || day < first || day > times[times.length - 1]) return null;
     let lo = 0;
     let hi = times.length - 1;
     while (lo < hi) {
@@ -34,6 +36,28 @@ function snapper(candles) {
     }
     return times[lo];
   };
+}
+
+export const FIB_RATIOS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
+/** Niveles de retroceso entre dos puntos en orden de fecha: 0% en el más reciente y 100% en el anterior. */
+export function fibLevels([start, end]) {
+  const from = Number(start.price);
+  const to = Number(end.price);
+  return FIB_RATIOS.map((ratio) => ({ ratio, price: to - (to - from) * ratio }));
+}
+
+/** Del primer punto elegido al segundo: cambio de precio, porcentaje, velas y días naturales. */
+export function describeMeasure([a, b], candles) {
+  const from = Number(a.price);
+  const to = Number(b.price);
+  const change = to - from;
+  const sign = change > 0 ? "+" : change < 0 ? "−" : "";
+  const position = (day) => candles.findIndex((c) => c.time >= day);
+  const bars = Math.abs(position(b.time) - position(a.time));
+  const days = Math.round(Math.abs(Date.parse(b.time) - Date.parse(a.time)) / 86_400_000);
+  const percent = from ? ` (${sign}${Math.abs((change / from) * 100).toFixed(2)}%)` : "";
+  return `De ${fmtPrice(from)} el ${fmtDay(a.time)} a ${fmtPrice(to)} el ${fmtDay(b.time)}: ${sign}${fmtPrice(Math.abs(change))}${percent}, ${bars} ${bars === 1 ? "vela" : "velas"}, ${days} ${days === 1 ? "día" : "días"}.`;
 }
 
 /** Todo lo que se dibuja a partir de tus datos: marcas por vela, líneas de precio y el texto de cada día. */
@@ -60,7 +84,7 @@ export function buildLayers({ events, drawings, candles, currency, layers, palet
 
   const byTime = new Map();
   const counts = new Map();
-  const first = candles?.[0]?.time;
+  const first = candles?.[0]?.start ?? candles?.[0]?.time;
   let before = 0;
   let after = 0;
   for (const item of items) {

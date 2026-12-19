@@ -552,6 +552,8 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .chart-head dt, .example-plan dt { color: var(--muted); font-size: var(--fs-xs); }
 .chart-head dd, .example-plan dd { margin: 0; font-size: var(--fs-md); font-weight: 650; font-variant-numeric: tabular-nums; }
 .chart-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px; }
+.chart-type, .chart-goto, .chart-goto label { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; }
+.chart-type select, .chart-goto input { width: auto; min-height: 34px; }
 .chart-toggles { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .chart-toggles .check { gap: 6px; min-height: 32px; }
 .chart-toggles i { width: 12px; height: 3px; border-radius: 2px; }

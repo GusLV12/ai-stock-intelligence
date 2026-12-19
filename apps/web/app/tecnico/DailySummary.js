@@ -14,8 +14,9 @@ function fmtCondition(value) {
 
 /** Lo que se consulta primero: precio, variación y los dos indicadores de contexto, sobre el gráfico. */
 export function ChartHead({ ticker, currency, data }) {
-  const { context, freshness: f, candles } = data;
-  const previous = candles?.length > 1 ? Number(candles[candles.length - 2].close) : null;
+  const { context, freshness: f } = data;
+  // Siempre contra la sesión anterior, aunque el gráfico esté en velas semanales o mensuales.
+  const previous = data.previous_close != null ? Number(data.previous_close) : null;
   const change = previous ? (Number(context.last_close) / previous - 1) * 100 : null;
   return (
     <div className="chart-head">
