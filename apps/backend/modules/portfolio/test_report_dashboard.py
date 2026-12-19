@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
 import pytest
@@ -83,3 +83,29 @@ def test_reporte_incompleto_no_muestra_total_parcial_como_total_completo():
     assert result["totals_by_currency"]["USD"]["total_value"] is None
     assert result["totals_by_currency"]["USD"]["cost_basis"] is None
     assert result["unpriced_positions"] == 1
+
+
+def test_un_precio_posterior_actualiza_el_valor_sin_cambiar_cantidades(db):
+    from modules.imports.snapshots import import_snapshot
+    from modules.imports.test_snapshots import AS_OF, ROWS, make_xlsx
+    from modules.instruments.models import Instrument, InstrumentIdentifier
+    from modules.portfolio.dashboard import report_dashboard
+    from modules.pricing.services import record_price
+
+    user = get_user_model().objects.create_user("precios", password="x")
+    account = InvestmentAccount.objects.create(owner=user, name="GBM", broker="GBM_USA")
+    for ticker in ("AAA", "BBB"):
+        ins = Instrument.objects.create(asset_class="STOCK", name=ticker, quantity_scale=8)
+        InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value=ticker)
+    import_snapshot(account, make_xlsx(ROWS), as_of=AS_OF)
+    later = AS_OF + timedelta(days=1)
+    by_ticker = {i.name: i for i in Instrument.objects.all()}
+    record_price(by_ticker["AAA"], D(120), "YAHOO_UNOFFICIAL", later)
+    record_price(by_ticker["BBB"], D("1.90"), "YAHOO_UNOFFICIAL", later)  # 10 veces menos: no se usa
+
+    data = report_dashboard(user)
+    rows = {r["ticker"]: r for r in data["positions"]}
+    assert rows["AAA"]["market_price"] == "120.00" and rows["AAA"]["price_provider"] == "YAHOO_UNOFFICIAL"
+    assert rows["AAA"]["quantity"] == str(ROWS[0][1]) and rows["AAA"]["market_value"] == "89.16"
+    assert rows["BBB"]["market_price"] == "19.00" and rows["BBB"]["price_provider"] == "GBM_REPORT"
+    assert data["prices"]["updated"] == 1

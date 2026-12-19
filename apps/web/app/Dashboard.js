@@ -9,7 +9,7 @@ import GbmImport from "./GbmImport";
 import PositionsTable from "./PositionsTable";
 
 const STALE_HOURS = 48;
-const FX_REFRESH_MS = 5 * 60 * 1000;
+const MARKET_REFRESH_MS = 5 * 60 * 1000;
 
 function Figure({ label, value, sub, tone }) {
   return (
@@ -112,7 +112,11 @@ function DataStatus({ data, requested }) {
   return (
     <p className={`notice ${attention ? "warn" : ""}`} role="status">
       {report
-        ? <><b>Reporte de GBM del {fmtDateTime(report.as_of)}</b>{prices.oldest_age_hours != null && ` (hace ${fmtAge(prices.oldest_age_hours)})`}. No incluye movimientos posteriores ni precios en tiempo real; el libro contable puede diferir.</>
+        ? <><b>Posiciones del reporte de GBM del {fmtDateTime(report.as_of)}</b>{" "}
+          {prices.updated > 0
+            ? `Precios posteriores en ${prices.updated} de ${data.positions.length} emisoras; el más antiguo tiene ${fmtAge(prices.oldest_age_hours)}.`
+            : prices.oldest_age_hours != null && `Precios del reporte, de hace ${fmtAge(prices.oldest_age_hours)}.`}{" "}
+          No incluye movimientos posteriores; el libro contable puede diferir.</>
         : <><b>Libro contable.</b>{" "}
           {requested === "report" && "No hay un reporte GBM único disponible para la otra vista. "}
           {prices.newest_at
@@ -225,7 +229,7 @@ export default function Dashboard() {
     };
   }, [router]);
 
-  // El tipo de cambio se pide al abrir y cada pocos minutos con la pestaña visible; si falla queda el anterior,
+  // El tipo de cambio y los precios se piden al abrir y cada pocos minutos con la pestaña visible; si falla queda el anterior,
   // con su fecha a la vista.
   const ready = state.status === "ready";
   useEffect(() => {
@@ -234,8 +238,11 @@ export default function Dashboard() {
     const refresh = async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        const fx = await api("/api/v1/market/fx/refresh", { method: "POST" });
-        if (!fx.updated || !alive) return;
+        const [fx, prices] = await Promise.all([
+          api("/api/v1/market/fx/refresh", { method: "POST" }),
+          api("/api/v1/market/prices/refresh", { method: "POST" }),
+        ]);
+        if (!(fx.updated || prices.updated) || !alive) return;
         const data = await api(`/api/v1/portfolio/dashboard${source === "report" ? "?source=report" : ""}`);
         if (alive) setState({ status: "ready", data });
       } catch {
@@ -243,7 +250,7 @@ export default function Dashboard() {
       }
     };
     refresh();
-    const timer = setInterval(refresh, FX_REFRESH_MS);
+    const timer = setInterval(refresh, MARKET_REFRESH_MS);
     return () => {
       alive = false;
       clearInterval(timer);

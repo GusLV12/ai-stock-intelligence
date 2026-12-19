@@ -26,7 +26,7 @@ const backendEnv = {
   E2E_BACKEND_PORT: String(BACK),
   DEMO_PASSWORD: DEMO_PASS,
   DJANGO_CSRF_TRUSTED_ORIGINS: `http://localhost:${FRONT}`,
-  FX_AUTO_REFRESH: "0",
+  MARKET_AUTO_REFRESH: "0",
 };
 
 export default defineConfig({

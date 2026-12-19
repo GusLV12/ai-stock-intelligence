@@ -13,6 +13,7 @@ from modules.accounts.models import InvestmentAccount
 from modules.imports.models import PositionSnapshot
 from modules.imports.snapshots import snapshot_cash
 from modules.instruments.models import InstrumentIdentifier
+from modules.pricing.models import MarketPrice
 from modules.pricing.services import FALLBACK_PROVIDERS, latest_fx, latest_price
 
 from .api import _positions_for
@@ -205,6 +206,30 @@ def _instrument(pk):
     return Instrument.objects.get(pk=pk)
 
 
+def _newer_prices(lines, as_of) -> dict:
+    """{ticker: MarketPrice} observados después del reporte. Un símbolo que apunte a dos emisoras no se usa, ni
+    un precio que se aleje más del doble o a la mitad del reportado (posible split o símbolo equivocado)."""
+    found = defaultdict(set)
+    for ident in InstrumentIdentifier.objects.filter(kind="TICKER"):
+        found[ident.value.upper()].add(ident.instrument_id)
+    out = {}
+    for line in lines:
+        ids = found.get(line.ticker.upper(), set())
+        if len(ids) != 1:
+            continue
+        mp = (
+            MarketPrice.objects.filter(instrument_id=next(iter(ids)), observed_at__gt=as_of)
+            .exclude(provider="GBM_REPORT")
+            .first()
+        )
+        if mp is None or mp.price <= 0:
+            continue
+        if line.market_price and not Decimal("0.5") <= mp.price / line.market_price <= 2:
+            continue
+        out[line.ticker] = mp
+    return out
+
+
 def report_dashboard(user, account_ids=None):
     """Vista de una fotografía GBM, sin modificar ni completar el libro contable."""
     query = InvestmentAccount.objects.filter(owner=user, broker=InvestmentAccount.Broker.GBM_USA)
@@ -239,10 +264,20 @@ def report_dashboard(user, account_ids=None):
                 )
 
     active = [line for line in lines if line.quantity > 0]
+    newer = _newer_prices(active, snapshot.as_of)
+
+    def price_of(line):
+        return newer[line.ticker].price if line.ticker in newer else line.market_price
+
+    def observed_of(line):
+        return newer[line.ticker].observed_at if line.ticker in newer else snapshot.as_of
+
     costs_complete = all(line.average_cost is not None for line in active)
-    prices_complete = all(line.market_price is not None for line in active)
+    prices_complete = all(price_of(line) is not None for line in active)
 
     def report_value(line):
+        if line.ticker in newer:
+            return line.quantity * newer[line.ticker].price
         if line.market_value is not None:
             return line.market_value
         return line.quantity * line.market_price if line.market_price is not None else None
@@ -263,12 +298,16 @@ def report_dashboard(user, account_ids=None):
                 "quantity": format(line.quantity.normalize(), "f"),
                 "average_cost": _q(line.average_cost),
                 "cost_basis": _q(cost),
-                "market_price": _q(line.market_price),
+                "market_price": _q(price_of(line)),
                 "market_value": _q(value),
-                "price_provider": "GBM_REPORT" if line.market_price is not None else None,
-                "price_observed_at": snapshot.as_of if line.market_price is not None else None,
-                "price_age_hours": _age_hours(timezone.now(), snapshot.as_of)
-                if line.market_price is not None
+                "price_provider": None
+                if price_of(line) is None
+                else newer[line.ticker].provider
+                if line.ticker in newer
+                else "GBM_REPORT",
+                "price_observed_at": observed_of(line) if price_of(line) is not None else None,
+                "price_age_hours": _age_hours(timezone.now(), observed_of(line))
+                if price_of(line) is not None
                 else None,
                 "unrealized_pnl": _q(profit),
                 "unrealized_pct": _q(profit / cost * 100) if profit is not None and cost else None,
@@ -307,14 +346,17 @@ def report_dashboard(user, account_ids=None):
             "is_fallback": rate.provider in FALLBACK_PROVIDERS,
             "total_value_mxn": _q(total_mxn),
         }
-    has_prices = any(line.market_price is not None for line in active)
+    priced = [row for row in rows if row["price_provider"]]
+    moments = [row["price_observed_at"] for row in priced]
+    providers = sorted({row["price_provider"] for row in priced})
     return {
         "prices": {
-            "providers": ["GBM_REPORT"] if has_prices else [],
-            "uses_fallback": False,
-            "newest_at": snapshot.as_of if has_prices else None,
-            "oldest_at": snapshot.as_of if has_prices else None,
-            "oldest_age_hours": _age_hours(timezone.now(), snapshot.as_of) if has_prices else None,
+            "providers": providers,
+            "uses_fallback": any(p in FALLBACK_PROVIDERS for p in providers),
+            "newest_at": max(moments, default=None),
+            "oldest_at": min(moments, default=None),
+            "oldest_age_hours": _age_hours(timezone.now(), min(moments)) if moments else None,
+            "updated": len(newer),
         },
         "fx": fx,
         "performance": {
@@ -325,14 +367,14 @@ def report_dashboard(user, account_ids=None):
         },
         "totals_by_currency": totals,
         "positions": rows,
-        "unpriced_positions": sum(line.market_price is None for line in active),
+        "unpriced_positions": sum(price_of(line) is None for line in active),
         "report": {
             "as_of": snapshot.as_of,
             "cash_conflict": cash_conflict,
             "previous_as_of": previous.as_of if previous else None,
             "changes": changes,
         },
-        "disclaimer": "Posiciones, precios y costos aproximados del reporte GBM; no incluyen movimientos posteriores. Las variaciones no prueban ventas ni resultados realizados.",
+        "disclaimer": "Posiciones y costos aproximados del reporte GBM; no incluyen movimientos posteriores. Los precios son del reporte o posteriores, según indica cada cifra. Las variaciones no prueban ventas ni resultados realizados.",
     }
 
 

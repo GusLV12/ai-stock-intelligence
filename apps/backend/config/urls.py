@@ -46,7 +46,7 @@ from modules.portfolio.api import (
     TransactionsView,
 )
 from modules.portfolio.dashboard import DashboardView
-from modules.pricing.api import FxRefreshView, FxView, HistoricalFixView, PricesView
+from modules.pricing.api import FxRefreshView, FxView, HistoricalFixView, PriceRefreshView, PricesView
 from modules.quant.api import (
     ExperimentDetailView,
     ExperimentsView,
@@ -169,6 +169,7 @@ urlpatterns = [
     path("api/v1/valuations/<int:pk>", FairValueDetailView.as_view(), name="valuation-detail"),
     path("api/v1/assistant/chat", ChatView.as_view(), name="assistant-chat"),
     path("api/v1/market/prices", PricesView.as_view(), name="market-prices"),
+    path("api/v1/market/prices/refresh", PriceRefreshView.as_view(), name="market-prices-refresh"),
     path("api/v1/market/fx", FxView.as_view(), name="market-fx"),
     path("api/v1/market/fx/refresh", FxRefreshView.as_view(), name="market-fx-refresh"),
     path("api/v1/market/fx/historical-fix", HistoricalFixView.as_view(), name="historical-fix"),

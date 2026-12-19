@@ -14,7 +14,7 @@ URL = "/api/v1/market/fx/refresh"
 @pytest.fixture
 def client(db, monkeypatch):
     monkeypatch.delenv("BANXICO_TOKEN", raising=False)
-    monkeypatch.delenv("FX_AUTO_REFRESH", raising=False)
+    monkeypatch.delenv("MARKET_AUTO_REFRESH", raising=False)
     c = APIClient()
     c.force_authenticate(get_user_model().objects.create_user("ana", password="x"))
     return c
@@ -45,5 +45,18 @@ def test_si_el_proveedor_falla_no_inventa_un_dato(client, monkeypatch):
 
 
 def test_se_puede_apagar(client, monkeypatch):
-    monkeypatch.setenv("FX_AUTO_REFRESH", "0")
+    monkeypatch.setenv("MARKET_AUTO_REFRESH", "0")
     assert client.post(URL).json() == {"updated": False}
+
+
+def test_los_precios_no_se_piden_dos_veces_seguidas(client, monkeypatch):
+    calls = []
+
+    def fake(chain):
+        calls.append(1)
+        return {"updated": ["AAA"], "failed": {}}
+
+    monkeypatch.setattr("modules.pricing.api.refresh_prices", fake)
+    assert client.post("/api/v1/market/prices/refresh").json() == {"updated": 1, "failed": 0}
+    assert client.post("/api/v1/market/prices/refresh").json() == {"updated": 0}
+    assert len(calls) == 1

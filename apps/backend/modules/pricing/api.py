@@ -2,6 +2,7 @@ import os
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from django.core.cache import cache
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound
@@ -12,12 +13,17 @@ from modules.core.requests import as_id
 from modules.instruments.models import Instrument
 
 from .models import FxRate, MarketPrice
-from .providers import BanxicoFixProvider, ProviderError, YahooProvider, reserve_provider
-from .refresh import refresh_fx
+from .providers import BanxicoFixProvider, ProviderError, TwelveDataProvider, YahooProvider, reserve_provider
+from .refresh import refresh_fx, refresh_prices
 from .services import PricingError, latest_fx, latest_price, record_fx, record_price
 
 MANUAL = "MANUAL"  # por API solo se aceptan observaciones manuales: la procedencia no se falsifica
 FX_MIN_INTERVAL = timedelta(minutes=5)
+PRICE_MIN_SECONDS = 300
+
+
+def _auto_refresh() -> bool:
+    return os.getenv("MARKET_AUTO_REFRESH", "1") != "0"
 
 
 def _price_data(mp: MarketPrice):
@@ -113,13 +119,13 @@ class FxView(APIView):
 
 class FxRefreshView(APIView):
     """Trae USD/MXN del momento: Yahoo (casi en tiempo real, no oficial) y, si falla, el FIX de Banxico.
-    Como mucho una consulta cada FX_MIN_INTERVAL; `FX_AUTO_REFRESH=0` la apaga (pruebas)."""
+    Como mucho una consulta cada FX_MIN_INTERVAL; `MARKET_AUTO_REFRESH=0` la apaga (pruebas)."""
 
     def post(self, request):
         recent = FxRate.objects.filter(
             base="USD", quote="MXN", created_at__gte=timezone.now() - FX_MIN_INTERVAL
         ).exclude(provider=MANUAL)
-        if os.getenv("FX_AUTO_REFRESH", "1") == "0" or recent.exists():
+        if not _auto_refresh() or recent.exists():
             return Response({"updated": False})
         chain = [YahooProvider()]
         if token := os.getenv("BANXICO_TOKEN", "").strip():
@@ -128,6 +134,20 @@ class FxRefreshView(APIView):
         if not result["ok"]:
             return Response({"updated": False, "error": "No se pudo consultar el tipo de cambio."})
         return Response({"updated": result["created"], **_fx_data(latest_fx("USD", "MXN"))})
+
+
+class PriceRefreshView(APIView):
+    """Precios del momento de las emisoras con posición: Yahoo (no oficial) y, si falla, Twelve Data.
+    Como mucho una ronda cada PRICE_MIN_SECONDS, también con el mercado cerrado."""
+
+    def post(self, request):
+        if not _auto_refresh() or not cache.add("market-price-refresh", 1, PRICE_MIN_SECONDS):
+            return Response({"updated": 0})
+        chain = [YahooProvider()]
+        if key := os.getenv("TWELVE_DATA_API_KEY", "").strip():
+            chain.append(TwelveDataProvider(key))
+        result = refresh_prices(chain)
+        return Response({"updated": len(result["updated"]), "failed": len(result["failed"])})
 
 
 class HistoricalFixView(APIView):
