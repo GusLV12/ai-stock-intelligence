@@ -19,7 +19,7 @@ from .exports import export_csv, export_json
 from .manual import TYPES as MOVEMENT_TYPES
 from .manual import register_movement, reverse_movement
 from .models import ImportBatch, PositionSnapshot
-from .pending import pending_sales
+from .pending import pending_buys, pending_sales
 from .services import ImportError_, confirm_import, preview_import
 from .snapshots import import_snapshot, reconcile, snapshot_cash
 from .sync import reconcile_cash
@@ -181,7 +181,7 @@ class PendingSnapshotSalesView(APIView):
         account = _own_account(request, request.query_params.get("account"))
         if account.broker != InvestmentAccount.Broker.GBM_USA:
             raise serializers.ValidationError({"account": "Selecciona una cuenta GBM Trading USA."})
-        return Response({"account": account.id, "pending": pending_sales(account)})
+        return Response({"account": account.id, "pending": pending_sales(account) + pending_buys(account)})
 
 
 class DriveWealthPreviewView(APIView):
