@@ -286,7 +286,9 @@ def test_sin_deuda_conocida_el_riesgo_no_se_califica_como_bajo(world):
 def test_as_of_no_usa_precios_ni_valoraciones_posteriores(world):
     user = world[0]
     ins = InstrumentIdentifier.objects.get(kind="TICKER", value="AAA").instrument
-    DailyClose.objects.create(instrument=ins, date=date(2026, 5, 29), close=D(40), currency="USD", provider="P")
+    DailyClose.objects.create(
+        instrument=ins, date=date(2026, 5, 29), close=D(40), currency="USD", provider="P"
+    )
     pasada = next(r for r in run_screen(user, {"as_of": "2026-06-01"})["rows"] if r["ticker"] == "AAA")
     assert D(pasada["metrics"]["price"]) == 40 and pasada["data_refs"]["price"]["provider"] == "P"
     assert pasada["metrics"]["margin_of_safety"] is None and pasada["data_refs"]["valuation_id"] is None

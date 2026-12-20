@@ -96,7 +96,11 @@ def _price_for(instrument, as_of: date | None):
         mp = latest_price(instrument)
         return (mp.price, mp.provider, mp.observed_at) if mp else None
     seen = []
-    mp = MarketPrice.objects.filter(instrument=instrument, observed_at__date__lte=as_of).order_by("-observed_at").first()
+    mp = (
+        MarketPrice.objects.filter(instrument=instrument, observed_at__date__lte=as_of)
+        .order_by("-observed_at")
+        .first()
+    )
     if mp:
         seen.append((mp.price, mp.provider, mp.observed_at))
     for model in (DailyClose, TechnicalClose):  # las dos tablas de cierres, como la pantalla Técnico
