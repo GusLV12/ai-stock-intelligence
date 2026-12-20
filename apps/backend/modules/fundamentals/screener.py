@@ -6,10 +6,12 @@ con el motivo. El ASI Rating son dimensiones visibles, sin puntaje agregado (se 
 datos históricos). Cada resultado conserva de dónde salió cada dato para poder reproducirlo.
 """
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from modules.instruments.models import Instrument, InstrumentIdentifier
+from modules.pricing.history_models import DailyClose
+from modules.pricing.models import MarketPrice
 from modules.pricing.services import latest_price
 from modules.valuations.fair_value import plain
 from modules.valuations.models import Valuation
@@ -87,9 +89,31 @@ def _as_dict(fy) -> dict:
             "current_liabilities", "shares_outstanding", "gross_profit", "revenue"]}  # fmt: skip
 
 
-def _valuation_for(user, instrument, price):
-    """Última valoración guardada del usuario con valor central; el margen se recalcula con el precio ACTUAL."""
-    v = Valuation.objects.filter(user=user, instrument=instrument).order_by("-created_at", "-id").first()
+def _price_for(instrument, as_of: date | None):
+    """(precio, proveedor, momento). Con `as_of`, solo lo observado hasta esa fecha: nunca un precio posterior."""
+    if not as_of:
+        mp = latest_price(instrument)
+        return (mp.price, mp.provider, mp.observed_at) if mp else None
+    seen = []
+    mp = MarketPrice.objects.filter(instrument=instrument, observed_at__date__lte=as_of).order_by("-observed_at").first()
+    if mp:
+        seen.append((mp.price, mp.provider, mp.observed_at))
+    close = DailyClose.objects.filter(instrument=instrument, date__lte=as_of).order_by("-date", "-id").first()
+    if close:
+        seen.append((close.close, close.provider, close.date))
+    return max(seen, key=lambda item: _day(item[2]), default=None)
+
+
+def _day(moment) -> date:
+    return moment.date() if isinstance(moment, datetime) else moment
+
+
+def _valuation_for(user, instrument, price, as_of: date | None):
+    """Última valoración del usuario (hasta `as_of`, si se indica); el margen se recalcula con el precio dado."""
+    qs = Valuation.objects.filter(user=user, instrument=instrument)
+    if as_of:
+        qs = qs.filter(created_at__date__lte=as_of)
+    v = qs.order_by("-created_at", "-id").first()
     if v is None:
         return None
     central = v.output.get("central_value")
@@ -152,6 +176,8 @@ def _ratings(fscore, margin, growth, debt_ratio, current_ratio, coverage, fin_mo
         risk = _rating("Alto", "Deuda/activos > 60% o razón corriente < 1.")
     elif debt_ratio is not None and debt_ratio > Decimal("0.4"):
         risk = _rating("Medio", "Deuda/activos entre 40% y 60%.")
+    elif debt_ratio is None or current_ratio is None:  # «bajo» exige conocer las dos cosas
+        risk = _rating("No evaluable", "Falta el dato de deuda o el de liquidez.")
     else:
         risk = _rating("Bajo", "Deuda y liquidez dentro de rangos holgados.")
 
@@ -191,10 +217,10 @@ def _evaluate_instrument(user, instrument, f, today):
             prev.fiscal_year if prev else None,
         )
 
-    mp = latest_price(instrument)
-    price = mp.price if mp else None
-    price_age = (today - mp.observed_at.date()).days if mp else None
-    valuation = _valuation_for(user, instrument, price)
+    quote = _price_for(instrument, f["as_of"])
+    price = quote[0] if quote else None
+    price_age = (today - _day(quote[2])).days if quote else None
+    valuation = _valuation_for(user, instrument, price, f["as_of"])
     margin = valuation["margin_of_safety"] if valuation else None
     fcf = cur.free_cash_flow
     debt_ratio = _ratio(
@@ -282,7 +308,7 @@ def _evaluate_instrument(user, instrument, f, today):
             "version": cur.version,
             "published_at": cur.published_at,
             "source": cur.source,
-            "price": {"provider": mp.provider, "observed_at": mp.observed_at} if mp else None,
+            "price": {"provider": quote[1], "observed_at": quote[2]} if quote else None,
             "valuation_id": valuation["id"] if valuation else None,
         },
     }

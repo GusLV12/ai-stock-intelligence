@@ -1,6 +1,6 @@
 import csv
 import io
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
 import pytest
@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 from rest_framework.test import APIClient
 
 from modules.instruments.models import Instrument, InstrumentIdentifier
+from modules.pricing.history_models import DailyClose
 from modules.pricing.services import record_price
 from modules.valuations.models import Valuation
 
@@ -268,3 +269,25 @@ def test_csv_neutraliza_formulas():
         and _safe("-5") == "-5"
         and _safe("-x") == "'-x"
     )
+
+
+def test_sin_deuda_conocida_el_riesgo_no_se_califica_como_bajo(world):
+    user = world[0]
+    rows = years("DDD")
+    for row in rows:
+        del row["total_debt"], row["long_term_debt"]
+    make("DDD")
+    import_financials(rows)
+    row = next(r for r in run_screen(user, {})["rows"] if r["ticker"] == "DDD")
+    assert row["ratings"]["risk"]["label"] == "No evaluable"
+
+
+def test_as_of_no_usa_precios_ni_valoraciones_posteriores(world):
+    user = world[0]
+    ins = InstrumentIdentifier.objects.get(kind="TICKER", value="AAA").instrument
+    DailyClose.objects.create(instrument=ins, date=date(2026, 5, 29), close=D(40), currency="USD", provider="P")
+    pasada = next(r for r in run_screen(user, {"as_of": "2026-06-01"})["rows"] if r["ticker"] == "AAA")
+    assert D(pasada["metrics"]["price"]) == 40 and pasada["data_refs"]["price"]["provider"] == "P"
+    assert pasada["metrics"]["margin_of_safety"] is None and pasada["data_refs"]["valuation_id"] is None
+    antes = next(r for r in run_screen(user, {"as_of": "2026-05-01"})["rows"] if r["ticker"] == "AAA")
+    assert antes["metrics"]["price"] is None
