@@ -24,7 +24,7 @@ NON_NEGATIVE = {
     "cash",
     "capex",
 }
-POSITIVE = {"total_assets", "shares_outstanding"}
+POSITIVE = {"total_assets", "shares_outstanding", "adr_ratio"}
 CSV_COLUMNS = ["ticker", "fiscal_year", "period_end", "published_at", "currency", *NUMERIC_FIELDS]
 
 

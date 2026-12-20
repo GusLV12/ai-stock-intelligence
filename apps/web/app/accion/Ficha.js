@@ -100,7 +100,8 @@ export default function Ficha({ ticker }) {
       <h2 id="sheet-multiples">Múltiplos</h2>
       {multiples.reason ? <p className="muted">{multiples.reason}</p> : <>
         <dl className="sales-breakdown">{METRICS.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{multiples[key] == null ? "—" : fmtNumber(multiples[key])}</dd></div>)}</dl>
-        <p className="muted small">Ejercicio {multiples.fiscal_year}, fuente {multiples.source}{multiples.stale ? "; informe atrasado" : ""}.</p></>}
+        <p className="muted small">Ejercicio {multiples.fiscal_year}, fuente {multiples.source}{multiples.stale ? "; informe atrasado" : ""}.</p>
+        {multiples.note && <p className="muted small">{multiples.note}</p>}</>}
     </section>
 
     <section className="card" aria-labelledby="sheet-valuations">

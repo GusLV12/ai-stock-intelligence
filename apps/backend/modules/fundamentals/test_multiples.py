@@ -93,3 +93,12 @@ def test_sin_contacto_no_se_consulta_la_sec(world, monkeypatch):
         "SEC_CONTACT"
         in client.post("/api/v1/fundamentals/multiples/refresh", {}, format="json").json()["reason"]
     )
+
+
+def test_en_un_adr_las_acciones_se_convierten_y_sin_razon_no_se_inventa():
+    # cada ADR son 5 acciones ordinarias: 50 ordinarias = 10 ADR; a 40 por ADR el valor de mercado es 400
+    r = ratios(D(40), {**DATA, "adr_ratio": D(5)}, is_adr=True)
+    assert (r["market_cap"], r["pe"], r["p_b"]) == (D(400), D(4), D("0.80"))
+    sin = ratios(D(40), DATA, is_adr=True)
+    assert all(sin[k] is None for k in ("market_cap", "pe", "ps", "p_fcf", "p_b", "ev_ebitda"))
+    assert sin["net_margin"] == D(10) and sin["roe"] == D(20)

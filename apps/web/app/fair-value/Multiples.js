@@ -66,6 +66,7 @@ export default function Multiples() {
         </div>
       )}
       {ready.length > 0 && <p className="muted small">«—» significa que falta el dato o que la base es negativa. EV/EBITDA y deuda neta solo restan el efectivo, no las inversiones. Si hubo un split después del cierre del ejercicio, el P/E y demás saldrán mal hasta el siguiente informe.</p>}
+      {ready.filter((r) => r.note).map((r) => <p key={r.instrument_id} className="muted small"><strong>{r.ticker}</strong>: {r.note}</p>)}
       {missing.length > 0 && (
         <details>
           <summary>{missing.length} {missing.length === 1 ? "emisora sin múltiplos" : "emisoras sin múltiplos"}</summary>

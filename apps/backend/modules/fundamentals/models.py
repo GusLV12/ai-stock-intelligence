@@ -9,7 +9,7 @@ MONEY = {"max_digits": 38, "decimal_places": 6, "null": True, "blank": True}
 NUMERIC_FIELDS = [
     "revenue", "gross_profit", "operating_income", "net_income", "cfo", "capex", "ebitda",
     "total_assets", "current_assets", "current_liabilities", "long_term_debt", "total_debt", "cash",
-    "shares_outstanding", "equity",
+    "shares_outstanding", "equity", "adr_ratio",
 ]  # fmt: skip
 
 
@@ -40,6 +40,7 @@ class FinancialYear(models.Model):
     cash = models.DecimalField(**MONEY)
     shares_outstanding = models.DecimalField(**MONEY)  # acciones diluidas al cierre del año
     equity = models.DecimalField(**MONEY)  # capital contable de la controladora
+    adr_ratio = models.DecimalField(**MONEY)  # solo ADR: acciones ordinarias que representa cada ADR
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

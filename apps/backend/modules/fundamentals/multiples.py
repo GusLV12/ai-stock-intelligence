@@ -4,6 +4,8 @@ Son cifras ANUALES (último ejercicio), no de los últimos doce meses. Un múlti
 positivo no se calcula: nunca se sustituye por cero. No consulta la red.
 
 * Valor de mercado = precio × acciones diluidas promedio del ejercicio.
+* ADR: `shares_outstanding` son las acciones ordinarias de los estados y se dividen entre `adr_ratio` (ordinarias por
+  ADR). Sin esa razón no hay valor de mercado ni múltiplos que dependan de él.
 * EV = valor de mercado + deuda total − efectivo. No resta inversiones ni suma arrendamientos, interés minoritario
   o preferentes: en empresas con muchas inversiones el EV sale más alto que en otros sitios.
 * ROE = utilidad entre el capital promedio del ejercicio y el anterior (el de cierre si solo hay uno).
@@ -32,8 +34,11 @@ def _average(current, previous):
     return current if previous is None else (current + previous) / 2
 
 
-def ratios(price: Decimal, f: dict) -> dict:
+def ratios(price: Decimal, f: dict, is_adr: bool = False) -> dict:
     shares = f.get("shares_outstanding")
+    if is_adr:  # el precio es por ADR: las acciones ordinarias se convierten a unidades de ADR
+        ratio = f.get("adr_ratio")
+        shares = None if shares is None or not ratio or ratio <= 0 else shares / ratio
     cap = None if shares is None or shares <= 0 else price * shares
     revenue, income, equity, ebitda = (f.get(k) for k in ("revenue", "net_income", "equity", "ebitda"))
     cfo, capex, debt, cash = (f.get(k) for k in ("cfo", "capex", "total_debt", "cash"))
@@ -81,7 +86,8 @@ def for_instrument(instrument, ticker: str) -> dict:
     if currency != fy.currency:
         return {**out, "reason": f"El precio está en {currency} y los estados en {fy.currency}."}
     data = {k: getattr(fy, k) for k in ("revenue", "net_income", "equity", "ebitda", "cfo", "capex",
-                                        "total_debt", "cash", "shares_outstanding")}  # fmt: skip
+                                        "total_debt", "cash", "shares_outstanding", "adr_ratio")}  # fmt: skip
+    is_adr = instrument.asset_class == "ADR"
     previous = next((y for y in years[1:] if y.fiscal_year == fy.fiscal_year - 1), None)
     data["equity_prev"] = previous.equity if previous else None
     return {
@@ -94,5 +100,8 @@ def for_instrument(instrument, ticker: str) -> dict:
         "period_end": fy.period_end,
         "source": fy.source,
         "stale": (date.today() - fy.period_end).days > STALE_DAYS,
-        **{k: None if v is None else str(v) for k, v in ratios(value, data).items()},
+        "note": "Falta adr_ratio (acciones por ADR): sin él no se calculan P/E, P/S, P/FCF, P/B ni EV/EBITDA."
+        if is_adr and not data["adr_ratio"]
+        else None,
+        **{k: None if v is None else str(v) for k, v in ratios(value, data, is_adr).items()},
     }
