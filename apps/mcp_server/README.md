@@ -9,6 +9,8 @@ Expone tu portafolio a clientes MCP (p. ej. Claude Code) por `stdio`. **No puede
 | `portfolio_summary` | `portfolio:read` | Totales por moneda, MXN de referencia, XIRR si es evaluable, procedencia de precios |
 | `list_positions` | `portfolio:read` | Posiciones con precio, proveedor y antigüedad |
 | `get_transactions` | `transactions:read` | Movimientos en un periodo (máx. 366 días, 200 filas) |
+| `get_cash_movements` | `transactions:read` | Dividendos, retenciones, depósitos y retiros del libro, uno por uno (máx. 366 días, 200 filas) |
+| `tax_year_summary` | `tax:read` | Ventas y dividendos de un ejercicio con pendientes y pesos de referencia; no calcula impuestos |
 | `calculate_cagr` | `calculators:run` | CAGR histórico/proyectado, retorno real, FX, TWR y dividendos (solo cálculo; no lee tu cartera) |
 | `calculate_target_buy_price` | `calculators:run` | Precio máximo de compra por rentabilidad objetivo y margen de seguridad |
 | `portfolio_risk` | `portfolio:read` | Volatilidad, caída máxima y correlaciones históricas de las cuentas autorizadas (ventana de 60 a 1830 días) |

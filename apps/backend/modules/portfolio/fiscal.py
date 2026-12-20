@@ -87,7 +87,7 @@ def _in_mxn(sale, disposals, rates) -> dict:
     return {"fx_sale": sold, "net_proceeds_mxn": net, "cost_mxn": cost, "result_mxn": net - cost}
 
 
-def sales_for_year(user, year: int, account_id=None):
+def sales_for_year(user, year: int, account_id=None, account_ids=None):
     """Ventas confirmadas del ejercicio (año calendario en hora de México) con su costo asignado."""
     out = []
     qs = (
@@ -99,6 +99,8 @@ def sales_for_year(user, year: int, account_id=None):
     )
     if account_id is not None:
         qs = qs.filter(account_id=account_id)
+    if account_ids is not None:
+        qs = qs.filter(account_id__in=account_ids)
     rates = FixRates()
     for s in qs.order_by("executed_at", "id"):
         if s.executed_at.astimezone(MX).year != year:
@@ -143,7 +145,7 @@ def sales_for_year(user, year: int, account_id=None):
     return out
 
 
-def _dividends(user, year: int, account_id=None):
+def _dividends(user, year: int, account_id=None, account_ids=None):
     qs = CashEvent.objects.filter(
         account__owner=user,
         status=Transaction.Status.CONFIRMED,
@@ -151,14 +153,18 @@ def _dividends(user, year: int, account_id=None):
     )
     if account_id is not None:
         qs = qs.filter(account_id=account_id)
+    if account_ids is not None:
+        qs = qs.filter(account_id__in=account_ids)
     return [e for e in qs.order_by("occurred_at", "id") if e.occurred_at.astimezone(MX).year == year]
 
 
-def _mxn_summary(user, year, account_id, sales) -> dict:
+def _mxn_summary(user, year, account_id, sales, account_ids=None) -> dict:
     """Totales en pesos; un total incompleto no se muestra."""
     rates = FixRates()
     missing = sum(1 for s in sales if s["result_mxn"] is None)
-    events = [(e, rates.get(e.currency, e.occurred_at)) for e in _dividends(user, year, account_id)]
+    events = [
+        (e, rates.get(e.currency, e.occurred_at)) for e in _dividends(user, year, account_id, account_ids)
+    ]
     missing_events = sum(1 for _, rate in events if rate is None)
 
     def total(key):
@@ -215,8 +221,8 @@ def needed_fix_dates(user, year: int, account_id=None) -> list:
     return sorted({m.astimezone(MX).date() for m in moments if rates.get("USD", m) is None})
 
 
-def year_summary(user, year: int, account_id=None) -> dict:
-    sales = sales_for_year(user, year, account_id)
+def year_summary(user, year: int, account_id=None, account_ids=None) -> dict:
+    sales = sales_for_year(user, year, account_id, account_ids)
     by_cur = defaultdict(lambda: defaultdict(lambda: ZERO))
     for s in sales:
         t = by_cur[s["currency"]]
@@ -231,7 +237,7 @@ def year_summary(user, year: int, account_id=None) -> dict:
         "by_currency": {c: {k: str(v) for k, v in t.items()} for c, t in by_cur.items()},
         "tax_pending_count": len(sales),
         "unreconciled_manual_sales": unreconciled,
-        "mxn": _mxn_summary(user, year, account_id, sales),
+        "mxn": _mxn_summary(user, year, account_id, sales, account_ids),
         "warning": (
             "Resumen contable en moneda original. No es ganancia fiscal ni ISR; requiere "
             "revisión de un contador. El art. 129 de la LISR (criterio SAT 37/ISR/N) usa costo promedio "

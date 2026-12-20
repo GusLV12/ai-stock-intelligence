@@ -11,7 +11,7 @@ from modules.accounts.models import InvestmentAccount
 from modules.fundamentals.screen_models import ScreenRun
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.models import Transaction
-from modules.portfolio.services import record_buy
+from modules.portfolio.services import record_buy, record_cash_event, record_sell
 from modules.pricing.history_models import DailyClose
 from modules.pricing.services import record_price
 
@@ -155,3 +155,26 @@ def _key(cred):
         _new, key = mk(cred.owner, f"k{cred.id}", cred.scopes, list(cred.accounts.all()))
         _KEYS[cred.id] = key
     return _KEYS[cred.id]
+
+
+def test_fiscal_y_efectivo_respetan_cuentas_y_permiso(mundo):
+    user, a1, a2, ins, _ = mundo
+    when = T0 + timedelta(days=40)
+    for account, qty in ((a1, D(1)), (a2, D(10))):
+        record_sell(account=account, instrument=ins, quantity=qty, price=D(130), executed_at=when)
+        record_cash_event(
+            account=account, kind="DIVIDEND", instrument=ins, amount=qty, occurred_at=when + timedelta(days=1)
+        )
+    cred, key = create_credential(user, "f", ["tax:read", "transactions:read"], [a1])
+
+    tax = run_tool(key, "tax_year_summary", "tax:read", tools.tax_year_summary, {"year": 2026})
+    assert (tax["sales_count"], tax["mxn"]["dividend_events"]) == (1, 1)  # la otra cuenta no aparece
+    assert D(tax["by_currency"]["USD"]["realized_pnl_book"]) == 30
+    cash = tools.get_cash_movements(cred, "2026-01-01", "2026-12-31")
+    assert [(m["account"], m["kind"], m["amount"]) for m in cash["movements"]] == [("GBM", "DIVIDEND", "1")]
+
+    _, other = create_credential(user, "p", ["portfolio:read"], [a1])
+    with pytest.raises(McpPermissionError):
+        run_tool(other, "tax_year_summary", "tax:read", tools.tax_year_summary, {"year": 2026})
+    with pytest.raises(McpError):
+        tools.tax_year_summary(cred, 1999)

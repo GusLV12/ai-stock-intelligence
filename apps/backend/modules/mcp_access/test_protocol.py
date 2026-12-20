@@ -80,7 +80,7 @@ def test_descubrimiento_solo_lectura(env):
 
     tools = run(env, env["ro"], go)
     assert {t.name for t in tools} == {
-        "portfolio_summary", "list_positions", "get_transactions", "calculate_cagr", "calculate_target_buy_price",
+        "portfolio_summary", "list_positions", "get_transactions", "get_cash_movements", "tax_year_summary", "calculate_cagr", "calculate_target_buy_price",
         "portfolio_risk", "simulate_portfolio", "screen_undervalued_stocks", "technical_analysis",
     }  # fmt: skip
     assert all(t.annotations and t.annotations.read_only_hint for t in tools)

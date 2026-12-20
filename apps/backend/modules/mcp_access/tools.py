@@ -15,7 +15,8 @@ from modules.intelligence.shocks import ShockError
 from modules.intelligence.shocks_api import scenario_report
 from modules.portfolio.dashboard import build_dashboard, cash_flows, report_dashboard
 from modules.portfolio.documented import covered_pdf_trades
-from modules.portfolio.models import Transaction
+from modules.portfolio.fiscal import sales_for_year, year_summary
+from modules.portfolio.models import CashEvent, Transaction
 from modules.technical.api import _bars_for, _find_instrument, _freshness
 from modules.technical.signals import SignalError, analyze
 from modules.valuations.fair_value import plain
@@ -93,16 +94,21 @@ def _parse_day(raw: str | None, name: str, end_of_day: bool = False) -> datetime
     return day + timedelta(days=1) - timedelta(microseconds=1) if end_of_day else day
 
 
-def get_transactions(cred, start: str | None = None, end: str | None = None, limit: int = 50) -> dict:
+def _period(start: str | None, end: str | None, limit, default_days: int) -> tuple[datetime, datetime]:
     if not 1 <= int(limit) <= MAX_TX:
         raise McpError(f"limit debe estar entre 1 y {MAX_TX}.")
     now = timezone.now()
     end_dt = _parse_day(end, "end", end_of_day=True) or now
-    start_dt = _parse_day(start, "start") or (end_dt - timedelta(days=90))
+    start_dt = _parse_day(start, "start") or (end_dt - timedelta(days=default_days))
     if start_dt > end_dt:
         raise McpError("start no puede ser posterior a end.")
     if (end_dt - start_dt).days > MAX_SPAN_DAYS:
         raise McpError(f"El periodo no puede exceder {MAX_SPAN_DAYS} días.")
+    return start_dt, end_dt
+
+
+def get_transactions(cred, start: str | None = None, end: str | None = None, limit: int = 50) -> dict:
+    start_dt, end_dt = _period(start, end, limit, 90)
     account_ids = allowed_account_ids(cred)
     qs = (
         Transaction.objects.filter(
@@ -144,6 +150,57 @@ def get_transactions(cred, start: str | None = None, end: str | None = None, lim
     return {"period": {"start": start_dt.isoformat(), "end": end_dt.isoformat()},
             "transactions": transactions[: int(limit)],
             "disclaimer": "Operaciones documentadas; las históricas no se sumaron al libro. " + DISCLAIMER}  # fmt: skip
+
+
+def get_cash_movements(cred, start: str | None = None, end: str | None = None, limit: int = 50) -> dict:
+    """Dividendos, retenciones, depósitos y retiros del libro, uno por uno. No es un saldo de efectivo."""
+    start_dt, end_dt = _period(start, end, limit, MAX_SPAN_DAYS)
+    events = (
+        CashEvent.objects.filter(
+            account_id__in=allowed_account_ids(cred),
+            status=Transaction.Status.CONFIRMED,
+            occurred_at__gte=start_dt,
+            occurred_at__lte=end_dt,
+        )
+        .select_related("instrument", "account")
+        .order_by("-occurred_at", "-id")
+    )
+    total = events.count()
+    return {
+        "period": {"start": start_dt.isoformat(), "end": end_dt.isoformat()},
+        "movements": [
+            {
+                "date": e.occurred_at.isoformat(),
+                "account": e.account.name,
+                "kind": e.kind,
+                "instrument": e.instrument.name if e.instrument else None,
+                "amount": format(e.signed_amount.normalize(), "f"),
+                "currency": e.currency,
+            }
+            for e in events[: int(limit)]
+        ],
+        "total_in_period": total,
+        "disclaimer": "Solo lo anexado al libro; no es un saldo de efectivo. " + DISCLAIMER,
+    }
+
+
+def tax_year_summary(cred, year: int) -> dict:
+    """Ventas y dividendos de un ejercicio (año en hora de México), con sus pendientes. No calcula impuestos."""
+    try:
+        year = int(year)
+    except (TypeError, ValueError):
+        raise McpError("year debe ser un entero.") from None
+    if not 2000 <= year <= timezone.localdate().year:
+        raise McpError("year debe estar entre 2000 y el año en curso.")
+    ids = allowed_account_ids(cred)
+    summary = year_summary(cred.owner, year, account_ids=ids)
+    sales = sales_for_year(cred.owner, year, account_ids=ids)
+    return {
+        **plain(summary),
+        "sales": plain(sales[-MAX_TX:]),
+        "sales_truncated": len(sales) > MAX_TX,
+        "disclaimer_mcp": "Resumen contable preliminar; no es ganancia fiscal, impuesto ni asesoría.",
+    }
 
 
 CALC_ERRORS = (CalcError, TypeError, ValueError, KeyError, AttributeError)

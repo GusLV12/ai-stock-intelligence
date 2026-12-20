@@ -115,6 +115,24 @@ async def get_transactions(start: str | None = None, end: str | None = None, lim
 
 
 @mcp.tool(annotations=READ_ONLY)
+async def get_cash_movements(start: str | None = None, end: str | None = None, limit: int = 50) -> dict:
+    """Dividendos, retenciones, depósitos y retiros del libro, uno por uno (no es un saldo de efectivo).
+    start y end son fechas ISO 8601 (por defecto, los últimos 366 días, que es también el máximo) y limit va
+    de 1 a 200. Scope: transactions:read."""
+    return await _call(
+        "get_cash_movements", "transactions:read", tools.get_cash_movements, start=start, end=end, limit=limit
+    )
+
+
+@mcp.tool(annotations=READ_ONLY)
+async def tax_year_summary(year: int) -> dict:
+    """Ventas de un ejercicio con costo FIFO, resultado en moneda original y en pesos de referencia (FIX),
+    dividendos, retenciones y pendientes de revisión. No calcula impuestos ni ganancia fiscal.
+    Solo cuentas autorizadas. Scope: tax:read."""
+    return await _call("tax_year_summary", "tax:read", tools.tax_year_summary, year=year)
+
+
+@mcp.tool(annotations=READ_ONLY)
 async def calculate_cagr(mode: str, params: dict) -> dict:
     """Calculadoras de rendimiento. mode: historical (initial, final, years | start_date, end_date), projected
     (buy_price, fundamental_initial, growth, years, exit_multiple, dilution?, dividends_per_share?, scenarios?),
