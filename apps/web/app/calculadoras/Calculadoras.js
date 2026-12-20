@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, apiDownload, ApiError, pctToDecimal as pct } from "../lib/api";
+import Comparar from "./Comparar";
 
 const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
 const list = (v) => String(v ?? "").split(/[,\s]+/).filter(Boolean).map((x) => x.replace(",", "."));
@@ -111,6 +112,14 @@ export default function Calculadoras() {
   const [mode, setMode] = useState("historical");
   const [state, setState] = useState({ status: "idle" });
   const [last, setLast] = useState(null);
+  const [cases, setCases] = useState([]);
+  const [count, setCount] = useState(0);
+
+  function keep() {
+    const id = count + 1;
+    setCount(id);
+    setCases((old) => [...old, { id, name: `Caso ${id}`, label: MODES[last.mode].label, body: last.body, result: state.data.result }]);
+  }
 
   async function onSubmit(e) {
     e.preventDefault();
@@ -210,11 +219,13 @@ export default function Calculadoras() {
         <div className="row-actions">
           <button type="submit" disabled={state.status === "loading"}>{state.status === "loading" ? "Calculando…" : "Calcular"}</button>
           {state.status === "ready" && <button type="button" className="ghost" onClick={exportCsv}>Exportar hipótesis (CSV)</button>}
+          {state.status === "ready" && <button type="button" className="ghost" onClick={keep} disabled={cases.length >= 8}>Agregar a la comparación</button>}
         </div>
       </form>
 
       {state.status === "error" && <p role="alert" className="error">{state.message}</p>}
       {state.status === "ready" && <Result mode={mode} data={state.data} />}
+      <Comparar cases={cases} onRemove={(id) => setCases((old) => old.filter((c) => c.id !== id))} onClear={() => setCases([])} />
     </main>
   );
 }
