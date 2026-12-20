@@ -38,7 +38,7 @@ def test_respaldo_cifrado_se_restaura_con_los_mismos_datos(datos, tmp_path):
     out = bk.create_backup(tmp_path / "bk", KEY, now=datetime(2026, 11, 15, 12, 0, tzinfo=UTC))
     assert out.name == "asi-backup-20261115T120000Z.asibak" and out.read_bytes().startswith(bk.MAGIC)
     assert (
-        b"ana" not in out.read_bytes() and b"SQLite" not in out.read_bytes()
+        b"auth_user" not in out.read_bytes() and b"SQLite" not in out.read_bytes()
     )  # cifrado: no se lee nada a simple vista
     res = bk.verify_backup(out, KEY)
     assert res["ok"] is True and res["problems"] == [] and res["rows"] > 10 and res["migrations"] > 20
