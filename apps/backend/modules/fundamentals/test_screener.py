@@ -12,6 +12,7 @@ from rest_framework.test import APIClient
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.pricing.history_models import DailyClose
 from modules.pricing.services import record_price
+from modules.technical.models import TechnicalClose
 from modules.valuations.models import Valuation
 
 from .screen_models import ScreenRun
@@ -291,3 +292,12 @@ def test_as_of_no_usa_precios_ni_valoraciones_posteriores(world):
     assert pasada["metrics"]["margin_of_safety"] is None and pasada["data_refs"]["valuation_id"] is None
     antes = next(r for r in run_screen(user, {"as_of": "2026-05-01"})["rows"] if r["ticker"] == "AAA")
     assert antes["metrics"]["price"] is None
+
+
+def test_as_of_toma_el_cierre_mas_reciente_de_cualquiera_de_las_dos_tablas(world):
+    user = world[0]
+    ins = InstrumentIdentifier.objects.get(kind="TICKER", value="AAA").instrument
+    for model, day, price in ((DailyClose, date(2026, 4, 1), 30), (TechnicalClose, date(2026, 5, 29), 45)):
+        model.objects.create(instrument=ins, date=day, close=D(price), currency="USD", provider="P")
+    row = next(r for r in run_screen(user, {"as_of": "2026-06-01"})["rows"] if r["ticker"] == "AAA")
+    assert D(row["metrics"]["price"]) == 45
