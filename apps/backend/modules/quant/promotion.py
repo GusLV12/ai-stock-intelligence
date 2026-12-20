@@ -10,7 +10,7 @@ recomendación de inversión ni autoriza operar. El veredicto sale de reglas fij
 - Valor frente a lo simple: supera al mejor baseline en Rank IC de prueba.
 - Valor económico: rendimiento neto de costos superior al del universo en partes iguales con el mismo rebalanceo.
 - Pruebas múltiples: cada experimento adicional sobre los mismos datos aumenta la probabilidad de un falso positivo;
-  el umbral de t se endurece con una corrección tipo Bonferroni según los intentos previos sobre el mismo conjunto."""
+  el umbral de t se endurece con una corrección tipo Bonferroni según los intentos del último año con el mismo horizonte."""
 
 from dataclasses import asdict, dataclass
 from statistics import NormalDist
@@ -32,7 +32,7 @@ class Criteria:
 
 
 def required_t(base: float, trials: int) -> float:
-    """t mínimo con corrección por `trials` intentos sobre los mismos datos (Bonferroni bilateral al 5 %)."""
+    """t mínimo con corrección por `trials` intentos (Bonferroni bilateral al 5 %)."""
     return max(base, NormalDist().inv_cdf(1 - 0.025 / max(trials, 1)))
 
 

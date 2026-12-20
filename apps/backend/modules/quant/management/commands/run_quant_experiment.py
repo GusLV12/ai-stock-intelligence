@@ -44,7 +44,7 @@ class Command(BaseCommand):
             raise CommandError(str(exc)) from exc
         r = e.result
         self.stdout.write(
-            f"Experimento #{e.id} · datos {e.dataset_hash[:10]} · resultado {e.result_hash[:10]} · intento {e.trials} sobre estos datos"
+            f"Experimento #{e.id} · datos {e.dataset_hash[:10]} · resultado {e.result_hash[:10]} · intento {e.trials} del último año con este horizonte"
         )
         sp = r["meta"]["split"]
         self.stdout.write(

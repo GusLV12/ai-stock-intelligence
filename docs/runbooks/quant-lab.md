@@ -36,7 +36,7 @@ Veredictos: `PROMOVER_A_SEGUIMIENTO`, `NO_PROMOVIDO`, `DATOS_INSUFICIENTES`.
 | Fechas de prueba | ≥ 60 |
 | Emisoras en el universo | ≥ 20 |
 | Rank IC medio en prueba | ≥ 0.02 |
-| t con muestra efectiva | ≥ 2.0, endurecido con Bonferroni según los intentos previos sobre los mismos datos |
+| t con muestra efectiva | ≥ 2.0, endurecido con Bonferroni según los intentos del último año con el mismo horizonte |
 | Fechas con IC positivo | ≥ 55 % |
 | Rank IC en validación | > 0 |
 | Supera al mejor baseline (Rank IC prueba) | sí |
@@ -46,7 +46,7 @@ Veredictos: `PROMOVER_A_SEGUIMIENTO`, `NO_PROMOVIDO`, `DATOS_INSUFICIENTES`.
 
 Si faltan fechas o emisoras, el veredicto es `DATOS_INSUFICIENTES` y no se interpreta nada más. "Promover" solo
 significa seguimiento (paper trading, más datos), nunca operar. El candidato se elige **solo con la validación**; la
-prueba no retroalimenta ninguna decisión. Cada experimento adicional sobre los mismos datos cuenta como un intento y sube
+prueba no retroalimenta ninguna decisión. Cada experimento del último año con el mismo horizonte cuenta como un intento (aunque hayan llegado cierres nuevos) y sube
 el umbral de t; los experimentos son inmutables, así que el historial de intentos no se puede maquillar.
 
 ## Cómo usarlo

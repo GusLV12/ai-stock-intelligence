@@ -7,6 +7,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.db import models
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from modules.instruments.models import Instrument, InstrumentIdentifier
@@ -104,8 +105,24 @@ def test_contar_intentos_sobre_los_mismos_datos(ctx):
     c, _ = ctx
     sembrar()
     assert post(c).json()["trials"] == 1
-    assert post(c, {"seed": 4}).json()["trials"] == 2  # misma base de datos y horizonte: segundo intento
-    assert post(c, {"horizon": 5}).json()["trials"] == 1  # otro horizonte es otro conjunto de datos
+    assert post(c, {"seed": 4}).json()["trials"] == 2  # mismo horizonte: segundo intento
+    assert post(c, {"horizon": 5}).json()["trials"] == 1  # otro horizonte se cuenta aparte
+
+
+def test_un_cierre_nuevo_no_reinicia_el_conteo_y_lo_de_hace_mas_de_un_ano_ya_no_cuenta(ctx):
+    c, _ = ctx
+    sembrar()
+    first = post(c).json()
+    last = DailyClose.objects.order_by("date").last()
+    DailyClose.objects.create(
+        instrument=last.instrument, date=last.date + timedelta(days=1), close=D(500),
+        currency="USD", provider=last.provider,
+    )  # fmt: skip
+    second = post(c).json()
+    assert second["dataset_hash"] != first["dataset_hash"] and second["trials"] == 2
+    old = timezone.now() - timedelta(days=366)
+    QuantExperiment.objects.filter(pk=first["id"]).update(created_at=old)
+    assert post(c).json()["trials"] == 2  # solo cuenta el segundo, más este
 
 
 def test_verificar_reproducibilidad_y_deteccion_de_datos_cambiados(ctx):

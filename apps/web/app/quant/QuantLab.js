@@ -123,7 +123,7 @@ function Detail({ id, onVerified }) {
             </tbody>
           </table>
         </div>
-        <p className="muted small">Base de retorno: {(r.meta.return_basis?.raw ?? 0) === 0 ? "dividendos reinvertidos (cierre ajustado)" : `${r.meta.return_basis?.raw} de ${r.meta.universe.length} emisoras sin ajuste por dividendos`}. Intento {d.trials} sobre estos mismos datos: el umbral de t se endurece con cada intento adicional (pruebas múltiples).</p>
+        <p className="muted small">Base de retorno: {(r.meta.return_basis?.raw ?? 0) === 0 ? "dividendos reinvertidos (cierre ajustado)" : `${r.meta.return_basis?.raw} de ${r.meta.universe.length} emisoras sin ajuste por dividendos`}. Intento {d.trials} con este horizonte en los últimos 12 meses: el umbral de t se endurece con cada intento adicional (pruebas múltiples).</p>
         </details>
       </div>
 

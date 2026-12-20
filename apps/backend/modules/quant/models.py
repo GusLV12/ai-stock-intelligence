@@ -28,7 +28,8 @@ class QuantExperiment(models.Model):
     quant_version = models.CharField(max_length=20)
     candidate = models.CharField(max_length=20)
     verdict = models.CharField(max_length=30)
-    trials = models.PositiveIntegerField(default=1)  # intentos sobre estos mismos datos, contando este
+    # intentos del último año con este horizonte, contando este
+    trials = models.PositiveIntegerField(default=1)
     result = models.JSONField()
 
     class Meta:

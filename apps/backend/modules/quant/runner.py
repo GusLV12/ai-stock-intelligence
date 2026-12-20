@@ -63,20 +63,6 @@ def _by_date(rows, scores):
     return out
 
 
-def panel_hash(series: dict, config: dict) -> str:
-    """Huella del conjunto de datos que usaría el experimento (sirve para contar intentos previos sobre los mismos datos)."""
-    try:
-        panel = build_panel(
-            series,
-            int(config.get("horizon", 20)),
-            int(config.get("delay", 1)),
-            int(config.get("min_names", 5)),
-        )
-    except DatasetError as exc:
-        raise ExperimentError(str(exc)) from exc
-    return dataset_hash(panel)
-
-
 def _fit_models(models, train, valid, predict, seed, horizon, ctx=None):
     """Ajusta cada modelo con `train`, elige hiperparámetros con `valid` y puntúa cada conjunto de `predict`
     ({nombre: filas}). Devuelve {modelo: {"scores": {nombre: [...]}, "info": {...}}} o {"unavailable": ...}."""
