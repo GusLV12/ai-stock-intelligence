@@ -209,3 +209,15 @@ def test_plan_entradas_invalidas(kw, msg):
     args = {"entry": D(100), "stop": D(98), "target": D(104), "capital": D(10000), "risk_budget": D(50), **kw}
     with pytest.raises(PlanError, match=msg):
         evaluate(**args)
+
+
+def test_la_comision_reduce_el_tamano_en_lugar_de_bloquear_el_plan():
+    r = evaluate(D(100), D(90), D(130), D(10000), commission_per_trade=D(5))
+    assert (r["verdict"], r["shares"], r["risk_total"]) == ("PASS", D(9), D(100))  # 9×10 + 2×5 = 1 % de 10 000
+    caro = evaluate(D(100), D(90), D(130), D(10000), commission_per_trade=D(60))
+    assert caro["shares"] == 0 and "size" in caro["blocked_by"]
+
+
+def test_el_deslizamiento_tambien_recorta_la_ganancia_neta():
+    r = evaluate(D(100), D(90), D(130), D(10000), slippage_pct=D(2))
+    assert round(r["reward_risk_net"], 3) == round((D("127.4") - D(102)) / (D(102) - D("88.2")), 3)

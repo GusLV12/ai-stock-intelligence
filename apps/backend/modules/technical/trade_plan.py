@@ -58,13 +58,15 @@ def evaluate(
         raise PlanError("El presupuesto de riesgo debe ser mayor que cero.")
 
     q = Decimal(1).scaleb(-shares_scale)
-    shares_by_risk = (budget / eff_risk_ps).quantize(q, rounding=ROUND_DOWN)
-    shares_by_capital = (capital / eff_entry).quantize(q, rounding=ROUND_DOWN)
+    # Las comisiones salen del mismo presupuesto y del mismo capital: se descuentan antes de dimensionar.
+    shares_by_risk = (max(budget - 2 * commission_per_trade, ZERO) / eff_risk_ps).quantize(q, rounding=ROUND_DOWN)
+    shares_by_capital = (max(capital - commission_per_trade, ZERO) / eff_entry).quantize(q, rounding=ROUND_DOWN)
     shares = min(shares_by_risk, shares_by_capital)
     limited_by = "capital" if shares_by_capital < shares_by_risk else "riesgo"
     position_value = shares * entry
-    risk_total = shares * eff_risk_ps + 2 * commission_per_trade
-    reward_total = shares * reward_ps - 2 * commission_per_trade
+    commissions = 2 * commission_per_trade if shares > 0 else ZERO
+    risk_total = shares * eff_risk_ps + commissions
+    reward_total = shares * (target * (1 - slip) - eff_entry) - commissions  # también se sale peor al ganar
     rr = reward_ps / risk_ps
     eff_rr = reward_total / risk_total if risk_total > 0 else None
 
