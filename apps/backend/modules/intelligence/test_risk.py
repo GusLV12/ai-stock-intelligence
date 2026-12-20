@@ -13,6 +13,7 @@ from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.services import record_buy
 from modules.pricing.history_models import DailyClose
 from modules.pricing.services import record_price
+from modules.technical.models import TechnicalClose
 
 from . import risk
 
@@ -216,7 +217,7 @@ def test_riesgo_agrega_pesos_de_cuentas_repetidas(held, monkeypatch):
     other = InvestmentAccount.objects.create(owner=user, name="Segunda", broker="GBM_USA")
     record_buy(account=other, instrument=instruments["AAA"], quantity=D(2), price=D(100), executed_at=datetime(2026, 1, 1, tzinfo=UTC))
     captured = {}
-    monkeypatch.setattr(risk_api, "_series_for", lambda *args: {})
+    monkeypatch.setattr(risk_api, "_series_for", lambda *args: ({}, []))
     def analyze(series, weights):
         captured.update(weights)
         return {"assets": {}, "warnings": []}
@@ -278,6 +279,33 @@ def test_api_sin_posiciones_y_autenticacion(held):
     otro = get_user_model().objects.create_user("beto", password="x")
     assert client_for(otro).get("/api/v1/portfolio/risk").json()["evaluable"] is False
     assert APIClient().get("/api/v1/portfolio/risk").status_code in (401, 403)
+
+
+def test_el_riesgo_usa_las_velas_recientes_de_tecnico(held):
+    ins = InstrumentIdentifier.objects.get(kind="TICKER", value="AAA").instrument
+    today = date.today()
+    rows = lambda model, days: model.objects.bulk_create(
+        model(instrument=ins, date=today - timedelta(days=d), close=D(100 + d % 7), currency="USD", provider="P")
+        for d in days
+    )
+    rows(DailyClose, range(40, 120))
+    rows(TechnicalClose, range(40))
+    data = client_for(held[0]).get("/api/v1/portfolio/risk?window_days=365").json()
+    assert data["assets"]["AAA"]["to"] == today.isoformat()
+    assert data["assets"]["AAA"]["observations"] == 119
+    assert data["providers"] == ["P"]
+
+
+def test_el_riesgo_no_acorta_la_ventana_por_un_proveedor_con_poco_historial(held):
+    ins = InstrumentIdentifier.objects.get(kind="TICKER", value="AAA").instrument
+    today = date.today()
+    for model, provider, days in ((DailyClose, "LARGO", 200), (TechnicalClose, "CORTO", 40)):
+        model.objects.bulk_create(
+            model(instrument=ins, date=today - timedelta(days=d), close=D(100 + d % 7), currency="USD", provider=provider)
+            for d in range(days)
+        )
+    data = client_for(held[0]).get("/api/v1/portfolio/risk?window_days=365").json()
+    assert (data["assets"]["AAA"]["observations"], data["providers"]) == (199, ["LARGO"])
 
 
 def test_los_cierres_se_redondean_a_4_decimales():

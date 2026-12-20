@@ -1,4 +1,4 @@
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 
@@ -7,7 +7,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modules.pricing.history_models import DailyClose
+from modules.technical.api import _bulk_bars_for
 from modules.valuations.fair_value import plain
 
 from . import risk
@@ -17,16 +17,15 @@ MIN_WINDOW, MAX_WINDOW, DEFAULT_WINDOW = 60, 1830, 365
 
 
 def _series_for(instrument_ids, since):
-    """Cierres por instrumento desde `since`; si hay varios proveedores se usa el que más datos aporta."""
-    rows = DailyClose.objects.filter(instrument_id__in=instrument_ids, date__gte=since).order_by("date")
-    per = defaultdict(lambda: defaultdict(list))
-    for r in rows:
-        per[r.instrument_id][r.provider].append((r.date, float(r.close)))
-    out = {}
-    for ins_id, by_provider in per.items():
-        provider = max(by_provider, key=lambda p: len(by_provider[p]))
-        out[ins_id] = by_provider[provider]
-    return out
+    """Cierres desde `since`, uniendo las mismas tablas que la pantalla Técnico. Aquí, entre proveedores al día,
+    gana el de historial más largo: la ventana no se acorta. Devuelve las series y los proveedores usados."""
+    series, providers = {}, set()
+    for ins_id, (bars, provider) in _bulk_bars_for(instrument_ids, MAX_WINDOW, prefer_technical=False).items():
+        rows = [(bar["date"], bar["close"]) for bar in bars if bar["date"] >= since]
+        if rows:
+            series[ins_id] = rows
+            providers.add(provider)
+    return series, sorted(providers)
 
 
 def risk_report(user, window: int, account_ids=None) -> dict:
@@ -47,7 +46,7 @@ def risk_report(user, window: int, account_ids=None) -> dict:
             ticker_ids[h.ticker].add(h.instrument_id)
     ambiguous = {ticker for ticker, ids in ticker_ids.items() if len(ids) > 1}
     by_instrument = {pk: h for pk, h in by_instrument.items() if h.ticker not in ambiguous}
-    raw_series = _series_for(list(by_instrument), since)
+    raw_series, providers = _series_for(list(by_instrument), since)
     series = {by_instrument[i].ticker: bars for i, bars in raw_series.items()}
     totals = defaultdict(Decimal)
     for h in holdings:
@@ -64,7 +63,7 @@ def risk_report(user, window: int, account_ids=None) -> dict:
     result.update(
         evaluable=bool(result["assets"]), requested_window_days=window,
         provenance=loaded["provenance"], fx=loaded["fx"],
-        providers=sorted(Counter(r.provider for r in DailyClose.objects.filter(instrument_id__in=list(by_instrument), date__gte=since).only("provider")).keys()),
+        providers=providers,
         disclaimer="Métricas históricas, no predicen el riesgo futuro ni son asesoría de inversión.",
     )  # fmt: skip
     return plain(_floats_to_decimal(result))

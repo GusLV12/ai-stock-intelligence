@@ -67,11 +67,11 @@ def _bars_from_rows(rows, days, preferred=()):
     ], provider
 
 
-def _merged_bars(technical, legacy, days):
+def _merged_bars(technical, legacy, days, prefer_technical=True):
     """Une por proveedor las dos tablas sin modificarlas; el mismo día manda la vela de Técnico."""
     by_day = {(r.provider, r.date): r for r in [*legacy, *technical]}
     rows = sorted(by_day.values(), key=lambda r: r.date)
-    return _bars_from_rows(rows, days, {r.provider for r in technical})
+    return _bars_from_rows(rows, days, {r.provider for r in technical} if prefer_technical else ())
 
 
 def _bars_for(instrument_id, days):
@@ -80,14 +80,17 @@ def _bars_for(instrument_id, days):
     return _merged_bars(technical, legacy, days)
 
 
-def _bulk_bars_for(instrument_ids, days):
+def _bulk_bars_for(instrument_ids, days, prefer_technical=True):
     ids = list(instrument_ids)
     technical, legacy = defaultdict(list), defaultdict(list)
     for row in TechnicalClose.objects.filter(instrument_id__in=ids).order_by("instrument_id", "date"):
         technical[row.instrument_id].append(row)
     for row in DailyClose.objects.filter(instrument_id__in=ids).order_by("instrument_id", "date"):
         legacy[row.instrument_id].append(row)
-    return {ident: _merged_bars(technical.get(ident, []), legacy.get(ident, []), days) for ident in ids}
+    return {
+        ident: _merged_bars(technical.get(ident, []), legacy.get(ident, []), days, prefer_technical)
+        for ident in ids
+    }
 
 
 def _freshness(bars, provider):
