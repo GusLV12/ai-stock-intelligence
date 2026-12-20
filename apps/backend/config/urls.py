@@ -24,7 +24,6 @@ from modules.imports.api import (
     MovementReverseView,
     PendingSnapshotSalesView,
     PositionsImportView,
-    SnapshotOpeningView,
     SnapshotReconciliationView,
     SnapshotSyncPlanView,
     SnapshotSyncView,
@@ -193,9 +192,6 @@ urlpatterns = [
     ),
     path(
         "api/v1/snapshots/<int:pk>/reconciliation", SnapshotReconciliationView.as_view(), name="snapshot-rec"
-    ),
-    path(
-        "api/v1/snapshots/<int:pk>/opening-balances", SnapshotOpeningView.as_view(), name="snapshot-opening"
     ),
     path("api/v1/snapshots/<int:pk>/sync-plan", SnapshotSyncPlanView.as_view(), name="snapshot-sync-plan"),
     path("api/v1/snapshots/<int:pk>/sync", SnapshotSyncView.as_view(), name="snapshot-sync"),

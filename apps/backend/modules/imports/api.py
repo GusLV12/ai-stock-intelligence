@@ -1,4 +1,5 @@
 import hashlib
+import sqlite3
 from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -13,6 +14,7 @@ from rest_framework.views import APIView
 from modules.accounts.models import InvestmentAccount
 from modules.core.requests import as_id
 
+from .backup import backup_database
 from .drivewealth import preview_drivewealth
 from .drivewealth_ledger import preview_drivewealth_batch
 from .exports import export_csv, export_json
@@ -22,7 +24,7 @@ from .models import ImportBatch, PositionSnapshot
 from .pending import pending_buys, pending_sales
 from .services import ImportError_, confirm_import, preview_import
 from .snapshots import import_snapshot, reconcile, snapshot_cash
-from .sync import reconcile_cash
+from .sync import apply_snapshot_sync, reconcile_cash, review_plan
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
@@ -150,6 +152,14 @@ def _get_snapshot(request, pk):
 
 class PositionsImportView(APIView):
     parser_classes = [MultiPartParser]
+
+    def get(self, request):
+        """Último reporte de la cuenta y lo que habría que registrar para que el libro coincida."""
+        acc = _own_account(request, request.query_params.get("account"))
+        snap = PositionSnapshot.objects.filter(account=acc).order_by("-as_of", "-id").first()
+        if snap is None:
+            return Response({"snapshot": None})
+        return Response({"snapshot": snap.id, "as_of": snap.as_of, **review_plan(snap)})
 
     def post(self, request):
         acc = _own_account(request, request.data.get("account"))
@@ -340,24 +350,34 @@ class MovementReverseView(APIView):
 
 
 class SnapshotSyncPlanView(APIView):
-    """Movimientos estimados que llevarían el libro a lo que reporta el XLSX (no escribe nada)."""
+    """Comparación y movimientos estimados que llevarían el libro a lo que reporta el XLSX (no escribe)."""
 
     def get(self, request, pk):
         snap = _get_snapshot(request, pk)
-        return Response(_snapshot_data(snap, reconcile(snap)))
+        return Response({**_snapshot_data(snap, reconcile(snap)), "plan": review_plan(snap)})
 
 
 class SnapshotSyncView(APIView):
-    def post(self, request, pk):
-        _get_snapshot(request, pk)
-        raise serializers.ValidationError(
-            {"detail": "El reporte no genera movimientos. Registra solo operaciones documentadas."}
-        )
+    """Aplica al libro el plan que se revisó en pantalla, con respaldo previo."""
 
-
-class SnapshotOpeningView(APIView):
     def post(self, request, pk):
-        _get_snapshot(request, pk)
-        raise serializers.ValidationError(
-            {"detail": "El reporte no genera movimientos. Registra solo operaciones documentadas."}
-        )
+        snap = _get_snapshot(request, pk)
+        plan = review_plan(snap)
+        if not any(not m["blocked"] for m in plan["moves"]):
+            raise serializers.ValidationError({"detail": plan["reason"] or "No hay nada que aplicar."})
+        token = request.data.get("token") if isinstance(request.data, dict) else None
+        if token != plan["token"]:
+            raise serializers.ValidationError(
+                {"detail": "El plan cambió o no se ha revisado. Vuelve a revisarlo antes de aplicarlo."}
+            )
+        try:
+            backup = backup_database("antes-de-aplicar-excel")
+        except (sqlite3.Error, OSError) as exc:
+            raise serializers.ValidationError(
+                {"detail": "No se pudo respaldar la base; no se aplicó nada."}
+            ) from exc
+        try:
+            result = apply_snapshot_sync(snap)
+        except ImportError_ as exc:
+            raise serializers.ValidationError({"detail": str(exc)}) from exc
+        return Response({"created": len(result["created"]), "backup": backup})

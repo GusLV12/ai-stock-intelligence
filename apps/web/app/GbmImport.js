@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, apiDownloadGet, apiUpload, ApiError, fmtDateTime, fmtQty } from "./lib/api";
 import { MotionPanel } from "./lib/Motion";
+import SyncPanel from "./SyncPanel";
 
 const LABELS = { ok: "Coincide", diferencia: "Diferencia", falta_en_libro: "Falta en el libro", falta_en_reporte: "Falta en el reporte" };
 const CASH_LABELS = { ok: "Coincide", diferencia: "Diferencia", no_comparable: "No comparable", sin_dato: "Sin dato" };
@@ -160,7 +161,7 @@ export default function GbmImport({ onImported }) {
         <div><h2>Actualizar con GBM</h2><p className="muted">Carga el detalle de portafolio USA en XLSX para consultar las posiciones reportadas y comparar con el libro.</p></div>
         <span className="portfolio-tag">1. Cargar · 2. Comparar</span>
       </div>
-      <p className="notice">Al cargar se guarda el reporte y se registran sus precios. El Excel no crea compras ni ventas en el libro; las diferencias requieren revisión y no prueban una operación.</p>
+      <p className="notice">Al cargar se guarda el reporte y se registran sus precios. Cargar el Excel no crea compras ni ventas; las diferencias requieren revisión y no prueban una operación. Más abajo puedes ajustar el libro, después de ver qué se crearía.</p>
       <form className="portfolio-import-form" onSubmit={upload}>
         <label>Cuenta GBM
           <select value={account} disabled={busy} onChange={(e) => changeAccount(e.target.value)} required>
@@ -201,6 +202,7 @@ export default function GbmImport({ onImported }) {
         {result.reconciliation.some((row) => row.status === "diferencia") && <p className="muted small">Una «Diferencia» con cantidades iguales es de costo: GBM promedia el costo y el libro usa FIFO.</p>}
         {result.cash_reconciliation && <p className="muted small">Efectivo: {CASH_LABELS[result.cash_reconciliation.status] ?? result.cash_reconciliation.status}. Reportado {result.cash_reconciliation.reported ?? "—"} USD; {result.cash_reconciliation.reason ?? (result.cash_reconciliation.ledger_complete ? `libro ${result.cash_reconciliation.ledger} USD` : "saldo del libro no verificable con el historial disponible")}.</p>}
       </MotionPanel>}
+      {account && <SyncPanel key={account} account={account} version={`${result?.id ?? ""}-${pdfResult ? "pdf" : ""}`} onApplied={async () => { await refreshSummary(); await loadPending(account); }} />}
       <section className="portfolio-reconciliation" aria-label="Anexar PDF de DriveWealth">
         <h3>Anexar compras, ventas y dividendos de tus PDF</h3>
         <p className="muted small">Carga tus estados de cuenta y confirmaciones de DriveWealth. Primero se revisan; nada llega al libro hasta que lo anexes. Lo anterior al saldo de apertura ya está incluido en tus cantidades y no se vuelve a sumar; los dividendos y depósitos sí se anexan.</p>

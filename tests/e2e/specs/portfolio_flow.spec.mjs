@@ -165,3 +165,27 @@ test("Movimientos permite capturar, evita duplicados y revierte (base temporal)"
   await page.getByRole("button", { name: /^Revertir Depósito/ }).first().click();
   await expect(page.getByText("Revertido", { exact: true }).first()).toBeVisible();
 });
+
+test("ajustar el libro muestra el plan y exige confirmarlo", async ({ page }) => {
+  const errors = watchErrors(page);
+  const move = { ticker: "AAA", action: "BUY", quantity: "2", price: "10", price_basis: "costo promedio reportado", blocked: null };
+  const plan = { snapshot: 901, as_of: "2026-11-28T23:30:18Z", matches: false, moves: [move], token: "huella", reason: null };
+  let sent = null;
+  await page.route(/\/api\/v1\/imports\/positions\?/, (route) => route.fulfill({ json: sent ? { ...plan, matches: true, moves: [], token: null } : plan }));
+  await page.route("**/api/v1/snapshots/901/sync", (route) => {
+    sent = route.request().postDataJSON();
+    route.fulfill({ json: { created: 1, backup: "copia.sqlite3" } });
+  });
+  await login(page);
+  await page.getByRole("button", { name: "Importar y exportar GBM" }).click();
+  const panel = page.getByRole("region", { name: "Ajustar el libro al reporte" });
+  await expect(panel.getByRole("row", { name: /AAA.*Compra.*costo promedio/ })).toBeVisible();
+  const apply = panel.getByRole("button", { name: /Aplicar 1 movimiento/ });
+  await expect(apply).toBeDisabled();
+  await panel.getByRole("checkbox").check();
+  await apply.click();
+  await expect(panel).toContainText("copia.sqlite3");
+  await expect(panel).toContainText("coinciden con el reporte");
+  expect(sent).toEqual({ token: "huella" });
+  expect(errors).toEqual([]);
+});

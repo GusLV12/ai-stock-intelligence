@@ -204,21 +204,66 @@ def test_efectivo_comparable_con_libro_completo(account):
     assert res["status"] == "diferencia" and res["ledger"].startswith("10")
 
 
-def test_api_plan_y_sincronizacion(account):
-    s = snap(account, [row("AAA", 2, "$10.00")], D1)
+def _client(user):
     client = APIClient()
-    client.force_authenticate(account.owner)
-    plan = client.get(f"/api/v1/snapshots/{s.id}/sync-plan")
-    assert plan.status_code == 200 and plan.json()["summary"]["falta_en_libro"] == 1
+    client.force_authenticate(user)
+    return client
+
+
+def test_api_plan_y_aplicacion(account):
+    s = snap(account, [row("AAA", 2, "$10.00")], D1)
+    client = _client(account.owner)
+    url = f"/api/v1/snapshots/{s.id}/sync"
+    data = client.get(f"/api/v1/imports/positions?account={account.id}").json()
+    (move,) = data["moves"]
+    assert (data["snapshot"], data["matches"], move["action"], move["ticker"]) == (s.id, False, "BUY", "AAA")
+    assert client.get(f"{url}-plan").json()["plan"]["token"] == data["token"]
+    assert not Transaction.objects.exists()  # consultar no escribe
+
+    for body in ({}, {"token": "otro"}):  # sin haber revisado ese plan no se aplica
+        assert client.post(url, body, format="json").status_code == 400
     assert not Transaction.objects.exists()
-    res = client.post(f"/api/v1/snapshots/{s.id}/sync")
-    assert res.status_code == 400
+
+    done = client.post(url, {"token": data["token"]}, format="json")
+    assert done.status_code == 200 and done.json() == {"created": 1, "backup": None}
+    assert Transaction.objects.get().origin == "SNAPSHOT"
+    again = client.get(f"/api/v1/imports/positions?account={account.id}").json()
+    assert again["matches"] and again["moves"] == []
+    assert client.post(url, {"token": data["token"]}, format="json").status_code == 400
+    assert Transaction.objects.count() == 1
+
+
+def test_api_solo_se_aplica_el_reporte_mas_reciente(account):
+    old = snap(account, [row("AAA", 2, "$10.00")], D1)
+    snap(account, [row("AAA", 3, "$10.00")], D2)
+    client = _client(account.owner)
+    plan = client.get(f"/api/v1/snapshots/{old.id}/sync-plan").json()["plan"]
+    assert "más reciente" in plan["reason"] and plan["moves"] == []
+    assert client.post(f"/api/v1/snapshots/{old.id}/sync", {}, format="json").status_code == 400
     assert not Transaction.objects.exists()
-    assert client.post(f"/api/v1/snapshots/{s.id}/sync").status_code == 400
-    otro = APIClient()
-    otro.force_authenticate(get_user_model().objects.create_user("otro", password="x"))
+
+
+def test_api_sin_respaldo_no_se_aplica(account, monkeypatch):
+    from modules.imports import api
+
+    def fail(label):
+        raise OSError("disco lleno")
+
+    monkeypatch.setattr(api, "backup_database", fail)
+    s = snap(account, [row("AAA", 2, "$10.00")], D1)
+    client = _client(account.owner)
+    token = client.get(f"/api/v1/snapshots/{s.id}/sync-plan").json()["plan"]["token"]
+    res = client.post(f"/api/v1/snapshots/{s.id}/sync", {"token": token}, format="json")
+    assert res.status_code == 400 and "respaldar" in res.json()["detail"]
+    assert not Transaction.objects.exists()
+
+
+def test_api_de_otro_usuario_o_sin_sesion(account):
+    s = snap(account, [row("AAA", 2, "$10.00")], D1)
+    otro = _client(get_user_model().objects.create_user("otro", password="x"))
     assert otro.get(f"/api/v1/snapshots/{s.id}/sync-plan").status_code == 404
     assert otro.post(f"/api/v1/snapshots/{s.id}/sync").status_code == 404
+    assert otro.get(f"/api/v1/imports/positions?account={account.id}").status_code == 400
     assert APIClient().get(f"/api/v1/snapshots/{s.id}/sync-plan").status_code in (401, 403)
 
 

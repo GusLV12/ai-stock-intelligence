@@ -6,6 +6,8 @@ venta ni comisiones, así que se marcan con origen SNAPSHOT y, cuando llegue el 
 revierten y se reemplazan. Nada se aplica sin plan visible, y la aplicación es atómica.
 """
 
+import hashlib
+import json
 from decimal import Decimal
 
 from django.db import transaction as db_transaction
@@ -202,6 +204,28 @@ def apply_snapshot_sync(snapshot: PositionSnapshot) -> dict:
         snapshot.synced_at = timezone.now()
         snapshot.save(update_fields=["synced_at"])
     return {"created": created, "summary": plan["summary"]}
+
+
+def plan_token(moves: list) -> str:
+    """Huella de lo que se mostró: si el plan cambia, hay que volver a revisarlo antes de aplicarlo."""
+    seen = [(m["ticker"], m["action"], m["quantity"], m["price"], bool(m["blocked"])) for m in moves]
+    return hashlib.sha256(json.dumps(seen).encode()).hexdigest()
+
+
+def review_plan(snapshot: PositionSnapshot) -> dict:
+    """Plan para revisar en pantalla (no escribe). `reason` explica por qué no se puede aplicar."""
+    differs = any(abs(r["quantity_diff"]) > QTY_TOLERANCE for r in reconcile(snapshot))
+    plan = {"matches": not differs, "moves": [], "token": None, "reason": None}
+    if not differs:
+        return plan
+    newer = PositionSnapshot.objects.filter(account=snapshot.account, as_of__gt=snapshot.as_of)
+    if newer.exists():
+        return {**plan, "reason": "Hay un reporte más reciente; el libro se ajusta solo con el último."}
+    try:
+        moves = plan_snapshot_sync(snapshot)["moves"]
+    except ImportError_ as exc:
+        return {**plan, "reason": str(exc)}
+    return {**plan, "moves": moves, "token": plan_token(moves)}
 
 
 def reconcile_cash(snapshot: PositionSnapshot) -> dict:

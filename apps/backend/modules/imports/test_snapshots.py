@@ -227,14 +227,11 @@ def test_api_snapshot_conciliacion_y_apertura(account):
     assert data["summary"] == {"falta_en_libro": 2} and data["cash"].startswith("0.01")
     sid = data["id"]
 
-    r = client.post(f"/api/v1/snapshots/{sid}/opening-balances")
-    assert r.status_code == 400
-    assert not account.transactions.exists()
+    assert not account.transactions.exists()  # cargar el reporte no escribe en el libro
 
     otro = APIClient()
     otro.force_authenticate(get_user_model().objects.create_user("otro", password="x"))
     assert otro.get(f"/api/v1/snapshots/{sid}/reconciliation").status_code == 404
-    assert otro.post(f"/api/v1/snapshots/{sid}/opening-balances").status_code == 404
 
 
 @pytest.mark.parametrize("label", ["efectivo", "liquidez", "Liquidez"])

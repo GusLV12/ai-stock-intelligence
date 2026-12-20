@@ -11,14 +11,11 @@ estado, no se guarda ningún cambio. La vista previa ejecuta exactamente lo mism
 import hashlib
 import io
 import re
-import sqlite3
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from itertools import pairwise
-from pathlib import Path
 
-from django.conf import settings
-from django.db import connection, transaction
+from django.db import transaction
 from django.utils import timezone
 from pypdf import PdfReader
 
@@ -27,6 +24,7 @@ from modules.instruments.models import InstrumentIdentifier
 from modules.portfolio.models import StockSplit, Transaction
 from modules.portfolio.services import get_position, record_buy, reverse_transaction
 
+from .backup import backup_database
 from .drivewealth_ledger import SOURCE, classify_events, collect_events, read_documents
 from .models import ImportBatch, ImportRow
 from .services import ImportError_, confirm_import
@@ -260,28 +258,10 @@ def _build(account, files) -> dict:
     }
 
 
-def _backup_database() -> str | None:
-    """Copia la base SQLite a infra/backups antes de reescribir el libro (ignorada por git)."""
-    name = str(connection.settings_dict["NAME"])
-    if connection.vendor != "sqlite" or "memory" in name or not Path(name).is_file():
-        return None
-    folder = Path(settings.BASE_DIR).parents[1] / "infra" / "backups"
-    if Path(name).resolve().parent != Path(settings.BASE_DIR).resolve() or not folder.is_dir():
-        folder = Path(name).parent
-    target = folder / f"db-{timezone.now():%Y%m%d-%H%M%S}-antes-de-reconstruir.sqlite3"
-    source, copy = sqlite3.connect(name), sqlite3.connect(target)
-    try:
-        source.backup(copy)
-    finally:
-        copy.close()
-        source.close()
-    return target.name
-
-
 def statement_history(account: InvestmentAccount, files: list[tuple[str, bytes]], *, apply: bool) -> dict:
     if account.broker != InvestmentAccount.Broker.GBM_USA:
         raise ImportError_("Esto solo aplica a cuentas de GBM Trading USA.")
-    backup = _backup_database() if apply else None
+    backup = backup_database("antes-de-reconstruir") if apply else None
     with transaction.atomic():
         result = _build(account, files)
         if not apply:
