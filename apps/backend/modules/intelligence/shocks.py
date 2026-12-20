@@ -76,6 +76,8 @@ def simulate(
         raise ShockError("No hay posiciones valoradas para simular.")
     unmatched = [s["target"] for s in shocks if not any(_matches(h, s["target"]) for h in valued)]
     rows, shocked = [], []
+    price_change = ZERO  # parte del cambio debida a precios, en USD al tipo de cambio inicial
+    fx_factor = ONE + (fx_pct or ZERO) / HUNDRED
     for h in valued:
         factor = ONE
         applied = []
@@ -83,6 +85,10 @@ def simulate(
             if _matches(h, s["target"]):
                 factor *= ONE + s["pct"] / HUNDRED
                 applied.append(f"{s['target']} {s['pct']:+}%")
+        price_change += h.value_base * (factor - ONE)
+        if h.currency == "MXN" and fx_factor != ONE:  # su valor en pesos no depende del tipo de cambio
+            factor /= fx_factor
+            applied.append(f"USD/MXN {fx_pct:+}%")
         after = h.value_base * factor
         shocked.append(replace(h, value_base=after))
         rows.append({
@@ -103,6 +109,7 @@ def simulate(
         "Un shock a un grupo (class: o all) supone la misma variación en todos sus miembros (beta = 1).",
         "Los shocks sobre la misma posición se componen multiplicando (no se suman).",
         "El efectivo en USD no cambia de valor en USD.",
+        "Lo que está en pesos conserva su valor en pesos: al moverse USD/MXN cambia su valor en dólares.",
     ]
     if unmatched:
         assumptions.append(f"Shocks sin efecto (ninguna posición coincide): {', '.join(unmatched)}.")
@@ -119,15 +126,15 @@ def simulate(
     }
     if fx_rate is not None:
         r0 = fx_rate
-        r1 = fx_rate * (ONE + (fx_pct or ZERO) / HUNDRED)
+        r1 = fx_rate * fx_factor
         result["mxn_view"] = {
             "rate_before": r0,
             "rate_after": r1,
             "before_mxn": before * r0,
             "after_mxn": after * r1,
             "change_mxn": after * r1 - before * r0,
-            "asset_component_mxn": (after - before) * r0,  # variación de precios al tipo de cambio inicial
-            "fx_component_mxn": after * (r1 - r0),  # efecto del tipo de cambio sobre el valor final
+            "asset_component_mxn": price_change * r0,  # variación de precios al tipo de cambio inicial
+            "fx_component_mxn": after * r1 - before * r0 - price_change * r0,  # el resto es tipo de cambio
             "note": "El componente cambiario no es variación del precio del activo (plan 14.4).",
         }
     return result

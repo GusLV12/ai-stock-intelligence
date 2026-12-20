@@ -15,6 +15,7 @@ from modules.imports.models import PositionSnapshot
 from modules.imports.snapshots import snapshot_cash
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.api import _positions_for
+from modules.portfolio.dashboard import _newer_prices
 from modules.pricing.services import latest_fx, latest_price
 
 ZERO = Decimal(0)
@@ -103,27 +104,28 @@ def load_holdings(user, account_ids=None) -> dict:
 
     for account_id, snapshot in reports.items():
         account = accounts[account_id]
-        for line in snapshot.lines.all():
-            if line.quantity <= 0:
-                continue
+        lines = [line for line in snapshot.lines.all() if line.quantity > 0]
+        newer = _newer_prices(lines, snapshot.as_of)  # el mismo precio que muestra el portafolio
+        for line in lines:
+            mp = newer.get(line.ticker)
             matches = identifiers.get(line.ticker.upper(), set())
             ins = instruments.get(next(iter(matches))) if len(matches) == 1 else None
             if ins and ins.currency != snapshot.cash_currency:
                 ins = None
-            price = line.market_price
-            value = (
-                line.market_value
-                if line.market_value is not None
-                else (line.quantity * price if price is not None else None)
-            )
+            price = mp.price if mp else line.market_price
+            value = line.quantity * price if price is not None else None
+            if mp is None and line.market_value is not None:
+                value = line.market_value
+            observed = mp.observed_at if mp else snapshot.as_of
             base = _to_base(value, snapshot.cash_currency, fx_rate) if value is not None else None
             h = Holding(
                 ticker=line.ticker, name=ins.name if ins else line.ticker,
                 instrument_id=ins.id if ins else None, asset_class=ins.asset_class if ins else "UNKNOWN",
                 sector_kind=ins.sector_kind if ins else "unclassified", currency=snapshot.cash_currency,
                 account=account.name, broker=account.broker, quantity=line.quantity, price=price,
-                value=value, value_base=base, price_provider="GBM_REPORT" if price is not None else None,
-                price_age_hours=round((now - snapshot.as_of).total_seconds() / 3600, 1) if price is not None else None,
+                value=value, value_base=base,
+                price_provider=None if price is None else mp.provider if mp else "GBM_REPORT",
+                price_age_hours=round((now - observed).total_seconds() / 3600, 1) if price is not None else None,
                 quantity_scale=ins.quantity_scale if ins else 8, position_source="GBM_REPORT",
                 position_as_of=snapshot.as_of,
             )  # fmt: skip
