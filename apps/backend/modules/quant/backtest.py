@@ -108,14 +108,14 @@ def _simulate(series, calendar, picks_at, cfg, hold_only_once=False):
                 fee = abs(diff) * cfg.costs.per_side
                 cash -= diff + fee
                 costs += fee
-                turnover += abs(diff)
+                turnover += abs(diff) / value if value > 0 else 0.0  # sobre el valor de esa fecha
                 shares[i] = goal.get(i, 0.0) / p
                 if shares[i] == 0:
                     del shares[i]
             value = cash + sum(q * (price(i, d) or 0.0) for i, q in shares.items())
         equity.append(value)
     years = max(len(calendar) / 252, 1e-9)
-    return equity, {"cost_paid": costs, "cost_drag_pct_capital": costs / cfg.capital, "turnover_one_way_annual": turnover / cfg.capital / 2 / years,
+    return equity, {"cost_paid": costs, "cost_drag_pct_capital": costs / cfg.capital, "turnover_one_way_annual": turnover / 2 / years,
                     "rebalances": n_reb, "liquidity_capped_positions": liquidity_capped}  # fmt: skip
 
 

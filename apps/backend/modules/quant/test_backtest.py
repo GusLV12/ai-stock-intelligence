@@ -96,3 +96,12 @@ def test_pocas_fechas_falla_claro():
     s = {1: serie([100.0] * N), 2: serie([100.0] * N)}
     with pytest.raises(ValueError):
         run_backtest(s, scores(dias(5, 5), 1), dias(5, 5), cfg())
+
+
+def test_la_rotacion_se_mide_sobre_el_valor_del_momento_no_sobre_el_capital_inicial():
+    s = {1: serie([100.0] * 10 + [200.0] * 20), 2: serie([100.0] * N)}
+    ds = dias(5, 20)
+    sc = {**scores(dias(5, 14), 1), **scores(dias(15, 20), 2)}
+    r = run_backtest(s, sc, ds, cfg(rebalance_days=10))["strategy"]
+    # entra una vez (1×) y, con el capital ya duplicado, cambia todo de emisora (venta y compra: 2×)
+    assert r["turnover_one_way_annual"] == pytest.approx((1 + 2) / 2 / (16 / 252))
