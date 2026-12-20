@@ -5,7 +5,7 @@ from modules.instruments.models import Instrument
 
 
 class PriceAlert(models.Model):
-    """Alerta de UN solo disparo sobre precio o señal técnica. No envía mensajes a ningún lado: al cumplirse queda
+    """Alerta de UN solo disparo sobre precio o señal técnica. La app no envía mensajes (avisos.ps1 muestra una notificación local): al cumplirse queda
     marcada con los datos exactos (precio, proveedor, antigüedad) que la dispararon, para poder auditarla."""
 
     class Kind(models.TextChoices):

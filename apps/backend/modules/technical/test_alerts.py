@@ -9,7 +9,9 @@ from rest_framework.test import APIClient
 
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.pricing.history_models import DailyClose
+from modules.pricing.providers import Quote
 from modules.pricing.services import record_price
+from modules.technical.management.commands import evaluate_alerts as command
 
 from .models import PriceAlert
 
@@ -147,3 +149,30 @@ def test_comando_evalua_todas_las_alertas(ctx):
     out = StringIO()
     call_command("evaluate_alerts", stdout=out)
     assert "evaluadas: 0" in out.getvalue()
+
+
+def test_comando_de_avisos_pide_solo_los_precios_de_las_alertas_y_no_repite(ctx, monkeypatch):
+    c = ctx[0]
+    asked = []
+
+    class Fake:
+        name = "FAKE"
+
+        def fetch_quote(self, symbol):
+            asked.append(symbol)
+            return Quote(symbol, D(120), "USD", datetime.now(UTC), True)
+
+    monkeypatch.setattr(command, "_providers", lambda: [Fake()])
+    post(c, {"ticker": "AAA", "kind": "PRICE_ABOVE", "threshold": "100", "note": "vender\tparte"})
+    out = StringIO()
+    call_command("evaluate_alerts", "--actualizar", "--avisos", stdout=out)
+    title, text = out.getvalue().strip().split("\t")
+    assert (
+        asked == ["AAA"]
+        and title == "AAA en 120"
+        and "sobre tu alerta de 100" in text
+        and text.endswith("Nota: vender parte")
+    )
+    again = StringIO()
+    call_command("evaluate_alerts", "--actualizar", "--avisos", stdout=again)
+    assert again.getvalue() == "" and asked == ["AAA"]  # sin alertas activas no se consulta a nadie

@@ -30,13 +30,14 @@ def _as_list(providers) -> list:
     return list(providers) if isinstance(providers, list | tuple) else [providers]
 
 
-def refresh_prices(providers) -> dict:
-    """`providers`: un proveedor o una lista en orden de preferencia (el primero que responde gana)."""
+def refresh_prices(providers, tickers: dict[str, Instrument] | None = None) -> dict:
+    """`providers`: un proveedor o una lista en orden de preferencia (el primero que responde gana).
+    `tickers` limita la consulta a esas emisoras; sin él, las que tienen posición abierta."""
     chain = _as_list(providers)
     result = {"updated": [], "unchanged": [], "failed": {}, "sources": {}, "fallback_used": []}
     strikes = dict.fromkeys(range(len(chain)), 0)
     open_breakers: set[int] = set()
-    for ticker, instrument in sorted(held_tickers().items()):
+    for ticker, instrument in sorted((held_tickers() if tickers is None else tickers).items()):
         if len(open_breakers) == len(chain):
             result["failed"]["_abortado"] = (
                 "Todos los proveedores quedaron fuera de servicio; el resto no se consultó."

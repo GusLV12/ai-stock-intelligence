@@ -73,3 +73,21 @@ def evaluate(alerts) -> list[PriceAlert]:
         a.save(update_fields=["triggered_at", "triggered_detail", "active"])
         fired.append(a)
     return fired
+
+
+def describe(alert: PriceAlert) -> tuple[str, str]:
+    """(título, texto) de una alerta disparada, para un aviso corto. Declara si el precio es viejo."""
+    ident = alert.instrument.identifiers.filter(kind="TICKER").first()
+    name = ident.value if ident else alert.instrument.name
+    d = alert.triggered_detail
+    if alert.kind == PriceAlert.Kind.SIGNAL:
+        title, text = f"{name}: señal técnica", f"{d['rule']} (datos al {d['as_of']})"
+    else:
+        side = "sobre" if alert.kind == PriceAlert.Kind.PRICE_ABOVE else "bajo"
+        title = f"{name} en {d['price']}"
+        text = f"Está {side} tu alerta de {d['threshold']}. Precio de hace {d['age_hours']:.0f} h ({d['provider']})."
+        if d["stale"]:
+            text = "DATO VIEJO. " + text
+    if alert.note:
+        text += f" Nota: {alert.note}"
+    return tuple(" ".join(part.split()) for part in (title, text))  # sin tabuladores ni saltos

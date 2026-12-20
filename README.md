@@ -90,6 +90,12 @@ python manage.py ingest_sec_financials --held          # estados financieros de 
 python manage.py backup_db --dest ..\..\infra\backups  # respaldo cifrado (requiere BACKUP_KEY; ver docs/runbooks/segunda-pc.md)
 ```
 
+Para recibir tus alertas como notificación de Windows, sin abrir la app (desde la raíz del proyecto):
+
+```powershell
+.\avisos.ps1 -Programar   # cada 30 minutos; -Probar muestra un ejemplo y -Quitar lo desactiva
+```
+
 ### 1.4 Base de demostración (datos ficticios)
 
 Para enseñar o probar sin tocar tus datos reales, usa una base aparte:
