@@ -143,6 +143,14 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
     const target = focus && candles.length ? barOn(candles, focus.day) : null;
     const markers = [...(annotations?.markers ?? [])];
     if (target != null) markers.push({ time: candles[target].time, position: "aboveBar", shape: "arrowDown", color: p.b, text: "Aquí" });
+    // Texto libre: va en el punto exacto (fecha y precio) que se eligió, no sobre la vela.
+    const textTime = snapper(candles); // un fin de semana cae en la siguiente sesión, como las notas
+    for (const drawing of drawings) {
+      const time = drawing.kind === "text" ? textTime(drawing.points[0].time) : null;
+      if (!time) continue;
+      const text = drawing.text.length > 40 ? `${drawing.text.slice(0, 39)}…` : drawing.text;
+      markers.push({ time, position: "atPriceMiddle", price: Number(drawing.points[0].price), shape: "circle", size: 0.5, color: drawing.id === selectedDrawing ? p.up : p.text, text });
+    }
     markers.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
     if (priceSeries && markers.length) createSeriesMarkers(priceSeries, markers);
     if (priceSeries && annotations) {
@@ -284,7 +292,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
       const item = await api("/api/v1/technical/drawings", { method: "POST", body: { instrument_id: instrumentId, kind, points, text } });
       setDrawings((current) => [...current, item]);
       setSelectedDrawing(item.id); setDrawingMode(""); setFirstPoint(null); setNoteDraft(null);
-      setDrawingMessage(kind === "note" ? "Nota guardada." : "Dibujo guardado.");
+      setDrawingMessage(kind === "note" ? "Nota guardada." : kind === "text" ? "Texto guardado." : "Dibujo guardado.");
     } catch (error) { if (!guard(error)) setDrawingMessage(error.message); }
   }, [instrumentId, guard]);
   const showMeasure = useCallback((points) => {
@@ -293,6 +301,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
   }, [instrumentId]);
   const chartPoint = useCallback((point) => {
     if (drawingMode === "note") { setNoteDraft({ ...point, instrumentId }); setDrawingMessage(`Escribe qué pasó el ${fmtDay(point.time)}.`); }
+    if (drawingMode === "text") { setNoteDraft({ ...point, instrumentId, kind: "text" }); setDrawingMessage("Escribe el texto de ese punto."); }
     if (drawingMode === "horizontal") saveDrawing("horizontal", [point]);
     if (drawingMode === "measure") {
       if (!firstPoint) { setFirstPoint(point); setMeasure(null); setDrawingMessage("Selecciona el punto final."); }
@@ -314,6 +323,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
     const kind = form.get("kind");
     if (kind === "note") { saveDrawing("note", [{ time: form.get("date1"), price: closeOn(form.get("date1")) }], form.get("text")); return; }
     const points = [{ time: form.get("date1"), price: form.get("price1") }];
+    if (kind === "text") { saveDrawing("text", points, form.get("text")); return; }
     if (kind !== "horizontal") points.push({ time: form.get("date2"), price: form.get("price2") });
     if (kind === "measure") showMeasure(points);
     else saveDrawing(kind, points);
@@ -322,7 +332,8 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const day = form.get("date");
-    saveDrawing("note", [{ time: day, price: closeOn(day) }], form.get("text"));
+    if (noteDraft.kind === "text") saveDrawing("text", [{ time: day, price: form.get("price") }], form.get("text"));
+    else saveDrawing("note", [{ time: day, price: closeOn(day) }], form.get("text"));
   }
   function goToDate(event) {
     event.preventDefault();
@@ -385,8 +396,9 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
       {noteDraft && sameInstrument(noteDraft.instrumentId) && (
         <form className="technical-drawing-form chart-note-form" onSubmit={submitNote}>
           <label>Fecha<input key={noteDraft.time} name="date" type="date" required defaultValue={noteDraft.time} /></label>
-          <label className="wide">Qué pasó<input name="text" required maxLength={280} autoFocus placeholder="Ej.: reporte trimestral, compré por la tesis…" /></label>
-          <button type="submit">Guardar nota</button>
+          {noteDraft.kind === "text" && <label>Precio<input key={noteDraft.price} name="price" type="number" min="0.00000001" step="any" required defaultValue={noteDraft.price} /></label>}
+          <label className="wide">{noteDraft.kind === "text" ? "Texto" : "Qué pasó"}<input key={noteDraft.kind ?? "note"} name="text" required maxLength={280} autoFocus placeholder={noteDraft.kind === "text" ? "Ej.: zona donde compraría" : "Ej.: reporte trimestral, compré por la tesis…"} /></label>
+          <button type="submit">{noteDraft.kind === "text" ? "Guardar texto" : "Guardar nota"}</button>
           <button type="button" className="ghost" onClick={() => startMode("", "")}>Cancelar</button>
         </form>
       )}
@@ -412,6 +424,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
         <p className="muted small">Se guardan en tu cuenta para esta emisora; son independientes de los niveles calculados.</p>
         <div className="actions">
           <button type="button" className={drawingMode === "note" ? "" : "ghost"} onClick={() => startMode("note", "Haz clic en la vela del día que quieres anotar.")}>Nota en una fecha</button>
+          <button type="button" className={drawingMode === "text" ? "" : "ghost"} onClick={() => startMode("text", "Haz clic donde quieres el texto.")}>Texto en un punto</button>
           <button type="button" className={drawingMode === "horizontal" ? "" : "ghost"} onClick={() => startMode("horizontal", "Haz clic sobre el gráfico para colocar el nivel.")}>Nivel horizontal</button>
           <button type="button" className={drawingMode === "trend" ? "" : "ghost"} onClick={() => startMode("trend", "Selecciona dos puntos en el gráfico.")}>Línea de tendencia</button>
           <button type="button" className={drawingMode === "fib" ? "" : "ghost"} onClick={() => startMode("fib", "Selecciona el inicio y el fin del movimiento.")}>Fibonacci</button>
@@ -421,17 +434,18 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
         <p role="status" className="muted small">{drawingMessage}</p>
         <details><summary>Introducir puntos con teclado</summary>
           <form className="technical-drawing-form" onSubmit={submitDrawing}>
-            <label>Tipo<select name="kind" value={manualKind} onChange={(e) => setManualKind(e.target.value)}><option value="note">Nota</option><option value="horizontal">Nivel horizontal</option><option value="trend">Línea de tendencia</option><option value="fib">Fibonacci</option><option value="measure">Medición (no se guarda)</option></select></label>
-            <label>{manualKind === "note" ? "Fecha" : "Fecha inicial"}<input name="date1" type="date" required defaultValue={String(d.as_of)} /></label>
+            <label>Tipo<select name="kind" value={manualKind} onChange={(e) => setManualKind(e.target.value)}><option value="note">Nota</option><option value="text">Texto en un punto</option><option value="horizontal">Nivel horizontal</option><option value="trend">Línea de tendencia</option><option value="fib">Fibonacci</option><option value="measure">Medición (no se guarda)</option></select></label>
+            <label>{["note", "text"].includes(manualKind) ? "Fecha" : "Fecha inicial"}<input name="date1" type="date" required defaultValue={String(d.as_of)} /></label>
             {manualKind === "note"
               ? <label className="wide">Qué pasó<input name="text" required maxLength={280} /></label>
-              : <label>Precio inicial<input name="price1" type="number" min="0.00000001" step="any" required /></label>}
-            {manualKind !== "note" && manualKind !== "horizontal" && <><label>Fecha final<input name="date2" type="date" required /></label><label>Precio final<input name="price2" type="number" min="0.00000001" step="any" required /></label></>}
-            <button type="submit">{manualKind === "note" ? "Guardar nota" : manualKind === "measure" ? "Medir" : "Guardar dibujo"}</button>
+              : <label>{manualKind === "text" ? "Precio" : "Precio inicial"}<input name="price1" type="number" min="0.00000001" step="any" required /></label>}
+            {manualKind === "text" && <label className="wide">Texto<input name="text" required maxLength={280} /></label>}
+            {!["note", "horizontal", "text"].includes(manualKind) && <><label>Fecha final<input name="date2" type="date" required /></label><label>Precio final<input name="price2" type="number" min="0.00000001" step="any" required /></label></>}
+            <button type="submit">{manualKind === "note" ? "Guardar nota" : manualKind === "measure" ? "Medir" : manualKind === "text" ? "Guardar texto" : "Guardar dibujo"}</button>
           </form>
         </details>
         {ownDrawings.length > 0 && <ul className="technical-drawing-list">{ownDrawings.map((drawing) => <li key={drawing.id}>
-          <button type="button" className="ghost" aria-pressed={selectedDrawing === drawing.id} onClick={() => setSelectedDrawing(drawing.id)}>{drawing.kind === "note" ? `Nota del ${fmtDay(drawing.points[0].time)}: ${drawing.text}` : `${{ horizontal: "Nivel", fib: "Fibonacci" }[drawing.kind] ?? "Tendencia"}: ${drawing.points.map((p) => `${p.time} · ${money(p.price)}`).join(" → ")}`}</button>
+          <button type="button" className="ghost" aria-pressed={selectedDrawing === drawing.id} onClick={() => setSelectedDrawing(drawing.id)}>{drawing.kind === "note" ? `Nota del ${fmtDay(drawing.points[0].time)}: ${drawing.text}` : drawing.kind === "text" ? `Texto del ${fmtDay(drawing.points[0].time)} en ${money(drawing.points[0].price)}: ${drawing.text}` : `${{ horizontal: "Nivel", fib: "Fibonacci" }[drawing.kind] ?? "Tendencia"}: ${drawing.points.map((p) => `${p.time} · ${money(p.price)}`).join(" → ")}`}</button>
           <button type="button" className="ghost" aria-label={`Eliminar dibujo ${drawing.id}`} onClick={() => removeDrawing(drawing.id)}>Eliminar</button>
         </li>)}</ul>}
       </details>

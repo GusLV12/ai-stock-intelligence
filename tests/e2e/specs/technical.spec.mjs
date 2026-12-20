@@ -177,5 +177,16 @@ test("tus operaciones, costo, Fair Value y notas aparecen sobre el gráfico", as
   await page.getByRole("button", { name: /Eliminar dibujo/ }).click();
   await expect(page.getByText("Dibujo eliminado.")).toBeVisible();
   await expect(list).not.toContainText("Nota:");
+  // Texto en un punto: fecha y precio libres; se guarda, se lista y se borra.
+  await page.getByLabel("Tipo").selectOption("text");
+  const manual = page.locator(".technical-drawing-form");
+  await manual.getByLabel("Fecha").fill(buyDay);
+  await manual.getByLabel("Precio", { exact: true }).fill("105.5");
+  await manual.getByLabel("Texto", { exact: true }).fill("Zona donde compraría");
+  await page.getByRole("button", { name: "Guardar texto" }).click();
+  await expect(page.getByText("Texto guardado.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Texto del .* en .*105\.5: Zona donde compraría$/ })).toBeVisible();
+  await page.getByRole("button", { name: /Eliminar dibujo/ }).click();
+  await expect(page.getByText("Dibujo eliminado.")).toBeVisible();
   expect(errors).toEqual([]);
 });

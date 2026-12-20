@@ -82,6 +82,13 @@ def test_dibujos_persisten_y_pertenecen_al_usuario(world):
     assert client.post(url, fib, format="json").status_code == 201
     assert client.post(url, {**fib, "points": data["points"][:1]}, format="json").status_code == 400
 
+    texto = {**data, "kind": "text", "points": data["points"][:1], "text": "  zona de compra "}
+    saved = client.post(url, texto, format="json")
+    assert saved.status_code == 201 and saved.json()["text"] == "zona de compra"
+    assert saved.json()["points"][0]["price"].startswith("110")  # el precio elegido, no el cierre
+    assert client.post(url, {**texto, "text": " "}, format="json").status_code == 400
+    assert client.post(url, {**texto, "points": data["points"]}, format="json").status_code == 400
+
 
 def test_volumen_incompleto_y_filtros_invalidos(world):
     user, instruments = world
