@@ -114,7 +114,8 @@ def propose(
         if side:
             shares = _shares(abs(trade_amount), h.price, h.quantity_scale)
             if side == "SELL":
-                shares = min(shares, h.quantity)
+                # Objetivo 0: se vende todo, aunque el valor del reporte venga redondeado a centavos.
+                shares = h.quantity if targets[t] == 0 else min(shares, h.quantity)
             exec_amount = shares * h.price
             if side == "BUY":
                 spent += exec_amount
@@ -123,7 +124,7 @@ def propose(
             trade_amount = exec_amount if side == "BUY" else -exec_amount
             if shares == 0:
                 side, trade_amount = None, ZERO
-        post = h.value_base + trade_amount
+        post = max(h.value_base + trade_amount, ZERO)
         trades.append(
             {
                 "ticker": t, "price": h.price, "current_value": h.value_base, "current_weight_pct": h.value_base / total_now * HUNDRED if total_now else ZERO,

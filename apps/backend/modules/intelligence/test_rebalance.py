@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from modules.accounts.models import InvestmentAccount
-from modules.imports.models import PositionSnapshot
+from modules.imports.models import PositionSnapshot, SnapshotLine
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.services import record_buy
 from modules.pricing.services import record_price
@@ -214,3 +214,15 @@ def test_api_aislamiento_y_autenticacion(world):
         401,
         403,
     )
+
+
+def test_objetivo_cero_con_ventas_no_deja_residuo(db):
+    user = get_user_model().objects.create_user("eva", password="x")
+    acc = InvestmentAccount.objects.create(owner=user, name="GBM", broker="GBM_USA")
+    make("AAA")
+    snap = PositionSnapshot.objects.create(account=acc, file_sha256="c" * 64, as_of=NOW)
+    SnapshotLine.objects.create(  # el reporte redondea el valor a centavos: 1.23456789 × 10 = 12.3456789
+        snapshot=snap, ticker="AAA", quantity=D("1.23456789"), market_price=D(10), market_value=D("12.34"), raw={}
+    )
+    res = propose(load_holdings(user)["holdings"], {"AAA": D(0)}, allow_sells=True)
+    assert trades(res)["AAA"]["shares"] == D("1.23456789")
