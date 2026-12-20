@@ -1,0 +1,121 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { createChart, LineSeries } from "lightweight-charts";
+import { api, ApiError, fmtDateTime, fmtDay, fmtMoney, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "../lib/api";
+import { chartOptions, chartPalette } from "../lib/chartTheme";
+import { useResolvedTheme } from "../lib/theme";
+
+const OPERATIONS = { BUY: "Compra", SELL: "Venta" };
+const ORIGINS = { MANUAL: "Captura manual", IMPORT: "Importación", SNAPSHOT: "Estimado desde el reporte", OPENING: "Saldo de apertura", PDF_COVERED: "PDF anterior a la apertura" };
+const METRICS = [["pe", "P/E"], ["ps", "P/S"], ["pb", "P/B"], ["p_fcf", "P/FCF"], ["ev_ebitda", "EV/EBITDA"], ["net_debt_ebitda", "Deuda neta/EBITDA"], ["roe", "ROE (%)"], ["net_margin", "Margen neto (%)"]];
+const STATUS = { OPEN: "Abierta", CONFIRMED: "Confirmada", WEAKENED: "Debilitada", INVALIDATED: "Invalidada", CLOSED: "Cerrada" };
+
+function PriceChart({ candles }) {
+  const theme = useResolvedTheme();
+  const ref = useRef(null);
+  useEffect(() => {
+    const box = ref.current;
+    const p = chartPalette();
+    // Gráfico fijo: la rueda del ratón debe desplazar la página, no acercar la serie.
+    const chart = createChart(box, { ...chartOptions(p, 260), width: box.clientWidth, handleScroll: false, handleScale: false });
+    chart.addSeries(LineSeries, { color: p.a, lineWidth: 2 }).setData(candles.map((c) => ({ time: c.time, value: c.close })));
+    chart.timeScale().fitContent();
+    const observer = new ResizeObserver(() => { chart.applyOptions({ width: box.clientWidth }); chart.timeScale().fitContent(); });
+    observer.observe(box);
+    return () => { observer.disconnect(); chart.remove(); };
+  }, [candles, theme]);
+  return <div ref={ref} className="chartbox" role="img" aria-label="Precio de cierre del último año" />;
+}
+
+function History({ ticker, instrumentId }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let alive = true;
+    api(`/api/v1/technical/analyze?ticker=${encodeURIComponent(ticker)}&instrument_id=${instrumentId}&days=252`)
+      .then((d) => { if (alive) setData(d); })
+      .catch((e) => { if (alive) setError(e.message); });
+    return () => { alive = false; };
+  }, [ticker, instrumentId]);
+  const fired = data?.signals?.filter((s) => s.fired) ?? [];
+  return <section className="card" aria-labelledby="sheet-chart">
+    <h2 id="sheet-chart">Precio y señales</h2>
+    {error && <p className="notice warn">{error}</p>}
+    {!data && !error && <p role="status">Cargando…</p>}
+    {data && !data.evaluable && <p className="muted">{data.note}</p>}
+    {data?.evaluable && <>
+      <PriceChart candles={data.candles} />
+      <p className="muted small">Cierres diarios de {providerLabel(data.freshness.provider)}; última vela del {fmtDay(data.freshness.last_bar)}{data.freshness.stale ? " (atrasada)" : ""}.</p>
+      <p>{fired.length ? `Señales activas: ${fired.map((s) => s.name).join(", ")}.` : "Sin señales activas en la última vela."}</p>
+    </>}
+    <p className="muted small">Indicadores reproducibles; no son predicciones. <Link href="/tecnico">Abrir Técnico</Link></p>
+  </section>;
+}
+
+export default function Ficha({ ticker }) {
+  const router = useRouter();
+  const [state, setState] = useState({ status: "loading" });
+  useEffect(() => {
+    let alive = true;
+    api(`/api/v1/research/sheet?ticker=${encodeURIComponent(ticker)}`)
+      .then((data) => { if (alive) setState({ status: "ready", data }); })
+      .catch((error) => {
+        if (!alive) return;
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) router.replace("/login");
+        else setState({ status: "error", message: error.message });
+      });
+    return () => { alive = false; };
+  }, [ticker, router]);
+
+  if (state.status !== "ready") {
+    return <main className="wrap"><h1>{ticker}</h1>
+      {state.status === "loading" ? <p role="status">Cargando…</p> : <p role="alert" className="error">{state.message}</p>}
+      <p><Link href="/">Volver al portafolio</Link></p></main>;
+  }
+  const d = state.data;
+  const held = d.position.held;
+  const multiples = d.multiples;
+  return <main className="wrap stack">
+    <header className="top"><div><h1>{d.ticker}</h1>
+      <p className="muted">{d.name === d.ticker ? "" : `${d.name} · `}{d.price ? `${fmtMoney(d.price.value, d.price.currency)} al ${fmtDay(d.price.date)} (${providerLabel(d.price.provider)})` : "Sin precio guardado"}</p></div></header>
+
+    <section className="card" aria-labelledby="sheet-position">
+      <h2 id="sheet-position">Tu posición</h2>
+      {held ? <dl className="sales-breakdown">
+        <div><dt>Títulos</dt><dd>{fmtQty(held.quantity)}</dd></div>
+        <div><dt>Costo promedio</dt><dd>{fmtNumber(held.average_cost)}</dd></div>
+        <div><dt>Valor</dt><dd>{fmtNumber(held.market_value)}</dd></div>
+        <div><dt>Ganancia no realizada</dt><dd className={signClass(held.unrealized_pnl)}>{fmtSigned(held.unrealized_pnl)} ({fmtSigned(held.unrealized_pct, "%")})</dd></div>
+        <div><dt>Peso</dt><dd>{held.weight_pct == null ? "—" : `${held.weight_pct}%`}</dd></div>
+      </dl> : <p className="muted">No tienes esta emisora.</p>}
+      <p className="muted small">{d.position.source === "reporte" ? `Según tu reporte de GBM: ${fmtDateTime(d.position.as_of)}` : "Según tu libro contable"}</p>
+    </section>
+
+    <History ticker={d.ticker} instrumentId={d.instrument_id} />
+
+    <section className="card" aria-labelledby="sheet-multiples">
+      <h2 id="sheet-multiples">Múltiplos</h2>
+      {multiples.reason ? <p className="muted">{multiples.reason}</p> : <>
+        <dl className="sales-breakdown">{METRICS.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{multiples[key] == null ? "—" : fmtNumber(multiples[key])}</dd></div>)}</dl>
+        <p className="muted small">Ejercicio {multiples.fiscal_year}, fuente {multiples.source}{multiples.stale ? "; informe atrasado" : ""}.</p></>}
+    </section>
+
+    <section className="card" aria-labelledby="sheet-valuations">
+      <h2 id="sheet-valuations">Valuaciones y tesis</h2>
+      {d.valuations.length ? <ul className="pending-list">{d.valuations.map((v) => <li key={v.id}>{v.label || v.method} · {fmtDateTime(v.created_at)}: {v.evaluable ? `valor central ${fmtNumber(v.central_value)}` : "no evaluable"}</li>)}</ul> : <p className="muted">Sin valuaciones guardadas. <Link href="/fair-value">Crear una en Fair Value</Link></p>}
+      {d.theses.length ? <ul className="pending-list">{d.theses.map((t) => <li key={t.id}>{t.title} · {STATUS[t.status] ?? t.status}</li>)}</ul> : <p className="muted">Sin tesis escrita. <Link href="/inteligencia">Escribirla en Inteligencia</Link></p>}
+    </section>
+
+    <section className="card" aria-labelledby="sheet-movements">
+      <h2 id="sheet-movements">Tus movimientos</h2>
+      {d.movements.length ? <div className="tablewrap"><table><caption className="sr">Compras y ventas de {d.ticker}</caption>
+        <thead><tr><th>Fecha</th><th>Movimiento</th><th className="num">Títulos</th><th className="num">Precio</th><th>Origen</th></tr></thead>
+        <tbody>{d.movements.map((m, i) => <tr key={i}><td>{fmtDateTime(m.date)}</td><td>{OPERATIONS[m.operation] ?? m.operation}</td><td className="num">{fmtQty(m.quantity)}</td><td className="num">{fmtMoney(m.price, m.currency)}</td><td>{ORIGINS[m.origin] ?? m.origin}</td></tr>)}</tbody>
+      </table></div> : <p className="muted">Sin movimientos registrados.</p>}
+      {d.movements_total > d.movements.length && <p className="muted small">Se muestran los {d.movements.length} más recientes de {d.movements_total}. <Link href="/movimientos">Ver todos</Link></p>}
+    </section>
+  </main>;
+}

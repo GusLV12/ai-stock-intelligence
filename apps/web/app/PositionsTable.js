@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { fmtAge, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
 import Value from "./lib/Value";
@@ -75,7 +76,7 @@ export default function PositionsTable({ positions, currency }) {
           <tbody>
             {sortPositions(positions, sort).map((p, index) => (
               <tr key={`${p.ticker}-${index}`}>
-                <th scope="row">{p.ticker}</th>
+                <th scope="row"><Link href={`/accion/${encodeURIComponent(p.ticker)}`}>{p.ticker}</Link></th>
                 <td className="num col-wide">{fmtQty(p.quantity)}</td>
                 <td className="num col-wide">{fmtNumber(p.average_cost)}</td>
                 <td className="num col-wide">

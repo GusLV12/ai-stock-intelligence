@@ -32,6 +32,7 @@ from modules.instruments.api import InstrumentViewSet
 from modules.intelligence.api import ExposureView, PoliciesView
 from modules.intelligence.rebalance_api import RebalancePreviewView
 from modules.intelligence.risk_api import RiskView
+from modules.intelligence.sheet_api import SheetView
 from modules.intelligence.shocks_api import PresetsView, ScenarioView
 from modules.intelligence.thesis_api import FollowUpView, ThesesView, ThesisDetailView
 from modules.paper import api as paper_api
@@ -160,6 +161,7 @@ urlpatterns = [
     path("api/v1/technical/drawings/<int:pk>", DrawingDetailView.as_view(), name="technical-drawing"),
     path("api/v1/technical/trade-plan", TradePlanView.as_view(), name="technical-trade-plan"),
     path("api/v1/portfolio/exposure", ExposureView.as_view(), name="exposure"),
+    path("api/v1/research/sheet", SheetView.as_view(), name="sheet"),
     path("api/v1/screeners/fair-value", RunScreenView.as_view(), name="screener-run"),
     path("api/v1/screeners/runs", RunListView.as_view(), name="screener-runs"),
     path("api/v1/screeners/runs/<int:pk>", RunDetailView.as_view(), name="screener-run-detail"),

@@ -57,7 +57,7 @@ def ratios(price: Decimal, f: dict) -> dict:
             if k not in ("net_margin", "roe") else (v * 100).quantize(TWO) for k, v in values.items()}  # fmt: skip
 
 
-def _price_of(instrument):
+def price_of(instrument):
     live = latest_price(instrument)
     close = DailyClose.objects.filter(instrument=instrument).order_by("-date", "-id").first()
     if live and (close is None or live.observed_at.date() >= close.date):
@@ -74,7 +74,7 @@ def for_instrument(instrument, ticker: str) -> dict:
         return {**out, "reason": "Los fondos y metales no tienen estados financieros."}
     if not years:
         return {**out, "reason": "Sin estados financieros cargados."}
-    fy, price = years[0], _price_of(instrument)
+    fy, price = years[0], price_of(instrument)
     if price is None:
         return {**out, "reason": "Sin precio guardado."}
     value, currency, day, provider = price
