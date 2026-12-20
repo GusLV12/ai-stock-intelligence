@@ -72,7 +72,7 @@ def _parse_decimal(raw, field):
 class PricesView(APIView):
     def get(self, request):
         if inst_id := as_id(request.query_params.get("instrument"), "instrument"):
-            ins = Instrument.objects.filter(pk=inst_id).first()
+            ins = Instrument.objects.filter(pk=inst_id, research_only=False).first()
             mp = latest_price(ins) if ins else None
             if mp is None:
                 raise NotFound("Sin precio registrado para ese instrumento.")
@@ -85,7 +85,8 @@ class PricesView(APIView):
         return Response(out)
 
     def post(self, request):
-        ins = Instrument.objects.filter(pk=as_id(request.data.get("instrument"), "instrument")).first()
+        ident = as_id(request.data.get("instrument"), "instrument")
+        ins = Instrument.objects.filter(pk=ident, research_only=False).first()
         if ins is None:
             raise serializers.ValidationError({"instrument": "Instrumento no encontrado."})
         price = _parse_decimal(request.data.get("price"), "price")

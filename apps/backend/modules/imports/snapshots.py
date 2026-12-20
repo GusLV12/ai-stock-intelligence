@@ -10,7 +10,7 @@ from django.utils import timezone
 from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.models import TaxLot
-from modules.portfolio.services import get_position, record_buy
+from modules.portfolio.services import get_position, leave_research, record_buy
 from modules.pricing.models import MarketPrice
 from modules.pricing.services import record_price
 
@@ -110,6 +110,9 @@ def import_snapshot(
     except IntegrityError as exc:
         raise ImportError_("Ya existe un reporte para esta cuenta y fecha o archivo.") from exc
     SnapshotLine.objects.bulk_create(SnapshotLine(snapshot=snap, **ln) for ln in parsed["lines"])
+    for line in parsed["lines"]:
+        if ins := _find_instrument(line["ticker"]):
+            leave_research(ins)
     ingest_prices(snap)
     return snap
 

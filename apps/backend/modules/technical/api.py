@@ -32,13 +32,26 @@ def _held_instrument_ids(user):
     }
 
 
-def _bars_from_rows(rows, days):
+FRESH_GAP = 4  # días: un puente no convierte a un proveedor en atrasado
+MIN_BARS = 30  # con menos velas, un proveedor más reciente no desplaza al que tiene historial
+
+
+def _pick_provider(by_provider, preferred=()):
+    """Un solo proveedor por gráfica (no se mezclan): primero que esté al día, después que sea de Técnico y
+    al final el que tenga más velas."""
+    enough = {p: rows for p, rows in by_provider.items() if len(rows) >= MIN_BARS} or by_provider
+    newest = max(rows[-1].date for rows in enough.values())
+    recent = [p for p, rows in enough.items() if (newest - rows[-1].date).days <= FRESH_GAP]
+    return max([p for p in recent if p in preferred] or recent, key=lambda p: len(enough[p]))
+
+
+def _bars_from_rows(rows, days, preferred=()):
     if not rows:
         return [], None
     by_provider = defaultdict(list)
     for r in rows:
         by_provider[r.provider].append(r)
-    provider = max(by_provider, key=lambda p: len(by_provider[p]))
+    provider = _pick_provider(by_provider, preferred)
     chosen = by_provider[provider][-days:]
     f = lambda v: None if v is None else float(v)
     return [
@@ -54,25 +67,17 @@ def _bars_from_rows(rows, days):
     ], provider
 
 
-def _merge_bars(technical, legacy):
-    """Conserva el historial anterior del mismo proveedor sin modificar ninguna tabla."""
-    if not technical:
-        return legacy
-    providers = defaultdict(list)
-    for row in technical:
-        providers[row.provider].append(row)
-    provider = max(providers, key=lambda key: len(providers[key]))
-    current = providers[provider]
-    earliest = current[0].date
-    previous = [row for row in legacy if row.provider == provider and row.date < earliest]
-    return previous + current
+def _merged_bars(technical, legacy, days):
+    """Une por proveedor las dos tablas sin modificarlas; el mismo día manda la vela de Técnico."""
+    by_day = {(r.provider, r.date): r for r in [*legacy, *technical]}
+    rows = sorted(by_day.values(), key=lambda r: r.date)
+    return _bars_from_rows(rows, days, {r.provider for r in technical})
 
 
 def _bars_for(instrument_id, days):
-    """Prioriza Técnico y conserva los cierres anteriores del mismo proveedor."""
     technical = list(TechnicalClose.objects.filter(instrument_id=instrument_id).order_by("date"))
     legacy = list(DailyClose.objects.filter(instrument_id=instrument_id).order_by("date"))
-    return _bars_from_rows(_merge_bars(technical, legacy), days)
+    return _merged_bars(technical, legacy, days)
 
 
 def _bulk_bars_for(instrument_ids, days):
@@ -82,10 +87,7 @@ def _bulk_bars_for(instrument_ids, days):
         technical[row.instrument_id].append(row)
     for row in DailyClose.objects.filter(instrument_id__in=ids).order_by("instrument_id", "date"):
         legacy[row.instrument_id].append(row)
-    return {
-        ident: _bars_from_rows(_merge_bars(technical.get(ident, []), legacy.get(ident, [])), days)
-        for ident in ids
-    }
+    return {ident: _merged_bars(technical.get(ident, []), legacy.get(ident, []), days) for ident in ids}
 
 
 def _freshness(bars, provider):

@@ -62,6 +62,13 @@ def _splits(account, instrument):
     )
 
 
+def leave_research(instrument: Instrument) -> None:
+    """Una emisora que el usuario tiene u operó deja de ser solo de investigación."""
+    if instrument.research_only:
+        instrument.research_only = False
+        instrument.save(update_fields=["research_only"])
+
+
 @db_transaction.atomic
 def record_buy(
     *,
@@ -81,6 +88,7 @@ def record_buy(
     if price < 0:
         raise LedgerError("El precio no puede ser negativo.")
     _check_later_sales(account, instrument, executed_at)
+    leave_research(instrument)
     tx = Transaction.objects.create(
         account=account,
         instrument=instrument,
