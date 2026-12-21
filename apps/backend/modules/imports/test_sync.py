@@ -303,3 +303,17 @@ def test_los_precios_del_reporte_se_guardan_al_sincronizar_emisoras_nuevas(accou
     s2 = snap(account, [row("AAA", 2, "$10.00", price="$13.00")], D2)
     (move,) = plan_snapshot_sync(s2)["moves"]
     assert (move["ticker"], D(move["price"])) == ("BBB", D("6.00")) and "GBM_REPORT" in move["price_basis"]
+
+
+def test_vende_una_emisora_cuyo_nombre_no_es_su_simbolo(account):
+    ins = Instrument.objects.create(asset_class="STOCK", name="Ficticia, Inc.", quantity_scale=8)
+    InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value="FCT")
+    record_buy(
+        account=account, instrument=ins, quantity=D(2), price=D(10), executed_at=D1 - timedelta(days=5)
+    )
+    s = snap(account, [row("AAA", 1, "$5.00")], D1)
+    assert {r["ticker"] for r in reconcile(s)} == {"AAA", "FCT"}
+    assert [m["ticker"] for m in plan_snapshot_sync(s)["moves"]] == ["FCT", "AAA"]
+    apply_snapshot_sync(s)
+    assert get_position(account, ins).quantity == 0
+    assert Instrument.objects.count() == 2  # no se crea otra emisora con el nombre como símbolo

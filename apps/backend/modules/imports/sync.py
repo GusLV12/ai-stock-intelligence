@@ -27,6 +27,7 @@ from .snapshots import (
     ingest_prices,
     reconcile,
     snapshot_cash,
+    ticker_of,
 )
 
 ZERO = Decimal(0)
@@ -93,7 +94,7 @@ def plan_snapshot_sync(snapshot: PositionSnapshot) -> dict:
         ins = Instrument.objects.get(pk=ins_id)
         pos = get_position(account, ins)
         price, how = _estimate_sell_price(ins, pos, None)
-        moves.append(_move(ins.name, "SELL", pos.quantity, price, how, pos.quantity, ZERO, False))
+        moves.append(_move(ticker_of(ins), "SELL", pos.quantity, price, how, pos.quantity, ZERO, False))
     moves.sort(key=lambda m: (m["action"] != "SELL", m["ticker"]))
     return {
         "snapshot": snapshot.id,

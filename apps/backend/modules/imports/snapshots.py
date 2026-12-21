@@ -41,6 +41,12 @@ def _find_instrument(ticker: str) -> Instrument | None:
     return ident.instrument if ident else None
 
 
+def ticker_of(instrument: Instrument) -> str:
+    """Símbolo de una emisora del libro; su nombre puede ser la razón social."""
+    ident = instrument.identifiers.filter(kind="TICKER").order_by("id").first()
+    return ident.value if ident else instrument.name
+
+
 def create_instrument_for(ticker: str) -> Instrument:
     """Emisora nueva de GBM USA (acciones/ETF en USD, con 8 decimales de títulos)."""
     ins = Instrument.objects.create(
@@ -177,7 +183,7 @@ def reconcile(snapshot: PositionSnapshot) -> list[dict]:
         pos = get_position(account, ins)
         out.append(
             {
-                "ticker": ins.name, "reported_quantity": Decimal(0), "reported_average_cost": None,
+                "ticker": ticker_of(ins), "reported_quantity": Decimal(0), "reported_average_cost": None,
                 "ledger_quantity": pos.quantity, "ledger_average_cost": pos.average_cost,
                 "quantity_diff": -pos.quantity, "status": "falta_en_reporte",
             }
