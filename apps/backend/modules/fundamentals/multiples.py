@@ -14,8 +14,7 @@ positivo no se calcula: nunca se sustituye por cero. No consulta la red.
 from datetime import date
 from decimal import Decimal
 
-from modules.pricing.models import DailyClose
-from modules.pricing.services import latest_price
+from modules.technical.quotes import latest_quote
 
 from .services import latest_years
 
@@ -63,13 +62,8 @@ def ratios(price: Decimal, f: dict, is_adr: bool = False) -> dict:
 
 
 def price_of(instrument):
-    live = latest_price(instrument)
-    close = DailyClose.objects.filter(instrument=instrument).order_by("-date", "-id").first()
-    if live and (close is None or live.observed_at.date() >= close.date):
-        return live.price, live.currency, live.observed_at.date(), live.provider
-    if close:
-        return close.close, close.currency, close.date, close.provider
-    return None
+    quote = latest_quote(instrument)
+    return (quote.price, quote.currency, quote.day, quote.provider) if quote else None
 
 
 def for_instrument(instrument, ticker: str) -> dict:

@@ -5,14 +5,15 @@ Todo el estado de la cuenta se reconstruye con `engine.replay` a partir de las �
 verdad). Este módulo no importa nada del libro contable real ni de ningún cliente de broker."""
 
 import math
-from datetime import UTC, datetime, time, timedelta
+from datetime import datetime, timedelta
 from decimal import ROUND_DOWN, Decimal
 
 from django.db import transaction
 from django.utils import timezone
 
 from modules.pricing.history_models import DailyClose
-from modules.pricing.services import latest_price
+from modules.technical.models import TechnicalClose
+from modules.technical.quotes import latest_quote
 
 from . import engine
 from .engine import PaperError, Rules
@@ -26,28 +27,17 @@ BPS = Decimal(10_000)
 # ------------------------------------------------------------------------------------------------ precios de referencia
 def reference_price(instrument, now: datetime) -> tuple[Decimal, dict] | None:
     """Último precio conocido (el más reciente entre precio manual/proveedor y cierre diario) con su procedencia."""
-    cands = []
-    mp = latest_price(instrument)
-    if mp is not None:
-        cands.append(
-            (mp.observed_at, mp.price, mp.currency, {"kind": "MarketPrice", "provider": mp.provider})
-        )
-    dc = DailyClose.objects.filter(instrument=instrument).order_by("-date").first()
-    if dc is not None:
-        # un cierre diario se conoce al terminar la sesión: se le asigna la hora aproximada del cierre de EE. UU.
-        cands.append(
-            (
-                datetime.combine(dc.date, time(21, 0), UTC),
-                dc.close,
-                dc.currency,
-                {"kind": "DailyClose", "provider": dc.provider},
-            )
-        )
-    if not cands:
+    quote = latest_quote(instrument)
+    if quote is None:
         return None
-    at, px, cur, src = max(cands, key=lambda c: c[0])
-    age = round((now - at).total_seconds() / 86400, 2)
-    return Decimal(px), {**src, "observed_at": at.isoformat(), "age_days": age, "currency": cur}
+    age = round((now - quote.observed_at).total_seconds() / 86400, 2)
+    return Decimal(quote.price), {
+        "kind": quote.kind,
+        "provider": quote.provider,
+        "observed_at": quote.observed_at.isoformat(),
+        "age_days": age,
+        "currency": quote.currency,
+    }
 
 
 # ------------------------------------------------------------------------------------------------------------ cuenta
@@ -250,8 +240,9 @@ def equity_curve(account: PaperAccount) -> list[dict]:
     first = orders[0].decided_at.date()
     insts = {o.instrument_id for o in orders}
     closes: dict = {i: {} for i in insts}
-    for r in DailyClose.objects.filter(instrument_id__in=insts, date__gte=first).order_by("provider", "date"):
-        closes[r.instrument_id][r.date] = r.close
+    for model in (DailyClose, TechnicalClose):  # el mismo día manda el cierre de Técnico, como en su pantalla
+        for r in model.objects.filter(instrument_id__in=insts, date__gte=first).order_by("provider", "date"):
+            closes[r.instrument_id][r.date] = r.close
     dates = sorted({d for c in closes.values() for d in c} | {o.decided_at.date() for o in orders})
     state, pending, last = engine.State(cash=account.initial_cash), list(orders), {}
     for d in dates:

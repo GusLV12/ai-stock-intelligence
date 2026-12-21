@@ -9,11 +9,10 @@ datos históricos). Cada resultado conserva de dónde salió cada dato para pode
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+from django.utils import timezone
+
 from modules.instruments.models import Instrument, InstrumentIdentifier
-from modules.pricing.history_models import DailyClose
-from modules.pricing.models import MarketPrice
-from modules.pricing.services import latest_price
-from modules.technical.models import TechnicalClose
+from modules.technical.quotes import latest_quote
 from modules.valuations.fair_value import plain
 from modules.valuations.models import Valuation
 
@@ -92,26 +91,12 @@ def _as_dict(fy) -> dict:
 
 def _price_for(instrument, as_of: date | None):
     """(precio, proveedor, momento). Con `as_of`, solo lo observado hasta esa fecha: nunca un precio posterior."""
-    if not as_of:
-        mp = latest_price(instrument)
-        return (mp.price, mp.provider, mp.observed_at) if mp else None
-    seen = []
-    mp = (
-        MarketPrice.objects.filter(instrument=instrument, observed_at__date__lte=as_of)
-        .order_by("-observed_at")
-        .first()
-    )
-    if mp:
-        seen.append((mp.price, mp.provider, mp.observed_at))
-    for model in (DailyClose, TechnicalClose):  # las dos tablas de cierres, como la pantalla Técnico
-        close = model.objects.filter(instrument=instrument, date__lte=as_of).order_by("-date", "-id").first()
-        if close:
-            seen.append((close.close, close.provider, close.date))
-    return max(seen, key=lambda item: _day(item[2]), default=None)
+    quote = latest_quote(instrument, as_of)
+    return (quote.price, quote.provider, quote.close_date or quote.observed_at) if quote else None
 
 
 def _day(moment) -> date:
-    return moment.date() if isinstance(moment, datetime) else moment
+    return timezone.localtime(moment).date() if isinstance(moment, datetime) else moment
 
 
 def _valuation_for(user, instrument, price, as_of: date | None):

@@ -16,7 +16,8 @@ BATCH = 4  # por petición: el intermediario web corta las respuestas largas
 def _held(user) -> list[tuple[str, Instrument]]:
     rows = Instrument.objects.filter(id__in=_held_instrument_ids(user)).prefetch_related("identifiers")
     return sorted(
-        (next((i.value for i in r.identifiers.all() if i.kind == "TICKER"), r.name), r) for r in rows
+        ((next((i.value for i in r.identifiers.all() if i.kind == "TICKER"), r.name), r) for r in rows),
+        key=lambda pair: (pair[0], pair[1].id),
     )
 
 
