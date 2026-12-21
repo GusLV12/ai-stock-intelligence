@@ -43,7 +43,7 @@ from modules.fundamentals.services import import_financials
 base = dict(ticker="AAA", currency="USD")
 rows = [
     dict(base, fiscal_year=2023, period_end="2023-12-31", published_at="2024-02-20", revenue="1000", gross_profit="500", net_income="100", cfo="120", total_assets="2000", current_assets="800", current_liabilities="400", long_term_debt="300", shares_outstanding="100"),
-    dict(base, fiscal_year=2024, period_end="2024-12-31", published_at="2025-02-20", revenue="1200", gross_profit="640", net_income="150", cfo="210", capex="70", total_assets="2400", current_assets="900", current_liabilities="400", long_term_debt="250", shares_outstanding="98"),
+    dict(base, fiscal_year=2024, period_end="2024-12-31", published_at="2025-02-20", revenue="1200", gross_profit="640", net_income="150", cfo="210", capex="70", equity="1200", total_assets="2400", current_assets="900", current_liabilities="400", long_term_debt="250", shares_outstanding="98"),
 ]
 import_financials(rows, source="SEC_EDGAR")
 """
