@@ -16,7 +16,7 @@ def backup_database(label: str) -> str | None:
     una copia) se copia a su lado. Si la copia falla se propaga el error: sin respaldo no se escribe.
     """
     name = str(connection.settings_dict["NAME"])
-    if connection.vendor != "sqlite" or "memory" in name or not Path(name).is_file():
+    if connection.vendor != "sqlite" or not Path(name).is_file():
         return None
     folder = Path(name).parent
     if folder.resolve() == Path(settings.BASE_DIR).resolve():

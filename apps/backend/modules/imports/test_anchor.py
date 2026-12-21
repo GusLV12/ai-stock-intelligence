@@ -1,11 +1,13 @@
 """Libro desde estados de cuenta (datos ficticios; los PDF se simulan)."""
 
+import sqlite3
 from datetime import date
 from decimal import Decimal as D
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from rest_framework.test import APIClient
 
 from modules.accounts.models import InvestmentAccount
@@ -15,6 +17,7 @@ from modules.portfolio.services import get_position, record_buy
 
 from . import anchor, drivewealth_ledger
 from .anchor import parse_statement, statement_history
+from .backup import backup_database
 from .services import ImportError_
 from .test_drivewealth_ledger import OPENING_AT, cash, stmt
 
@@ -177,3 +180,30 @@ def test_la_comparacion_no_repite_emisoras_con_varios_lotes(account):
     snap = import_snapshot(account, make_xlsx(ROWS), as_of=AS_OF)
     tickers = [r["ticker"] for r in reconcile(snap)]
     assert len(tickers) == len(set(tickers)) and tickers.count("ZZZ") == 1
+
+
+def test_si_el_respaldo_falla_no_se_escribe_y_se_explica(account, monkeypatch):
+    world(monkeypatch, june_july())
+
+    def broken(label):
+        raise sqlite3.OperationalError("disco lleno")
+
+    monkeypatch.setattr(anchor, "backup_database", broken)
+    client = APIClient(raise_request_exception=False)
+    client.force_authenticate(account.owner)
+    files = [SimpleUploadedFile(f"{n}.pdf", n.encode()) for n in ("jun", "jul")]
+    response = client.post(
+        URL, {"account": account.id, "files": files, "confirm": "true"}, format="multipart"
+    )
+    assert response.status_code == 400 and "respaldar" in response.json()["detail"]
+    assert not Transaction.objects.exists()
+
+
+def test_el_respaldo_no_se_omite_por_el_nombre_de_la_carpeta(tmp_path, monkeypatch, db):
+    folder = tmp_path / "memory"
+    folder.mkdir()
+    base = folder / "base.sqlite3"
+    sqlite3.connect(base).close()
+    base.write_bytes(b"")
+    monkeypatch.setitem(connection.settings_dict, "NAME", str(base))
+    assert backup_database("prueba") is not None

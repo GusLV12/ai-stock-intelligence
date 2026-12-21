@@ -1,5 +1,7 @@
 """Ruta para armar el libro desde los estados de cuenta. Sin `confirm=true` solo muestra lo que haría."""
 
+import sqlite3
+
 from rest_framework import serializers
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
@@ -36,4 +38,8 @@ class StatementHistoryView(APIView):
             )
         except (ImportError_, LedgerError) as exc:
             raise serializers.ValidationError({"detail": str(exc)}) from exc
+        except (sqlite3.Error, OSError) as exc:  # el respaldo se hace antes de escribir
+            raise serializers.ValidationError(
+                {"detail": "No se pudo respaldar la base; no se guardó nada."}
+            ) from exc
         return Response(result)
