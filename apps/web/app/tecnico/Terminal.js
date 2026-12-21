@@ -651,8 +651,8 @@ function Alerts({ symbols }) {
             : <label className="field"><span>Precio</span><input name="threshold" placeholder="Ej. 150" inputMode="decimal" autoComplete="off" required /></label>}
           <label className="field"><span>Nota (opcional)</span><input name="note" maxLength={200} /></label>
         </fieldset>
-        <p className="muted small">Se dispara una sola vez y solo se ve aquí: no envía mensajes. Se comprueba con los datos ya guardados.</p>
-        <div className="row-actions"><button type="submit">Crear alerta</button><button type="button" className="ghost" onClick={evaluate}>Evaluar ahora</button>{msg && <span role="status">{msg}</span>}</div>
+        <p className="muted small">Se dispara una sola vez y se comprueba con los datos ya guardados. No envía correos ni mensajes; el aviso de Windows solo aparece si programaste avisos.ps1.</p>
+        <div className="row-actions"><button type="submit" disabled={!symbols?.length}>Crear alerta</button><button type="button" className="ghost" onClick={evaluate}>Evaluar ahora</button>{msg && <span role="status">{msg}</span>}</div>
       </form>
       {list && list.length === 0 && <div className="card empty"><h2>Sin alertas</h2><p>Crea una para saber cuándo un precio cruza un nivel o aparece una señal.</p></div>}
       {list && list.length > 0 && (

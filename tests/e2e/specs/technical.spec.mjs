@@ -33,6 +33,19 @@ test("el resumen y las señales se leen sin datos crudos", async ({ page }) => {
   await expect(page.locator(".chart-head")).toContainText(`Cierre del ${Number(bar.slice(8, 10))} `);
 });
 
+test("no deja crear una alerta hasta que cargan las emisoras", async ({ page }) => {
+  await login(page);
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  await page.route("**/api/v1/technical/symbols", async (route) => { await gate; await route.continue(); });
+  await page.goto("/tecnico");
+  await page.getByRole("tab", { name: "Alertas" }).click();
+  const create = page.getByRole("button", { name: "Crear alerta" });
+  await expect(create).toBeDisabled();
+  release();
+  await expect(create).toBeEnabled();
+});
+
 test("las alertas nombran la señal en español y se pueden cancelar", async ({ page }) => {
   await login(page);
   await page.goto("/tecnico");
