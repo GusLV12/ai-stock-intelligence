@@ -79,7 +79,7 @@ def _statement_fees(row: dict) -> Decimal:
 
 def _reference(key: tuple, occurrence: int) -> str:
     raw = "|".join(str(part) for part in (*key, occurrence))
-    return "DW-" + hashlib.sha1(raw.encode()).hexdigest()[:24]
+    return "DW-" + hashlib.sha1(raw.encode(), usedforsecurity=False).hexdigest()[:24]
 
 
 def _trade_key(row: dict) -> tuple:
