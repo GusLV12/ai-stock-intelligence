@@ -332,7 +332,7 @@ def run_synthetic(c, other):
         [r["status"] for r in rec["reconciliation"]] if s_rec == 200 else None,
     )
 
-    # La fotografía no crea movimientos y las rutas antiguas de aplicación están bloqueadas.
+    # La fotografía no crea movimientos: aplicar exige haber revisado el plan y la ruta de apertura ya no existe.
     s_pl, comparison = c.get(f"/api/v1/snapshots/{snap1['id']}/sync-plan")
     check(
         "BB-15",
@@ -350,8 +350,8 @@ def run_synthetic(c, other):
     check(
         "BB-16",
         "RF-22",
-        "la aplicación y apertura automática se rechazan sin movimientos",
-        (400, 400, 0),
+        "aplicar sin revisar el plan se rechaza y no hay apertura automática",
+        (400, 404, 0),
         (s_ap, s_open, movements(c, acc)[1]["count"]),
     )
 
@@ -743,7 +743,7 @@ def run_pdf(c):
         "BB-56",
         "RF-46",
         "el reporte no crea una apertura automática",
-        400,
+        404,
         opening_status,
     )
     pdf_o = confirmation_pdf(
@@ -974,6 +974,7 @@ def spawn(port):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")  # la consola cp1252 de Windows no imprime «−»
     ap = argparse.ArgumentParser()
     ap.add_argument("--spawn", action="store_true")
     ap.add_argument("--base")

@@ -98,7 +98,7 @@ Pasos = llamadas HTTP o acciones de pantalla equivalentes. «Esperado» es lo ú
 | BB-13 | RF-13 | Subir un XLSX con nombre sin fecha y sin `as_of`; y con `as_of` sin zona | 400 ambas veces |
 | BB-14 | RF-20 | Pedir la conciliación del reporte 1 | las 3 emisoras «falta en el libro» |
 | BB-15 | RF-21 | Pedir el plan del reporte 1 | 3 compras estimadas (AAA 2.5 @100, BBB 4 @20.5, CCC 1.23456789 @50); 3 emisoras nuevas; 0 movimientos escritos |
-| BB-16 | RF-22, RF-23 | Aplicar el plan | 3 movimientos con origen del reporte y fecha del reporte; conciliación: 3 «coincide» |
+| BB-16 | RF-22 | Aplicar sin haber revisado el plan y pedir la apertura automática | 400 y 404 (la ruta se retiró); 0 movimientos |
 | BB-17 | RF-24 | Aplicar otra vez | 400; movimientos siguen en 3 |
 | BB-18 | RF-25 | Cargar un reporte con fecha anterior (2026-03-01) y pedir su plan | 400 «movimientos posteriores» |
 | BB-19 | RF-21, RF-22 | Cargar reporte 2, pedir plan, aplicar | plan: AAA compra 1 @135; BBB venta 2.5 @19; CCC venta 1.23456789; DDD compra 2 @30; al aplicar, cantidades del libro = reporte 2 y conciliación sin diferencias de cantidad |
@@ -114,7 +114,7 @@ Pasos = llamadas HTTP o acciones de pantalla equivalentes. «Esperado» es lo ú
 | BB-53 | RF-43 | Estado: compra 0.5 @100 con importe −50.43; venta 0.5 @100 con importe 49.60; compra 1 @100 con importe −99.99 | comisiones 0.43, 0.40 y 0 |
 | BB-54 | RF-44 | Confirmar el lote de BB-50 | operaciones y efectivo creados en las cantidades esperadas; reanexar el mismo conjunto = 400 |
 | BB-55 | RF-45 | Subir un PDF ilegible junto con uno válido | error solo en el ilegible; el válido se procesa |
-| BB-56 | RF-46 | Con un saldo de apertura el 2026-03-10, anexar una compra del 2026-02-01 y otra del 2026-04-01 | la primera «cubierta» (no cambia cantidades), la segunda se anexa |
+| BB-56 | RF-46 | Con un reporte cargado, pedir su apertura automática y anexar compras del 2026-02-01 y del 2026-04-01 | 404 (la ruta se retiró) y solo se registran las dos compras documentadas |
 | BB-60 | RF-52 | Pedir movimientos sin filtro, por tipo, por emisora, con límite y desplazamiento, y con un tipo inválido | orden descendente; filtros correctos; conteos exactos; 400 en el tipo inválido |
 | BB-70 | RF-50, RF-51 | Depósito 1000, compra 2 @100 (comisión 0.5), venta 1 @120 (comisión 0.5), dividendo 3, retención 0.9 | efectivo del libro 921.1; con un reporte de efectivo 921.10 → «coincide»; con apertura o estimados → «no comparable» |
 
