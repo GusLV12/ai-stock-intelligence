@@ -97,7 +97,7 @@ def create_experiment(user, name: str, config: dict) -> QuantExperiment:
     series, tickers = load_series(instrument_ids=instrument_ids)
     if not series:
         raise ValueError(
-            f"Ningún instrumento tiene historial suficiente (≥ {MIN_BARS} cierres). Corre refresh_price_history con rango 2y o 5y."
+            f"Ningún instrumento tiene historial suficiente (≥ {MIN_BARS} cierres). Carga emisoras desde el buscador de Técnico y habilítalas en Quant Lab."
         )
     as_of = max(b["date"] for bars in series.values() for b in bars)
     cfg = {**config, "as_of": as_of.isoformat(), "instrument_ids": sorted(series)}

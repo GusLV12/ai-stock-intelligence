@@ -33,7 +33,7 @@ def _result(ticker, history, window, participation, quantity):
     bars, provider = history
     if len(bars) < lq.MIN_BARS:
         return {"ticker": ticker, "evaluable": False,
-                "reason": "Sin historial suficiente: ejecuta refresh_price_history."}  # fmt: skip
+                "reason": "Sin historial suficiente. Descárgalo en Técnico: «Actualizar acciones de mi cartera» o el buscador."}  # fmt: skip
     res = lq.analyze(bars, window, quantity, participation)
     res["ticker"] = ticker
     res["freshness"] = _freshness(bars, provider)

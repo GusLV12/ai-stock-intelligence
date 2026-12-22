@@ -478,7 +478,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
     return extra.length ? [...ownDrawings, ...extra] : ownDrawings;
   }, [ownDrawings, measure, instrumentId, pattern, patternPoints]);
 
-  if (!ticker) return <div className="technical-chart-area card empty"><h2>Sin emisoras</h2><p>{symbols === null ? "Cargando…" : "Descarga el historial con refresh_price_history."}</p></div>;
+  if (!ticker) return <div className="technical-chart-area card empty"><h2>Sin emisoras</h2><p>{symbols === null ? "Cargando…" : "Carga tu reporte en Portafolio o busca una emisora en el mercado."}</p></div>;
   if (state.status === "loading") return <Loading className="technical-chart-area" rows={[72, 88, 560]} />;
   if (state.status === "error") return <p className="technical-chart-area error" role="alert">{state.message}</p>;
   const d = state.data;
@@ -491,7 +491,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
     <div className="technical-chart-area stack">
       {(f.stale || !d.has_ohlc) && <p className="notice warn" role="status">
         {f.stale && "El historial está desactualizado: actualízalo antes de usar estas cifras. "}
-        {!d.has_ohlc && "Faltan máximos, mínimos o volumen: se dibuja una línea y no hay ATR ni volumen relativo. Vuelve a ejecutar refresh_price_history."}
+        {!d.has_ohlc && "Faltan máximos, mínimos o volumen: se dibuja una línea y no hay ATR ni volumen relativo. Actualiza el historial para completarlos."}
       </p>}
       {f.split_adjusted_until && <p className="notice" role="note">Hubo un split: los precios hasta el {fmtDay(f.split_adjusted_until)} se muestran en la base actual. El cierre guardado no cambia.</p>}
       <ChartHead ticker={ticker} currency={currency} data={d} />
@@ -812,7 +812,7 @@ function Alerts({ symbols }) {
             : <label className="field"><span>Precio</span><input name="threshold" placeholder="Ej. 150" inputMode="decimal" autoComplete="off" required /></label>}
           <label className="field"><span>Nota (opcional)</span><input name="note" maxLength={200} /></label>
         </fieldset>
-        <p className="muted small">Se dispara una sola vez y se comprueba con los datos ya guardados. No envía correos ni mensajes; el aviso de Windows solo aparece si programaste avisos.ps1.</p>
+        <p className="muted small">Se dispara una sola vez y se comprueba con los datos ya guardados. No envía correos ni mensajes; el aviso de Windows solo aparece si programaste la revisión en esta PC.</p>
         <div className="row-actions"><button type="submit" disabled={!symbols?.length}>Crear alerta</button><button type="button" className="ghost" onClick={evaluate}>Evaluar ahora</button>{msg && <span role="status">{msg}</span>}</div>
       </form>
       {list && list.length === 0 && <div className="card empty"><h2>Sin alertas</h2><p>Crea una para saber cuándo un precio cruza un nivel o aparece una señal.</p></div>}

@@ -408,7 +408,7 @@ function Risk() {
       </form>
       {state.status === "loading" && <p role="status">Calculando…</p>}
       {state.status === "error" && <p role="alert" className="error">{state.message}</p>}
-      {d && !d.evaluable && <div className="card empty"><h2>Sin historial</h2><p>{d.note ?? "Descarga el historial con refresh_price_history."}</p><Notes items={d.warnings} /><Provenance data={d} /></div>}
+      {d && !d.evaluable && <div className="card empty"><h2>Sin historial</h2><p>{d.note ?? "Descárgalo en Técnico con «Actualizar acciones de mi cartera»."}</p><Notes items={d.warnings} /><Provenance data={d} /></div>}
       {d?.evaluable && (
         <>
           <div className="stats">

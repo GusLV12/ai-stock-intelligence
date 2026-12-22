@@ -163,7 +163,7 @@ def test_experimentos_son_inmutables(ctx):
 def test_sin_historial_da_error_claro(ctx):
     c, _ = ctx
     r = post(c)
-    assert r.status_code == 400 and "refresh_price_history" in str(r.json())
+    assert r.status_code == 400 and "historial suficiente" in str(r.json())
     sembrar(n_names=6, n=60)  # menos de 71 cierres: no cuenta
     assert post(c).status_code == 400
 

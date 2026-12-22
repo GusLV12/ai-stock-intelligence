@@ -67,7 +67,7 @@ def test_sin_cantidad_no_hay_posicion_y_se_validan_entradas(mundo):
 def test_sin_historial_no_inventa(mundo):
     ana, _ = mundo
     r = client_for(ana).get(URL, {"ticker": "SIN"}).json()
-    assert r["evaluable"] is False and "refresh_price_history" in r["reason"]
+    assert r["evaluable"] is False and "Sin historial suficiente" in r["reason"]
 
 
 def test_cartera_suma_cuentas_propias_y_ordena_por_dias_de_operacion(mundo):

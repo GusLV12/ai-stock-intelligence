@@ -274,7 +274,7 @@ def test_api_avisa_que_emisoras_no_tienen_historial(held):
     load_closes(ins["AAA"], [0.01, -0.01] * 40)
     d = client_for(user).get("/api/v1/portfolio/risk").json()
     assert (
-        any("refresh_price_history" in w and "BBB" in w for w in d["warnings"]) and "BBB" not in d["assets"]
+        any("Sin historial guardado" in w and "BBB" in w for w in d["warnings"]) and "BBB" not in d["assets"]
     )
 
 

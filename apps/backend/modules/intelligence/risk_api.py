@@ -68,7 +68,9 @@ def risk_report(user, window: int, account_ids=None) -> dict:
     no_history = sorted(h.ticker for h in holdings if h.asset_class != "CASH" and h.ticker not in series)
     if no_history:
         result["warnings"].append(
-            "Sin historial guardado (ejecuta refresh_price_history): " + ", ".join(no_history) + "."
+            "Sin historial guardado: "
+            + ", ".join(no_history)
+            + ". Descárgalo en Técnico con «Actualizar acciones de mi cartera»."
         )
     result.update(
         evaluable=bool(result["assets"]), requested_window_days=window,

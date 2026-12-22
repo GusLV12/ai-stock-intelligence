@@ -277,7 +277,7 @@ def run_experiment(
     else:
         caveats.append(
             f"{basis['raw']} de {len(adjusted)} emisoras no tienen cierre ajustado completo: se usó su cierre sin dividendos "
-            "(retorno subestimado para quienes pagan dividendos). Vuelve a correr refresh_price_history."
+            "(retorno subestimado para quienes pagan dividendos). Se corrige al actualizar su historial."
         )
     result = {
         "meta": {

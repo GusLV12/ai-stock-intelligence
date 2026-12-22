@@ -34,6 +34,10 @@ const MODEL_HELP = {
   qlib_lgbm: "Usa Alpha158 y LightGBM en Qlib; tarda varios minutos.",
 };
 
+// Los experimentos guardados no se modifican: los anteriores a este cambio conservan el nombre de un comando interno.
+const OLD_HINT = "Vuelve a correr refresh_price_history.";
+const NEW_HINT = "Se corrige al actualizar su historial.";
+
 // Mismo orden en que aparecen al abrir un experimento.
 const RESULT_ITEMS = [
   ["Veredicto", "«Merece seguimiento», «No promovido» o «Datos insuficientes», con cada criterio, su valor y su umbral."],
@@ -223,7 +227,7 @@ function Detail({ id, onVerified }) {
 
       <div className="card">
         <h2>Limitaciones</h2>
-        <ul className="pending-list">{r.meta.caveats.map((c) => (<li key={c}>{c}</li>))}</ul>
+        <ul className="pending-list">{r.meta.caveats.map((c) => (<li key={c}>{c.replace(OLD_HINT, NEW_HINT)}</li>))}</ul>
       </div>
     </div>
   );

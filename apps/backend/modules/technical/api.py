@@ -225,7 +225,7 @@ class AnalyzeView(APIView):
         bars, provider = _bars_for(instrument.id, days)
         if len(bars) < 2:
             return Response({"ticker": ticker, "evaluable": False,
-                             "note": "Sin historial guardado: ejecuta refresh_price_history."})  # fmt: skip
+                             "note": "Sin historial guardado. Descárgalo en Técnico: «Actualizar acciones de mi cartera» o el buscador."})  # fmt: skip
         overrides = {k: v for k, v in request.query_params.items() if k in DEFAULTS}
         try:
             result = analyze(bars, overrides)

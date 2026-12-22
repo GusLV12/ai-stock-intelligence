@@ -131,7 +131,7 @@ def test_analyze_validaciones(world, qs, code):
 
 def test_ticker_sin_historial(world):
     d = client_for(world[0]).get("/api/v1/technical/analyze?ticker=AAA").json()
-    assert d["evaluable"] is False and "refresh_price_history" in d["note"]
+    assert d["evaluable"] is False and "Sin historial guardado" in d["note"]
 
 
 def test_scan_y_symbols(world):
