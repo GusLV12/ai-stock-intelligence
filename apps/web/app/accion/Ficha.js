@@ -13,7 +13,7 @@ import Value from "../lib/Value";
 const OPERATIONS = { BUY: "Compra", SELL: "Venta" };
 const ORIGINS = { MANUAL: "Captura manual", IMPORT: "Importación", SNAPSHOT: "Estimado desde el reporte", OPENING: "Saldo de apertura", PDF_COVERED: "PDF anterior a la apertura" };
 const METRICS = [["pe", "P/E"], ["ps", "P/S"], ["p_b", "P/B"], ["p_fcf", "P/FCF"], ["ev_ebitda", "EV/EBITDA"], ["net_debt_ebitda", "Deuda neta/EBITDA"], ["roe", "ROE (%)"], ["net_margin", "Margen neto (%)"]];
-const STATUS = { OPEN: "Abierta", CONFIRMED: "Confirmada", WEAKENED: "Debilitada", INVALIDATED: "Invalidada", CLOSED: "Cerrada" };
+const STATUS = { OPEN: "Abierta", CONFIRMED: "Confirmada", INVALIDATED: "Invalidada", CLOSED: "Cerrada" };
 
 function PriceChart({ candles }) {
   const theme = useResolvedTheme();

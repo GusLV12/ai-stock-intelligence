@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, fmtDateTime, fmtMoney, fmtQty, plural } from "./lib/api";
+import { api, ApiError, fmtDateTime, fmtMoney, fmtQty, plural } from "./lib/api";
 
+const noSession = (e) => e instanceof ApiError && (e.status === 401 || e.status === 403);
 const ACTIONS = { BUY: "Compra", SELL: "Venta" };
 
 /* Ajusta el libro al último reporte. Siempre se muestra el plan antes de escribir y se confirma. */
 export default function SyncPanel({ account, version, onApplied }) {
+  const router = useRouter();
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState(null);
@@ -19,9 +22,9 @@ export default function SyncPanel({ account, version, onApplied }) {
     let active = true;
     api(`/api/v1/imports/positions?account=${encodeURIComponent(account)}`)
       .then((data) => { if (active) { setPlan(data); setAccepted(false); } })
-      .catch((e) => { if (active) setError(e.message); });
+      .catch((e) => { if (!active) return; if (noSession(e)) router.replace("/login"); else setError(e.message); });
     return () => { active = false; };
-  }, [account, version, revision]);
+  }, [account, version, revision, router]);
 
   const moves = plan?.moves ?? [];
   const applicable = moves.filter((m) => !m.blocked).length;
@@ -31,7 +34,7 @@ export default function SyncPanel({ account, version, onApplied }) {
     try {
       setDone(await api(`/api/v1/snapshots/${plan.snapshot}/sync`, { method: "POST", body: { token: plan.token } }));
       await onApplied?.();
-    } catch (e) { setError(e.message); }
+    } catch (e) { if (noSession(e)) { router.replace("/login"); return; } setError(e.message); }
     setRevision((x) => x + 1);
     setBusy(false);
   }
