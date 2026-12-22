@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { api, apiDownloadGet, ApiError, fmtMoney, fmtSigned, signClass } from "../lib/api";
 import SalesImport from "./SalesImport";
+import Loading from "../lib/Loading";
+import Value from "../lib/Value";
 
 const THIS_YEAR = Number(new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone: "America/Mexico_City" }).format(new Date()));
 const YEARS = Array.from({ length: 6 }, (_, i) => THIS_YEAR - i);
@@ -46,7 +48,7 @@ function SaleDetail({ sale, close }) {
     return () => window.removeEventListener("keydown", keydown);
   }, [close, sale.id]);
   return <motion.aside className="sales-drawer" role="dialog" aria-modal="false" aria-labelledby="sales-detail-title"
-    initial={reduced ? false : { x: 12, opacity: 0.98 }} animate={{ x: 0, opacity: 1 }}>
+    initial={reduced ? false : { x: 32, opacity: 0 }} animate={{ x: 0, opacity: 1 }}>
     <div className="sales-section-head"><div><h2 id="sales-detail-title">Detalle de la venta</h2><p className="muted">{sale.instrument} · {mxDate(sale.executed_at)}</p></div>
       <button ref={closeRef} type="button" className="ghost" onClick={close}>Cerrar</button></div>
     <p className="muted small">Cuenta: {sale.account} · Moneda: {sale.currency} · Títulos: {quantityText(sale.quantity)}</p>
@@ -55,7 +57,7 @@ function SaleDetail({ sale, close }) {
       <div><dt>Ingreso bruto</dt><dd>{fmtMoney(sale.gross_proceeds, sale.currency)}</dd></div>
       <div><dt>Comisión de venta</dt><dd>{fmtMoney(sale.fees, sale.currency)}</dd></div>
       <div><dt>Costo contable FIFO</dt><dd>{fmtMoney(sale.cost_basis_book, sale.currency)}</dd></div>
-      <div><dt>Resultado contable</dt><dd className={signClass(sale.realized_pnl_book)}>{fmtSigned(sale.realized_pnl_book)} {sale.currency}</dd></div>
+      <div><dt>Resultado contable</dt><dd className={signClass(sale.realized_pnl_book)}><Value>{fmtSigned(sale.realized_pnl_book)}</Value> {sale.currency}</dd></div>
     </dl>
     <p className="muted small">Ingreso bruto − comisión − costo contable = resultado. No es ganancia fiscal ni cálculo de impuestos.</p>
     {sale.result_mxn != null && <><h3>En pesos, de referencia</h3>
@@ -147,7 +149,7 @@ export default function Ventas() {
     {accountsError && <p role="alert" className="notice warn">No se pudieron cargar las cuentas: {accountsError}</p>}
     {exportError && <p role="alert" className="notice warn">No se pudo exportar: {exportError}</p>}
     <div id="sales-import-region">{importing && <SalesImport accounts={accounts} initialAccount={account} onClose={() => setImporting(false)} onConfirmed={() => { setSelected(null); setRevision((x) => x + 1); }} />}</div>
-    {state.status === "loading" && <p role="status">Cargando…</p>}
+    {state.status === "loading" && <Loading rows={[64, 240, 120, 280]} />}
     {state.status === "error" && <p role="alert" className="error">{state.message}</p>}
     {state.status === "ready" && <><p className="notice warn" role="note">{state.summary.warning}</p>
       {state.summary.mxn.dividend_events + state.summary.sales_count > 0 && <PesoSummary totals={state.summary.mxn} busy={fetching} message={fxMessage} fetchRates={fetchRates} />}
@@ -158,13 +160,13 @@ export default function Ventas() {
           {Object.entries(state.summary.by_currency).map(([cur, t]) => <div className="sales-summary-currency" key={cur}>
             <div><span>Ventas · {cur}</span><strong>{fmtMoney(t.gross_proceeds, cur)}</strong></div>
             <div><span>Costo contable · {cur}</span><strong>{fmtMoney(t.cost_basis_book, cur)}</strong></div>
-            <div><span>Resultado contable · {cur}</span><strong className={signClass(t.realized_pnl_book)}>{fmtSigned(t.realized_pnl_book)} {cur}</strong></div>
+            <div><span>Resultado contable · {cur}</span><strong className={signClass(t.realized_pnl_book)}><Value>{fmtSigned(t.realized_pnl_book)}</Value> {cur}</strong></div>
           </div>)}<div className="sales-count"><span>Operaciones</span><strong>{state.summary.sales_count}</strong><small>{state.summary.unreconciled_manual_sales} sin conciliar · {state.summary.tax_pending_count} con revisión fiscal</small></div>
         </section>
         <section className="sales-table-section"><div className="sales-section-head"><div><h2>Mesa de ventas</h2><p className="muted small">Selecciona una operación para ver su desglose.</p></div>
           <label>Buscar emisora <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nombre o símbolo" /></label></div>
           <div className="tablewrap"><table><caption className="sr">Ventas del ejercicio {year}</caption><thead><tr><th>Fecha</th><th>Emisora</th><th>Moneda</th><th className="num">Títulos</th><th className="num">Ingreso bruto</th><th className="num">Comisión</th><th className="num">Costo FIFO</th><th className="num">Resultado contable</th><th>Pendientes</th><th>Detalle</th></tr></thead>
-          <tbody>{sales.map((s) => <tr key={s.id}><td>{mxDate(s.executed_at)}</td><th scope="row"><button type="button" className="sales-row-trigger" onClick={(event) => { triggerRef.current = event.currentTarget; setSelected(s); }} aria-label={`Abrir detalle de ${s.ticker || s.instrument} del ${mxDate(s.executed_at)}`}>{s.ticker ? `${s.ticker} · ${s.instrument}` : s.instrument}</button></th><td>{s.currency}</td><td className="num">{quantityText(s.quantity)}</td><td className="num">{fmtMoney(s.gross_proceeds, s.currency)}</td><td className="num">{fmtMoney(s.fees, s.currency)}</td><td className="num">{fmtMoney(s.cost_basis_book, s.currency)}</td><td className={`num ${signClass(s.realized_pnl_book)}`}>{fmtSigned(s.realized_pnl_book)} {s.currency}</td><td>{s.pending.length} por revisar</td><td><button type="button" className="ghost" onClick={(event) => { triggerRef.current = event.currentTarget; setSelected(s); }} aria-label={`Ver detalle de ${s.ticker || s.instrument} del ${mxDate(s.executed_at)}`}>Ver detalle</button></td></tr>)}</tbody></table></div>
+          <tbody>{sales.map((s) => <tr key={s.id}><td>{mxDate(s.executed_at)}</td><th scope="row"><button type="button" className="sales-row-trigger" onClick={(event) => { triggerRef.current = event.currentTarget; setSelected(s); }} aria-label={`Abrir detalle de ${s.ticker || s.instrument} del ${mxDate(s.executed_at)}`}>{s.ticker ? `${s.ticker} · ${s.instrument}` : s.instrument}</button></th><td>{s.currency}</td><td className="num">{quantityText(s.quantity)}</td><td className="num">{fmtMoney(s.gross_proceeds, s.currency)}</td><td className="num">{fmtMoney(s.fees, s.currency)}</td><td className="num">{fmtMoney(s.cost_basis_book, s.currency)}</td><td className={`num ${signClass(s.realized_pnl_book)}`}><Value>{fmtSigned(s.realized_pnl_book)}</Value> {s.currency}</td><td>{s.pending.length} por revisar</td><td><button type="button" className="ghost" onClick={(event) => { triggerRef.current = event.currentTarget; setSelected(s); }} aria-label={`Ver detalle de ${s.ticker || s.instrument} del ${mxDate(s.executed_at)}`}>Ver detalle</button></td></tr>)}</tbody></table></div>
           {!sales.length && <p className="muted">No hay ventas que coincidan con la búsqueda.</p>}
         </section></>}
     </>}

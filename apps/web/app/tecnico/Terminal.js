@@ -11,6 +11,7 @@ import { buildLayers, describeMeasure, fibLevels, snapper, DEFAULT_LAYERS, descr
 import { ChartHead, Signals } from "./DailySummary";
 import Explorer from "./Explorer";
 import SymbolSearch from "./SymbolSearch";
+import Loading from "../lib/Loading";
 
 const TABS = [["daily", "Diario"], ["intraday", "Intradía"], ["plan", "Plan"], ["alerts", "Alertas"], ["liquidity", "Liquidez"]];
 const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
@@ -167,7 +168,7 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
     let pane = 1;
     if (panes.volume && candles.some((c) => c.volume != null)) {
       chart.addSeries(HistogramSeries, { color: p.c, priceLineVisible: false, lastValueVisible: false }, pane)
-        .setData(candles.filter((c) => c.volume != null).map((c) => ({ time: c.time, value: c.volume, color: c.close >= c.open ? p.up : p.down })));
+        .setData(candles.filter((c) => c.volume != null).map((c) => ({ time: c.time, value: c.volume, color: `${c.close >= c.open ? p.up : p.down}73` })));
       pane += 1;
     }
     if (panes.rsi && data.series?.rsi?.length) {
@@ -348,7 +349,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
   );
 
   if (!ticker) return <div className="technical-chart-area card empty"><h2>Sin emisoras</h2><p>{symbols === null ? "Cargando…" : "Descarga el historial con refresh_price_history."}</p></div>;
-  if (state.status === "loading") return <p className="technical-chart-area" role="status">Cargando…</p>;
+  if (state.status === "loading") return <Loading className="technical-chart-area" rows={[72, 88, 560]} />;
   if (state.status === "error") return <p className="technical-chart-area error" role="alert">{state.message}</p>;
   const d = state.data;
   if (!d.evaluable) return <div className="technical-chart-area card empty"><h2>Sin historial de {ticker}</h2><p>{d.note}</p></div>;

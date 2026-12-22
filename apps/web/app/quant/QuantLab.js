@@ -8,6 +8,8 @@ import { api, ApiError } from "../lib/api";
 import { chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
+import Icon from "../lib/Icon";
+import Loading from "../lib/Loading";
 
 const pct = (v, d = 1) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)} %`);
 const num = (v) => (typeof v !== "number" ? "—" : Number.isInteger(v) ? String(v) : v.toFixed(3));
@@ -87,7 +89,7 @@ function Detail({ id, onVerified }) {
     return () => { alive = false; };
   }, [id, guard]);
 
-  if (state.status === "loading") return <p role="status">Cargando experimento…</p>;
+  if (state.status === "loading") return <Loading label="Cargando experimento…" rows={[120, 340, 220]} />;
   if (state.status === "error") return <p role="alert" className="error">{state.message}</p>;
   const d = state.data;
   const r = d.result;
@@ -261,12 +263,12 @@ export default function QuantLab() {
   return (
     <main className="wrap quant-page">
       <header className="top quant-heading">
-        <div><p className="quant-eyebrow">INVESTIGACIÓN CUANTITATIVA</p><h1>Quant Lab</h1><p className="muted">Diseña, evalúa y compara experimentos históricos fuera de muestra.</p></div>
+        <div><h1>Quant Lab</h1><p className="muted">Diseña, evalúa y compara experimentos históricos fuera de muestra.</p></div>
         <nav className="actions" aria-label="Accesos de Quant Lab"><a className="quant-guide-link" href="#guia-quant">Guía de uso</a><Link className="btn ghost" href="/">Portafolio</Link></nav>
       </header>
-      <p className="notice warn">{overview?.disclaimer ?? "Laboratorio de investigación: no es una recomendación de inversión."}</p>
+      <p className="notice">{overview?.disclaimer ?? "Laboratorio de investigación: no es una recomendación de inversión."}</p>
       {error && <p role="alert" className="error">{error}</p>}
-      {!overview && !error && <p role="status">Cargando datos del laboratorio…</p>}
+      {!overview && !error && <Loading label="Cargando datos del laboratorio…" rows={[96]} />}
       {overview && <section className="quant-overview" aria-label="Universo de datos">
         <h2 className="sr">Datos disponibles</h2>
         <div className="quant-stat"><span>Emisoras con historial</span><strong>{overview.universe.length}</strong><small>Mínimo {overview.criteria.min_universe} para evaluar</small></div>
@@ -277,7 +279,7 @@ export default function QuantLab() {
       {small && <p className="notice warn">Con {overview.universe.length} emisoras el laboratorio solo puede decir «datos insuficientes»: se necesitan al menos {overview.criteria.min_universe} emisoras para evaluar.</p>}
       <div className="quant-workspace">
         <section className="card quant-config" aria-label="Nuevo experimento">
-          <div className="quant-panel-title"><span className="quant-symbol" aria-hidden="true">⚗</span><div><h2>Nuevo experimento</h2><p className="muted small">Define el horizonte, la evaluación y los modelos.</p></div></div>
+          <div className="quant-panel-title"><span className="quant-symbol"><Icon name="flask" size={18} /></span><div><h2>Nuevo experimento</h2><p className="muted small">Define el horizonte, la evaluación y los modelos.</p></div></div>
           <form onSubmit={run} className="quant-form">
             <label className="quant-field"><span><strong>Horizonte</strong><small>Sesiones para medir el retorno posterior.</small></span><select value={horizon} onChange={(e) => setHorizon(Number(e.target.value))}>{(overview?.horizons ?? [5, 20]).map((h) => (<option key={h} value={h}>{h} sesiones</option>))}</select></label>
             <label className="quant-field"><span><strong>Bloques walk-forward</strong><small>Periodos consecutivos de evaluación.</small></span><input type="number" min="1" max={overview?.max_folds ?? 8} value={folds} onChange={(e) => setFolds(e.target.value)} /></label>
@@ -291,11 +293,11 @@ export default function QuantLab() {
           </form>
         </section>
         <section className="quant-results" aria-label="Resultado del experimento">
-          <div className="quant-section-heading"><div><p className="quant-eyebrow">ANÁLISIS HISTÓRICO</p><h2>Resultado del experimento</h2></div><span className="muted small">Fuera de muestra</span></div>
+          <div className="quant-section-heading"><div><h2>Resultado del experimento</h2></div><span className="muted small">Fuera de muestra</span></div>
           {selected ? <MotionPanel key={selected}><Detail id={selected} onVerified={() => setReload((n) => n + 1)} /></MotionPanel> : <div className="card quant-empty"><h2>Sin experimento seleccionado</h2><p className="muted">Al ejecutar o seleccionar un experimento podrás revisar sus métricas, la simulación y su reproducibilidad.</p><p className="muted small">No se muestran resultados de ejemplo.</p></div>}
         </section>
         <aside className="quant-aside">
-          <section id="guia-quant" className="card quant-guide"><div className="quant-panel-title"><span className="quant-symbol" aria-hidden="true">ⓘ</span><div><h2>Guía rápida</h2><p className="muted small">Entiende cada paso antes de comenzar.</p></div></div>
+          <section id="guia-quant" className="card quant-guide"><div className="quant-panel-title"><span className="quant-symbol"><Icon name="info" size={18} /></span><div><h2>Guía rápida</h2><p className="muted small">Entiende cada paso antes de comenzar.</p></div></div>
             <dl><dt>Horizonte</dt><dd>Sesiones posteriores sobre las que se mide el retorno.</dd><dt>Walk-forward</dt><dd>Entrena y valida con datos anteriores a cada bloque de prueba.</dd><dt>Top-K</dt><dd>Número de emisoras elegidas en cada rebalanceo simulado.</dd><dt>Rank IC</dt><dd>Relación entre el orden de los puntajes y el de los retornos posteriores. Cerca de cero indica poca señal.</dd></dl>
             <details className="quant-guide-more"><summary>Ver guía completa</summary><ol><li><strong>Revisa los datos.</strong> Comprueba cuántas emisoras hay y la fecha del último cierre; los datos pueden tener retraso.</li><li><strong>Configura el experimento.</strong> Elige horizonte, bloques, posiciones y modelos; Qlib es opcional y tarda más.</li><li><strong>Compara con referencias.</strong> El candidato se elige en validación; la prueba y la simulación muestran resultados históricos fuera de muestra, con costos.</li><li><strong>Lee el veredicto.</strong> Abre sus criterios y limitaciones: un resultado favorable solo significa que merece seguimiento.</li><li><strong>Verifica reproducibilidad.</strong> Repite y compara las huellas para identificar si los datos o el resultado cambiaron.</li></ol><p>Las señales y rankings son de investigación, no instrucciones de compra. El rendimiento pasado no garantiza resultados futuros.</p></details>
           </section>

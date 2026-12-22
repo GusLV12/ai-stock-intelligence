@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, ApiError, fmtAge, fmtDate, fmtDateTime, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
 import { MotionPanel } from "./lib/Motion";
+import Live from "./lib/Live";
 import Value from "./lib/Value";
 import GbmImport from "./GbmImport";
 import PositionsTable from "./PositionsTable";
@@ -28,6 +29,7 @@ function Summary({ data, currency }) {
   const perf = data.performance?.[currency];
   const fx = currency === "USD" ? data.fx : null;
   const inMxn = fx?.total_value_mxn != null;
+  const total = inMxn ? fx.total_value_mxn : t.total_value ?? t.market_value;
   const [now] = useState(() => Date.now());
   const fxAge = inMxn ? (now - new Date(fx.observed_at).getTime()) / 3_600_000 : 0;
   const missing = [
@@ -40,7 +42,7 @@ function Summary({ data, currency }) {
       <div className="portfolio-total">
         <h2>{t.total_value != null ? "Valor total con efectivo" : "Valor de las posiciones"}</h2>
         <p className="portfolio-total-value">
-          {fmtNumber(inMxn ? fx.total_value_mxn : t.total_value ?? t.market_value)} <span>{inMxn ? "MXN" : currency}</span>
+          <Live value={total} scope={`${data.report?.as_of ?? "libro"}-${inMxn ? "MXN" : currency}`}>{fmtNumber(total)}</Live> <span className="unit">{inMxn ? "MXN" : currency}</span>
         </p>
         {inMxn && <p className="portfolio-total-alt">{fmtNumber(t.total_value)} {currency}</p>}
         <dl className="portfolio-result">
@@ -373,7 +375,7 @@ export default function Dashboard() {
               <Omitted report={data.report} />
               <ReportChanges report={data.report} />
               <Allocation positions={positions} currency={cur} />
-              {positions.length > 0 && <PositionsTable positions={positions} currency={cur} />}
+              {positions.length > 0 && <PositionsTable positions={positions} currency={cur} origin={data.report?.as_of ?? "libro"} />}
             </>
           )}
         </MotionPanel>

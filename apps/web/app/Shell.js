@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, ApiError } from "./lib/api";
+import Brand from "./lib/Brand";
 import { setThemePreference, useThemePreference } from "./lib/theme";
 
 const ICONS = {
@@ -153,12 +154,7 @@ export default function Shell({ children }) {
       <a className="skip" href="#contenido">Saltar al contenido</a>
       <aside className="sidebar" onKeyDown={(e) => { if (e.key === "Escape") setOpenAt(null); }}>
         <Link className="brand" href="/" aria-label="AI Stock Intelligence, inicio">
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 17l5-6 4 4 8-9" />
-            </svg>
-          </span>
-          <span className="brand-name">AI Stock<br />Intelligence</span>
+          <Brand />
         </Link>
         <span className="menu-title" aria-hidden="true">{current ?? "Ficha"}</span>
         <button type="button" className="menu-toggle" aria-expanded={open} aria-controls="menu-lateral" onClick={() => setOpenAt(open ? null : pathname)}>

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "../lib/api";
+import Brand from "../lib/Brand";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -28,6 +29,7 @@ export default function LoginForm() {
 
   return (
     <form className="card login" onSubmit={onSubmit} aria-labelledby="login-title">
+      <div className="brand"><Brand /></div>
       <h1 id="login-title">Iniciar sesión</h1>
       <label>
         Usuario

@@ -242,9 +242,9 @@ export default function FairValueLab({ multiples }) {
 
       {notice && <p role="alert" className="notice warn">{notice}</p>}
       {defaults.label === "Ejemplo ficticio" && !selected && <p className="notice" role="note">Datos de ejemplo: no corresponden a una valoración real.</p>}
-      <div className="fv-modes" aria-label="Modo de trabajo">
-        <button type="button" aria-pressed={mode === "guided"} className={mode === "guided" ? "" : "ghost"} onClick={() => setMode("guided")}>Modo guiado</button>
-        <button type="button" aria-pressed={mode === "advanced"} className={mode === "advanced" ? "" : "ghost"} onClick={() => setMode("advanced")}>Modo avanzado</button>
+      <div className="segmented" role="group" aria-label="Modo de trabajo">
+        <button type="button" aria-pressed={mode === "guided"} onClick={() => setMode("guided")}>Modo guiado</button>
+        <button type="button" aria-pressed={mode === "advanced"} onClick={() => setMode("advanced")}>Modo avanzado</button>
       </div>
       {multiples}
       <section className="fv-search card" aria-labelledby="fv-search-title">
@@ -263,7 +263,7 @@ export default function FairValueLab({ multiples }) {
             </>}</>}
         </aside>
       </section>
-      {mode === "guided" && <nav className="fv-steps" aria-label="Pasos de valoración">{["Instrumento", "DCF", "DDM", "Múltiplos", "Resultados"].map((name, i) => <button key={name} type="button" className={step === i ? "" : "ghost"} aria-current={step === i ? "step" : undefined} onClick={() => setStep(i)}>{i + 1}. {name}</button>)}</nav>}
+      {mode === "guided" && <nav className="segmented" aria-label="Pasos de valoración">{["Instrumento", "DCF", "DDM", "Múltiplos", "Resultados"].map((name, i) => <button key={name} type="button" aria-current={step === i ? "step" : undefined} onClick={() => setStep(i)}>{i + 1}. {name}</button>)}</nav>}
       <form key={formKey} className="card form" onSubmit={onSubmit} onChange={(e) => { if (e.target.name === "market_price") setPriceMode("manual"); setLastPayload(null); setState({ status: "idle" }); }}>
         <fieldset className="fv-controls" disabled={state.status === "loading" || state.saving}>
         <fieldset hidden={mode === "guided" && step !== 0}>

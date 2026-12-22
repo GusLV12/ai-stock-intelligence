@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { fmtAge, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
+import Live from "./lib/Live";
 import Value from "./lib/Value";
 
 const COLUMNS = [
@@ -26,7 +27,7 @@ function sortPositions(positions, { key, dir }) {
   });
 }
 
-export default function PositionsTable({ positions, currency }) {
+export default function PositionsTable({ positions, currency, origin }) {
   const [sort, setSort] = useState({ key: "market_value", dir: "desc" });
   // Si todos los precios comparten origen y hora se dice una sola vez; si no, cada fila lleva el suyo.
   const origins = new Set(positions.map((p) => `${p.price_provider}|${p.price_observed_at}`));
@@ -80,13 +81,13 @@ export default function PositionsTable({ positions, currency }) {
                 <td className="num col-wide">{fmtQty(p.quantity)}</td>
                 <td className="num col-wide">{fmtNumber(p.average_cost)}</td>
                 <td className="num col-wide">
-                  {fmtNumber(p.market_price)}
+                  <Live value={p.market_price} scope={origin}>{fmtNumber(p.market_price)}</Live>
                   {!shared && p.price_provider && (
                     <small className="src">{providerLabel(p.price_provider)} · {fmtAge(p.price_age_hours)}</small>
                   )}
                 </td>
                 <td className="num">
-                  {fmtNumber(p.market_value)}
+                  <Live value={p.market_value} scope={origin}>{fmtNumber(p.market_value)}</Live>
                   <small className="src col-narrow"><span className="nowrap">{fmtQty(p.quantity)}</span> <span className="nowrap">× {fmtNumber(p.market_price)}</span></small>
                   <small className="src col-narrow">costo {fmtNumber(p.average_cost)}</small>
                   {!shared && p.price_provider && (

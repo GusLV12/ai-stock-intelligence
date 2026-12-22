@@ -24,7 +24,14 @@ export function isDark() {
   return preference === "system" ? window.matchMedia(DARK).matches : preference === "dark";
 }
 
+/** El cambio de tema se funde en vez de saltar; sin soporte o con movimiento reducido es inmediato. */
 export function setThemePreference(value) {
+  if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    document.startViewTransition(() => applyTheme(value));
+  } else applyTheme(value);
+}
+
+function applyTheme(value) {
   if (value === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = value;
   try {

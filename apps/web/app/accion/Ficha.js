@@ -7,6 +7,8 @@ import { createChart, LineSeries } from "lightweight-charts";
 import { api, ApiError, fmtDateTime, fmtDay, fmtMoney, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "../lib/api";
 import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
+import Loading from "../lib/Loading";
+import Value from "../lib/Value";
 
 const OPERATIONS = { BUY: "Compra", SELL: "Venta" };
 const ORIGINS = { MANUAL: "Captura manual", IMPORT: "Importación", SNAPSHOT: "Estimado desde el reporte", OPENING: "Saldo de apertura", PDF_COVERED: "PDF anterior a la apertura" };
@@ -44,7 +46,7 @@ function History({ ticker, instrumentId }) {
   return <section className="card" aria-labelledby="sheet-chart">
     <h2 id="sheet-chart">Precio y señales</h2>
     {error && <p className="notice warn">{error}</p>}
-    {!data && !error && <p role="status">Cargando…</p>}
+    {!data && !error && <Loading rows={[320]} />}
     {data && !data.evaluable && <p className="muted">{data.note}</p>}
     {data?.evaluable && <>
       <PriceChart candles={data.candles} />
@@ -72,7 +74,7 @@ export default function Ficha({ ticker }) {
 
   if (state.status !== "ready") {
     return <main className="wrap"><h1>{ticker}</h1>
-      {state.status === "loading" ? <p role="status">Cargando…</p> : <p role="alert" className="error">{state.message}</p>}
+      {state.status === "loading" ? <Loading rows={[260, 380, 200]} /> : <p role="alert" className="error">{state.message}</p>}
       <p><Link href="/">Volver al portafolio</Link></p></main>;
   }
   const d = state.data;
@@ -88,7 +90,7 @@ export default function Ficha({ ticker }) {
         <div><dt>Títulos</dt><dd>{fmtQty(held.quantity)}</dd></div>
         <div><dt>Costo promedio</dt><dd>{fmtNumber(held.average_cost)}</dd></div>
         <div><dt>Valor</dt><dd>{fmtNumber(held.market_value)}</dd></div>
-        <div><dt>Ganancia no realizada</dt><dd className={signClass(held.unrealized_pnl)}>{fmtSigned(held.unrealized_pnl)} ({fmtSigned(held.unrealized_pct, "%")})</dd></div>
+        <div><dt>Ganancia no realizada</dt><dd className={signClass(held.unrealized_pnl)}><Value>{fmtSigned(held.unrealized_pnl)}</Value> (<Value>{fmtSigned(held.unrealized_pct, "%")}</Value>)</dd></div>
         <div><dt>Peso</dt><dd>{held.weight_pct == null ? "—" : `${held.weight_pct}%`}</dd></div>
       </dl> : <p className="muted">No tienes esta emisora.</p>}
       <p className="muted small">{d.position.source === "reporte" ? `Según tu reporte de GBM: ${fmtDateTime(d.position.as_of)}` : "Según tu libro contable"}</p>

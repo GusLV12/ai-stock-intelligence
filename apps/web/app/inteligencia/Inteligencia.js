@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./inteligencia.css";
+import Loading from "../lib/Loading";
 
 const TABS = [
   ["exposure", "Exposición"],
@@ -22,7 +23,8 @@ const GUIDE = [
   ["Riesgo histórico", "Volatilidad, caídas y correlaciones históricas."],
   ["Tesis", "Ideas de inversión, riesgos y seguimientos."],
 ];
-const CHART_COLORS = ["#8a65ff", "#31c9b1", "#edbb43", "#f07890", "#67a6f4", "#a6aabe", "#c294e9", "#8bd4df"];
+const CHART_COLORS = [1, 2, 3, 4, 5, 6, 7].map((n) => `var(--cat-${n})`).concat("var(--cat-rest)");
+const SECTOR_KINDS = { non_financial: "No financiero", bank: "Banco / financiero", unclassified: "Sin clasificar" };
 
 const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
 const pct = (v, d = 1) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)}%`);
@@ -94,26 +96,24 @@ function Provenance({ data }) {
     </details></div>;
 }
 
-function WeightTable({ title, groups, chart = false, note, compact = false }) {
+function WeightTable({ title, groups, chart = false, note, compact = false, labels = {} }) {
   const entries = Object.entries(groups);
-  let offset = 0;
-  const segments = entries.map(([, value], i) => {
-    const start = offset;
-    offset += Math.max(0, Math.min(100, Number(value.weight) * 100 || 0));
-    return `${CHART_COLORS[i % CHART_COLORS.length]} ${start}% ${offset}%`;
-  });
+  const color = (i) => CHART_COLORS[Math.min(i, CHART_COLORS.length - 1)];
+  const parts = entries.filter(([, v]) => Number(v.weight) > 0);
   return (
     <section className="intel-weight card">
       <h3>{title}</h3>
       {note && <p className="muted small">{note}</p>}
-      {chart && segments.length > 0 && offset > 0 && <div className="intel-donut" aria-hidden="true" style={{ background: `conic-gradient(${segments.join(", ")})` }} />}
+      {chart && parts.length > 1 && <div className="alloc-bar" aria-hidden="true">
+        {entries.map(([k, v], i) => Number(v.weight) > 0 && <span key={k} style={{ flexGrow: Number(v.weight), background: color(i) }} />)}
+      </div>}
     <div className={`tablewrap${compact ? " intel-issuer-table" : ""}`} tabIndex={compact ? 0 : undefined} role={compact ? "region" : undefined} aria-label={compact ? "Tabla de emisoras con desplazamiento" : undefined}>
       <table>
         <caption className="sr">{title}</caption>
         <thead><tr><th scope="col">{title}</th><th scope="col" className="num">Valor</th><th scope="col" className="num">Peso</th></tr></thead>
         <tbody>
           {entries.map(([k, v], i) => (
-            <tr key={k}><th scope="row">{chart && <span className="intel-swatch" aria-hidden="true" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />}{k}</th><td className="num">{usd(v.value)}</td><td className="num">{pct(v.weight)}</td></tr>
+            <tr key={k}><th scope="row">{chart && <span className="intel-swatch" aria-hidden="true" style={{ backgroundColor: color(i) }} />}{labels[k] ?? k}</th><td className="num">{usd(v.value)}</td><td className="num">{pct(v.weight)}</td></tr>
           ))}
         </tbody>
       </table>
@@ -160,7 +160,7 @@ function Exposure() {
     }
   }
 
-  if (state.status === "loading") return <p role="status">Cargando…</p>;
+  if (state.status === "loading") return <Loading rows={[112, 300, 240]} />;
   if (state.status === "error") return <p role="alert" className="error">{state.message}</p>;
   const d = state.data;
   if (!d.evaluable) return <div className="card empty"><h2>Sin posiciones valoradas</h2><p>{d.note}</p></div>;
@@ -190,13 +190,13 @@ function Exposure() {
       <div className="intel-exposure-grid">
         <WeightTable title="Por emisora" compact groups={Object.fromEntries(d.positions.map((p) => [p.display_name ?? p.ticker, p]))} />
         <WeightTable title="Por clase de activo" groups={d.by_asset_class} chart />
-        <WeightTable title="Por tipo de sector" groups={d.by_sector_kind} chart note="Distribución de activos invertidos; excluye efectivo." />
+        <WeightTable title="Por tipo de sector" groups={d.by_sector_kind} labels={SECTOR_KINDS} chart note="Distribución de activos invertidos; excluye efectivo." />
         <WeightTable title="Por moneda" groups={d.by_currency} chart />
       </div>
       <Notes items={[...(d.warnings ?? []), d.etf_look_through?.note, d.disclaimer]} />
       <Provenance data={d} />
 
-      <section className="intel-policy-guide" aria-labelledby="intel-policy-guide-title">
+      <section className="card intel-policy-guide" aria-labelledby="intel-policy-guide-title">
         <h2 id="intel-policy-guide-title">¿Para qué sirve la política?</h2>
         <p>Define límites de referencia para revisar la concentración de tu cartera. El análisis avisa si una posición o clase supera su máximo, o si el efectivo queda por debajo del mínimo indicado.</p>
         <p>Los porcentajes que dejes vacíos no establecen un límite. Los valores de ejemplo en gris no se guardan como datos. Cada guardado crea una versión nueva; no compra, vende ni modifica tus posiciones.</p>
@@ -583,10 +583,10 @@ export default function Inteligencia() {
         </div>
         <nav className="actions" aria-label="Principal"><Link className="btn ghost" href="/">Portafolio</Link></nav>
       </header>
-      <section className="intel-guide" aria-labelledby="intel-guide-title">
+      <section className="card intel-guide" aria-labelledby="intel-guide-title">
         <h2 id="intel-guide-title">¿Para qué sirve esta vista?</h2>
         <p>Explora la composición de tu cartera y analiza alternativas con cinco herramientas.</p>
-        <div className="intel-guide-grid">{GUIDE.map(([title, description], i) => <div className="intel-guide-card" key={title}><span aria-hidden="true" className="intel-guide-icon">{String(i + 1).padStart(2, "0")}</span><div><h3>{title}</h3><p>{description}</p></div></div>)}</div>
+        <dl>{GUIDE.map(([title, description]) => <div key={title}><dt>{title}</dt><dd>{description}</dd></div>)}</dl>
         <p className="intel-disclaimer">Investigación personal · No es asesoría de inversión. Los escenarios son hipotéticos, no predicciones; el rebalanceo no ejecuta operaciones.</p>
       </section>
       <div className="intel-tabs" role="tablist" aria-label="Secciones">

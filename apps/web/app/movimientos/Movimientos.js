@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, ApiError, fmtNumber, fmtPrice, fmtQty } from "../lib/api";
 import MovimientoForm, { TYPES } from "./MovimientoForm";
+import Loading from "../lib/Loading";
 
 const PAGE = 100;
 const ORIGINS = { MANUAL: "Manual", IMPORT: "PDF / CSV", OPENING: "Saldo de apertura", SNAPSHOT: "Reporte XLSX", PDF_COVERED: "PDF · no sumado al libro" };
@@ -98,7 +99,7 @@ export default function Movimientos() {
       {filtered && <button type="button" className="quiet" onClick={clearFilters}>Quitar filtros</button>}
     </form>
 
-    {state.status === "loading" && <p role="status">Cargando…</p>}
+    {state.status === "loading" && <Loading rows={[360]} />}
     {state.status === "error" && <p role="alert" className="error">No se pudieron cargar los movimientos: {state.message}</p>}
     {state.results && (state.count === 0
       ? (filtered

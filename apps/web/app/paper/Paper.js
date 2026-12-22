@@ -7,6 +7,7 @@ import { createChart, LineSeries } from "lightweight-charts";
 import { api, ApiError } from "../lib/api";
 import { chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
+import Loading from "../lib/Loading";
 
 const money = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const pct = (v, d = 2) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)} %`);
@@ -76,7 +77,7 @@ function Account({ id }) {
     return () => { alive = false; };
   }, [id, tick, guard]);
 
-  if (data.status === "loading") return <p role="status">Cargando cuenta…</p>;
+  if (data.status === "loading") return <Loading label="Cargando cuenta…" rows={[104, 360]} />;
   if (data.status === "error") return <p role="alert" className="error">{data.message}</p>;
   const { summary: s, orders, equity, journal, experiments } = data;
   const m = equity.metrics;
@@ -123,12 +124,12 @@ function Account({ id }) {
       {!complete && <p className="notice warn">Hay posiciones sin precio de referencia. El capital y rendimiento no son evaluables; la curva histórica puede contener estimaciones a costo.</p>}
       <div className="paper-workspace">
         <div className="paper-main">
-          <section className="card paper-chart"><div className="paper-heading"><div><h2>Evolución del capital virtual</h2><p className="muted small">Simulación en {currency}, reconstruida con ejecuciones simuladas y cierres diarios guardados; los datos pueden tener retraso.</p></div><div className="paper-ranges" aria-label="Rango de la gráfica">{[["1", "1M"], ["3", "3M"], ["6", "6M"], ["ytd", "YTD"], ["12", "1A"], ["all", "Todo"]].map(([v, label]) => <button type="button" key={v} aria-pressed={range === v} className={range === v ? "" : "ghost"} onClick={() => setRange(v)}>{label}</button>)}</div></div>
+          <section className="card paper-chart"><div className="paper-heading"><div><h2>Evolución del capital virtual</h2><p className="muted small">Simulación en {currency}, reconstruida con ejecuciones simuladas y cierres diarios guardados; los datos pueden tener retraso.</p></div><div className="segmented paper-ranges" role="group" aria-label="Rango de la gráfica">{[["1", "1M"], ["3", "3M"], ["6", "6M"], ["ytd", "YTD"], ["12", "1A"], ["all", "Todo"]].map(([v, label]) => <button type="button" key={v} aria-pressed={range === v} onClick={() => setRange(v)}>{label}</button>)}</div></div>
             {visibleCurve.length > 1 ? <EquityChart curve={visibleCurve} /> : <p className="paper-empty">{visibleCurve.length ? "Aún no hay suficientes fechas para mostrar una curva." : "No hay datos para el rango seleccionado."}</p>}
             <p className="muted small">Rango calculado desde la última fecha disponible ({lastDate || "sin datos"}). {m.days} observaciones · caída máxima {pct(m.max_drawdown)} · operaciones cerradas {m.closed_trades} · acierto {pct(m.win_rate, 0)} · deslizamiento adverso medio {m.avg_adverse_slippage_bps == null ? "—" : `${Number(m.avg_adverse_slippage_bps).toFixed(1)} pb`}. {m.sharpe_note || ""} {m.sample_note || ""}</p>
           </section>
           <section className="card paper-records">
-            <nav className="paper-tabs" aria-label="Actividad virtual">{tabItems.map(([key, label]) => <button key={key} type="button" className={tab === key ? "" : "ghost"} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</nav>
+            <nav className="segmented paper-tabs" aria-label="Actividad virtual">{tabItems.map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</nav>
             {tab === "positions" && <div><h2>Posiciones</h2>{s.positions.length === 0 ? <p className="muted">Sin posiciones.</p> : <div className="tablewrap"><table><thead><tr><th>Emisora</th><th>Cantidad</th><th>Costo medio</th><th>Precio ({currency})</th><th>Valor ({currency})</th><th>No realizada</th><th>Fuente y antigüedad</th></tr></thead><tbody>{s.positions.map((p) => <tr key={p.instrument}><td>{p.ticker}</td><td>{qty(p.quantity)}</td><td>{money(p.avg_cost)}</td><td>{money(p.price)}</td><td>{money(p.market_value)}</td><td className={p.unrealized == null ? "" : Number(p.unrealized) >= 0 ? "pos" : "neg"}>{money(p.unrealized)}</td><td>{p.price_source ? `${p.price_source.provider} · ${p.price_source.observed_at} · ${Number(p.price_source.age_days).toFixed(1)} d` : "Sin precio"}</td></tr>)}</tbody></table></div>}</div>}
             {tab === "orders" && <div><div className="paper-heading"><h2>Órdenes simuladas</h2><button type="button" className="ghost" disabled={busy} onClick={() => act(async () => { const r = await api(`/api/v1/paper/accounts/${id}/process`, { method: "POST", body: {} }); setMsg(`Procesadas: ${r.filled.length} ejecutadas, ${r.rejected.length} rechazadas, ${r.expired.length} vencidas, ${r.still_pending.length} pendientes.`); })}>Reprocesar pendientes</button></div>{orders.length === 0 ? <p className="muted">Aún no hay órdenes simuladas.</p> : <div className="tablewrap"><table><thead><tr><th>#</th><th>Emisora</th><th>Lado</th><th>Cant.</th><th>Tipo</th><th>Estado</th><th>Referencia</th><th>Ejecución</th><th>Fuente</th><th>Desliz. pb</th><th>Motivo</th><th /></tr></thead><tbody>{orders.map((o) => <tr key={o.id}><td>{o.id}</td><td>{o.ticker}</td><td>{SIDE[o.side]}</td><td>{qty(o.quantity)}</td><td>{o.order_type === "LIMIT" ? `Límite ${money(o.limit_price)}` : "Mercado"}</td><td>{STATUS[o.status]}</td><td>{money(o.reference_price)}</td><td>{money(o.fill_price)}</td><td>{o.reference_source?.provider ? `${o.reference_source.provider} · ${o.reference_source.observed_at || ""}` : "—"}</td><td>{o.adverse_slippage_bps == null ? "—" : Number(o.adverse_slippage_bps).toFixed(1)}</td><td>{o.reason || o.note}</td><td>{o.status === "PENDING" && <button type="button" className="ghost" disabled={busy} onClick={() => act(() => api(`/api/v1/paper/accounts/${id}/orders/${o.id}/cancel`, { method: "POST", body: {} }))}>Cancelar</button>}</td></tr>)}</tbody></table></div>}</div>}
             {tab === "journal" && <div><h2>Diario de decisiones</h2><form className="stack" onSubmit={(e) => { e.preventDefault(); act(async () => { await api(`/api/v1/paper/accounts/${id}/journal`, { method: "POST", body: { kind: "DECISION", text: journalText } }); setJournalText(""); }); }}><label className="field">Qué piensas y qué esperas (queda inmutable)<textarea rows={3} maxLength={3000} value={journalText} onChange={(e) => setJournalText(e.target.value)} required /></label><div><button type="submit" disabled={busy}>Guardar en el diario</button></div></form>{journal.length ? <ul className="pending-list">{journal.map((j) => <li key={j.id}><strong>{String(j.created_at).slice(0, 16).replace("T", " ")}</strong> · {j.text}</li>)}</ul> : <p className="muted">Aún no hay decisiones registradas.</p>}</div>}
@@ -176,14 +177,14 @@ export default function Paper() {
   return (
     <main className="wrap paper-page">
       <header className="top">
-        <div><p className="paper-eyebrow">LABORATORIO DE PRÁCTICA</p><h1>Paper trading</h1><p className="muted">Practica con una cuenta virtual y revisa tus decisiones.</p></div><span className="paper-badge">SIMULACIÓN · SIN DINERO REAL</span>
+        <div><h1>Paper trading</h1><p className="muted">Practica con una cuenta virtual y revisa tus decisiones.</p></div><span className="paper-badge">SIMULACIÓN · SIN DINERO REAL</span>
         <nav className="actions" aria-label="Principal"><Link className="btn ghost" href="/">Portafolio</Link><Link className="btn ghost" href="/quant">Quant Lab</Link></nav>
       </header>
       <p className="notice warn">{list?.disclaimer ?? "Cuenta virtual de práctica: no se envía ninguna orden real."}</p>
       {error && <p role="alert" className="error">{error}</p>}
       <section className="card paper-accounts" aria-label="Cuentas">
         <div className="paper-heading"><div><h2>Cuentas virtuales</h2><p className="muted small">Selecciona una cuenta o crea una nueva.</p></div>{list && list.accounts.length > 0 && <label className="field">Cuenta virtual<select value={selected ?? ""} onChange={(e) => setSelected(Number(e.target.value))}>{list.accounts.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>)}</select></label>}</div>
-        {!list && !error && <p role="status">Cargando cuentas…</p>}
+        {!list && !error && <Loading label="Cargando cuentas…" rows={[44]} />}
         {list && list.accounts.length === 0 && <p className="muted">Aún no tienes una cuenta virtual.</p>}
         <details open={!!list && list.accounts.length === 0}><summary>Crear cuenta virtual</summary>
         <form onSubmit={create} className="row-actions">
