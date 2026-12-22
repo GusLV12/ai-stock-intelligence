@@ -32,3 +32,25 @@ test("guía, exposición y secciones con teclado y movimiento reducido", async (
   await page.getByRole("tab", { name: "Tesis" }).click();
   await expect(page.getByRole("button", { name: "Guardar tesis" })).toBeVisible();
 });
+
+test("un shock a medias se avisa y la tesis se guarda con su emisora y en español", async ({ page }) => {
+  await page.goto("/inteligencia");
+  await page.getByRole("tab", { name: "Escenarios" }).click();
+  await page.getByLabel("USD/MXN (%)").fill("5");
+  await page.getByLabel("Shock propio: objetivo").fill("AAA");
+  await page.getByRole("button", { name: "Simular" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "indica el objetivo y su variación" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Tesis" }).click();
+  await page.getByLabel("Título").fill("Tesis e2e");
+  await page.getByLabel("Emisora (opcional)").selectOption({ label: await page.getByLabel("Emisora (opcional)").locator("option").nth(1).innerText() });
+  await page.getByLabel("Tesis", { exact: true }).last().fill("Porque sí");
+  await page.getByLabel("Riesgos").fill("Alguno");
+  await page.getByLabel("Qué la invalidaría").fill("Algo");
+  await page.getByRole("button", { name: "Guardar tesis" }).click();
+  await expect(page.getByRole("row", { name: /Tesis e2e Abierta Largo plazo 0/ })).toBeVisible();
+  await page.getByRole("row", { name: /Tesis e2e/ }).getByRole("button", { name: "Abrir" }).click();
+  await page.getByPlaceholder("Seguimiento").fill("Sigue igual");
+  await page.getByPlaceholder("Seguimiento").press("Enter");
+  await expect(page.getByText("Abierta: Sigue igual")).toBeVisible();
+});

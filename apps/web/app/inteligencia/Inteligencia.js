@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, numText as num, plural } from "../lib/api";
+import { api, ApiError, fmtDate, numText as num, plural, providerLabel } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./inteligencia.css";
 import Loading from "../lib/Loading";
@@ -25,6 +25,8 @@ const GUIDE = [
 ];
 const CHART_COLORS = [1, 2, 3, 4, 5, 6, 7].map((n) => `var(--cat-${n})`).concat("var(--cat-rest)");
 const SECTOR_KINDS = { non_financial: "No financiero", bank: "Banco / financiero", unclassified: "Sin clasificar" };
+const THESIS_STATUS = { OPEN: "Abierta", CONFIRMED: "Confirmada", INVALIDATED: "Invalidada", CLOSED: "Cerrada" };
+const STRATEGIES = { long_term: "Largo plazo", swing: "Swing", day_trading: "Day trading" };
 const ASSET_CLASSES = { STOCK: "Acciones", ADR: "ADR", ETF: "ETF", CRYPTO: "Cripto", CASH: "Efectivo", UNKNOWN: "Sin clasificar" };
 // Se decide por la clase y no por el símbolo: existe una emisora que cotiza como CASH.
 const holdingName = (p) => (p.asset_class === "CASH" ? "Efectivo" : p.display_name ?? p.ticker);
@@ -92,9 +94,9 @@ function Provenance({ data }) {
     {stalePrices.length > 0 && <p className="notice warn" role="note">Hay {plural(stalePrices.length, "precio", "precios")} con más de 48 horas. Revisa la fecha antes de interpretar el análisis.</p>}
     <details className="card intel-provenance"><summary>Fuentes y antigüedad de los datos</summary>
     <p className="muted small">Precios observados, no tiempo real. El efectivo procede del último reporte disponible y no incorpora movimientos posteriores.</p>
-    {prices.length > 0 && <ul>{prices.map((p, i) => <li key={`${p.ticker}-${p.account}-${i}`}>{p.ticker} · {p.account}: {p.provider || "sin precio"}{p.age_hours != null ? ` · hace ${p.age_hours} h` : ""}</li>)}</ul>}
+    {prices.length > 0 && <ul>{prices.map((p, i) => <li key={`${p.ticker}-${p.account}-${i}`}>{p.ticker} · {p.account}: {p.provider ? providerLabel(p.provider) : "sin precio"}{p.age_hours != null ? ` · hace ${p.age_hours} h` : ""}</li>)}</ul>}
     {cash.length > 0 && <><h3>Efectivo reportado</h3><ul>{cash.map((c, i) => <li key={`${c.account}-${i}`}>{c.account}: {c.available ? `${c.source} · ${new Date(c.observed_at).toLocaleString("es-MX")} · ${c.currency}` : "sin saldo reportado"}</li>)}</ul></>}
-    {data.fx && <p className="muted small">Tipo de cambio {data.fx.pair}: {data.fx.provider} · hace {data.fx.age_hours} h.</p>}
+    {data.fx && <p className="muted small">Tipo de cambio {data.fx.pair}: {providerLabel(data.fx.provider)} · hace {data.fx.age_hours} h.</p>}
     </details></div>;
 }
 
@@ -307,8 +309,13 @@ function Shocks() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const body = {};
+    // Medio shock no se ignora: el resultado parecería incluirlo.
+    if (Boolean(num(f.get("target"))) !== Boolean(num(f.get("pct")))) {
+      setState({ status: "error", message: "Para un shock propio indica el objetivo y su variación." });
+      return;
+    }
     if (f.get("preset")) body.preset = f.get("preset");
-    if (num(f.get("target")) && num(f.get("pct"))) body.shocks = [{ target: num(f.get("target")), pct: num(f.get("pct")) }];
+    if (num(f.get("target")) && num(f.get("pct"))) body.shocks = [{ target: f.get("target").trim(), pct: num(f.get("pct")) }];
     if (num(f.get("fx"))) body.fx_usd_mxn_pct = num(f.get("fx"));
     setState({ status: "loading" });
     try {
@@ -442,11 +449,25 @@ function Risk() {
 }
 
 /* ---------------------------------- Tesis --------------------------------- */
+const thesisTicker = (i) => {
+  const ticker = i.identifiers?.find((x) => x.kind === "TICKER")?.value;
+  return ticker && ticker !== i.name ? `${ticker} · ${i.name}` : i.name;
+};
+
 function Theses() {
   const guard = useGuard();
   const [list, setList] = useState(null);
   const [open, setOpen] = useState(null);
   const [msg, setMsg] = useState("");
+  const [instruments, setInstruments] = useState([]);
+
+  useEffect(() => {
+    let alive = true;
+    api("/api/v1/instruments")
+      .then((data) => { if (alive) setInstruments(Array.isArray(data) ? data : data.results ?? []); })
+      .catch((err) => { if (alive && !guard(err)) setMsg(`No se pudieron cargar las emisoras: ${err.message}`); });
+    return () => { alive = false; };
+  }, [guard]);
 
   const fetchList = useCallback(async () => {
     try {
@@ -472,7 +493,7 @@ function Theses() {
     const form = e.currentTarget;
     const f = new FormData(form);
     const body = { title: f.get("title"), thesis: f.get("thesis"), risks: f.get("risks"), invalidation: f.get("invalidation"), horizon: f.get("horizon"), strategy: f.get("strategy") };
-    if (num(f.get("instrument"))) body.instrument = num(f.get("instrument"));
+    if (f.get("instrument")) body.instrument = f.get("instrument");
     try {
       await api("/api/v1/portfolio/theses", { method: "POST", body });
       form.reset();
@@ -511,7 +532,9 @@ function Theses() {
         <fieldset>
           <legend>Nueva tesis (inmutable)</legend>
           <label className="field"><span>Título</span><input name="title" required /></label>
-          <label className="field"><span>ID de instrumento (opcional)</span><input name="instrument" placeholder="guarda el precio de hoy" /></label>
+          <label className="field"><span>Emisora (opcional)</span>
+            <select name="instrument" defaultValue=""><option value="">Ninguna</option>{instruments.map((i) => <option key={i.id} value={i.id}>{thesisTicker(i)}</option>)}</select>
+            <small className="muted">Guarda el último precio disponible para comparar después</small></label>
           <label className="field"><span>Estrategia</span>
             <select name="strategy" defaultValue="long_term"><option value="long_term">Largo plazo</option><option value="swing">Swing</option><option value="day_trading">Day trading</option></select></label>
           <label className="field"><span>Horizonte</span><input name="horizon" placeholder="3 años" /></label>
@@ -531,7 +554,7 @@ function Theses() {
             <tbody>
               {list.map((t) => (
                 <tr key={t.id}>
-                  <th scope="row">{t.title}</th><td>{t.status}</td><td>{t.strategy}</td><td className="num">{t.follow_ups}</td>
+                  <th scope="row">{t.title}</th><td>{THESIS_STATUS[t.status] ?? t.status}</td><td>{STRATEGIES[t.strategy] ?? t.strategy}</td><td className="num">{t.follow_ups}</td>
                   <td><button type="button" className="ghost" onClick={() => show(t.id)}>Abrir</button></td>
                 </tr>
               ))}
@@ -546,10 +569,10 @@ function Theses() {
           <p><strong>Tesis:</strong> {open.thesis}</p>
           <p><strong>Riesgos:</strong> {open.risks}</p>
           <p><strong>La invalidaría:</strong> {open.invalidation}</p>
-          <p className="muted">Precio al escribirla: {open.price ? `${Number(open.price).toFixed(2)} (${open.price_source.provider})` : "sin precio"}</p>
+          <p className="muted">Precio al escribirla: {open.price ? `${Number(open.price).toFixed(2)} (${providerLabel(open.price_source.provider)}, ${fmtDate(open.price_source.observed_at)})` : "sin precio"}</p>
           <ul className="pending-list">
             {open.follow_ups.map((f) => (
-              <li key={f.id}>[{f.status}] {f.note}{f.change_since_thesis != null ? ` — ${pct(f.change_since_thesis)} desde la tesis` : ""}</li>
+              <li key={f.id}>{THESIS_STATUS[f.status] ?? f.status}: {f.note}{f.change_since_thesis != null ? ` — ${pct(f.change_since_thesis)} desde la tesis` : ""}</li>
             ))}
           </ul>
           <form className="row-actions" onSubmit={follow}>
