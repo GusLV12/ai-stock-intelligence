@@ -8,9 +8,10 @@ test("paper trading: crear cuenta, simular una compra y dejar una nota en el dia
   await expect(page.getByRole("heading", { name: "Paper trading" })).toBeVisible();
 
   await page.getByLabel("Nombre").fill("Cuenta e2e");
-  await page.getByLabel("Capital inicial (USD)").fill("10000");
+  await page.getByLabel("Capital inicial (USD)").fill("10,000"); // la coma separa miles
   await page.getByRole("button", { name: "Crear cuenta virtual" }).click();
   await expect(page.getByLabel("Cuenta virtual")).toHaveValue(/\d+/);
+  await expect(page.getByText("Inicial: 10,000.00 USD")).toBeVisible();
 
   await page.getByLabel("Emisora").fill("AAA");
   await page.getByLabel("Cantidad").fill("5");

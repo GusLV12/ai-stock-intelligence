@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createChart, LineSeries } from "lightweight-charts";
-import { api, ApiError, fmtAge, fmtDateTime, fmtDay, plural, providerLabel, signClass } from "../lib/api";
+import { api, ApiError, fmtAge, fmtDateTime, fmtDay, numText, plural, providerLabel, signClass } from "../lib/api";
 import { axisMoney, chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import Loading from "../lib/Loading";
@@ -92,7 +92,7 @@ function Account({ id }) {
   const submit = (e) => {
     e.preventDefault();
     act(async () => {
-      const o = await api(`/api/v1/paper/accounts/${id}/orders`, { method: "POST", body: { ...form, limit_price: form.limit_price || undefined, experiment: proposalSource ?? undefined } });
+      const o = await api(`/api/v1/paper/accounts/${id}/orders`, { method: "POST", body: { ...form, quantity: numText(form.quantity), limit_price: form.order_type === "LIMIT" ? numText(form.limit_price) : undefined, experiment: proposalSource ?? undefined } });
       setProposalSource(null);
       setMsg(o.status === "FILLED" ? `Ejecutada a ${money(o.fill_price)} (referencia ${money(o.reference_price)}).` : o.status === "REJECTED" ? `Rechazada: ${o.reason}` : "Orden pendiente.");
     });
@@ -168,7 +168,7 @@ export default function Paper() {
     e.preventDefault();
     setError(null);
     try {
-      const a = await api("/api/v1/paper/accounts", { method: "POST", body: { name, initial_cash: cash } });
+      const a = await api("/api/v1/paper/accounts", { method: "POST", body: { name, initial_cash: numText(cash) } });
       setSelected(a.account.id);
       setTick((n) => n + 1);
     } catch (err) {
