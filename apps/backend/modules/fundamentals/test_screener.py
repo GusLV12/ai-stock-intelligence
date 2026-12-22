@@ -16,7 +16,7 @@ from modules.technical.models import TechnicalClose
 from modules.valuations.models import Valuation
 
 from .screen_models import ScreenRun
-from .screener import ScreenError, run_screen
+from .screener import ScreenError, parse_params, run_screen
 from .services import import_financials
 
 
@@ -303,3 +303,36 @@ def test_as_of_toma_el_cierre_mas_reciente_de_cualquiera_de_las_dos_tablas(world
         model.objects.create(instrument=ins, date=day, close=D(price), currency="USD", provider="P")
     row = next(r for r in run_screen(user, {"as_of": "2026-06-01"})["rows"] if r["ticker"] == "AAA")
     assert D(row["metrics"]["price"]) == 45
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"min_fscore": "7.5"},
+        {"min_fscore": 7.9},
+        {"min_fscore": "siete"},
+        {"min_fscore": ""},
+        {"min_fscore": True},
+        {"as_of": "2999-01-01"},
+        {"require_positive_fcf": "false"},
+    ],
+)
+def test_un_filtro_mal_escrito_se_rechaza_en_vez_de_ignorarse(params):
+    with pytest.raises(ScreenError):
+        parse_params(params)
+
+
+def test_el_fscore_minimo_acepta_el_texto_que_envia_la_pantalla():
+    assert parse_params({"min_fscore": "7"})["min_fscore"] == 7
+
+
+def test_no_compara_ventas_de_dos_monedas(db):
+    user = get_user_model().objects.create_user("eva", password="x")
+    make("MIX")
+    rows = years("MIX", True)
+    rows[0]["currency"], rows[1]["currency"] = "EUR", "USD"
+    import_financials(rows)
+    row = run_screen(user, {"min_revenue_growth": "0"})["rows"][0]
+    assert row["metrics"]["revenue_growth"] is None
+    assert row["ratings"]["growth"]["label"] == "No evaluable"
+    assert row["missing_data_filters"] == ["min_revenue_growth"]

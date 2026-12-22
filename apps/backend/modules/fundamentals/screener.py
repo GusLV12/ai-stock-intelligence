@@ -48,31 +48,37 @@ def _dec(params: dict, key: str, low=None, high=None):
     return d
 
 
+def _flag(params: dict, key: str) -> bool:
+    v = params.get(key)
+    if v is None or isinstance(v, bool):
+        return bool(v)
+    raise ScreenError(f"{key}: usa true o false.")
+
+
 def parse_params(params: dict) -> dict:
     if not isinstance(params, dict):
         raise ScreenError("Envía los filtros como objeto JSON.")
     fscore = params.get("min_fscore")
     if fscore is not None:
-        try:
-            fscore = int(fscore)
-        except (TypeError, ValueError):
-            raise ScreenError("min_fscore: entero de 0 a 9.") from None
-        if not 0 <= fscore <= 9:
-            raise ScreenError("min_fscore: entero de 0 a 9.")
+        if isinstance(fscore, bool) or str(fscore).strip() not in {str(n) for n in range(10)}:
+            raise ScreenError("El F-Score mínimo debe ser un número entero de 0 a 9.")
+        fscore = int(fscore)
     as_of = params.get("as_of")
     if as_of:
         try:
             as_of = date.fromisoformat(str(as_of))
         except ValueError:
             raise ScreenError("as_of: fecha ISO (AAAA-MM-DD).") from None
+        if as_of > timezone.localdate():
+            raise ScreenError("La fecha de los datos no puede ser futura.")
     return {
         "min_fscore": fscore,
-        "allow_partial_fscore": bool(params.get("allow_partial_fscore", False)),
+        "allow_partial_fscore": _flag(params, "allow_partial_fscore"),
         "min_margin_of_safety": _dec(params, "min_margin_of_safety", Decimal(-1), Decimal(1)),
-        "require_positive_fcf": bool(params.get("require_positive_fcf", False)),
+        "require_positive_fcf": _flag(params, "require_positive_fcf"),
         "max_debt_to_assets": _dec(params, "max_debt_to_assets", Decimal(0), Decimal(5)),
         "min_revenue_growth": _dec(params, "min_revenue_growth", Decimal(-1), Decimal(20)),
-        "require_fresh_data": bool(params.get("require_fresh_data", False)),
+        "require_fresh_data": _flag(params, "require_fresh_data"),
         "as_of": as_of or None,
     }
 
@@ -156,7 +162,7 @@ def _ratings(fscore, margin, growth, debt_ratio, current_ratio, coverage, fin_mo
         )
 
     if growth is None:
-        grow = _rating("No evaluable", "Sin dos años consecutivos de ventas.")
+        grow = _rating("No evaluable", "Sin dos años consecutivos de ventas en la misma moneda.")
     else:
         grow = _rating(
             "Alto" if growth > Decimal("0.10") else ("Moderado" if growth >= 0 else "Negativo"),
@@ -222,7 +228,10 @@ def _evaluate_instrument(user, instrument, f, today):
         cur.total_debt if cur.total_debt is not None else cur.long_term_debt, cur.total_assets
     )
     current_ratio = _ratio(cur.current_assets, cur.current_liabilities)
-    consecutive = prev is not None and prev.fiscal_year == cur.fiscal_year - 1
+    # Ventas de otro año solo se comparan si es el anterior y está en la misma moneda.
+    consecutive = (
+        prev is not None and prev.fiscal_year == cur.fiscal_year - 1 and prev.currency == cur.currency
+    )
     growth = (
         _ratio(cur.revenue - prev.revenue, prev.revenue)
         if consecutive and cur.revenue is not None and prev.revenue
@@ -264,7 +273,7 @@ def _evaluate_instrument(user, instrument, f, today):
                              "Sin datos de deuda." if debt_ratio is None else f"Deuda/activos {debt_ratio:.1%}."))  # fmt: skip
     if f["min_revenue_growth"] is not None:
         checks.append(_check("min_revenue_growth", None if growth is None else growth >= f["min_revenue_growth"],
-                             "Sin dos años consecutivos." if growth is None else f"Ventas {growth:+.1%}."))  # fmt: skip
+                             "Sin dos años consecutivos en la misma moneda." if growth is None else f"Ventas {growth:+.1%}."))  # fmt: skip
     if f["require_fresh_data"]:
         checks.append(
             _check(

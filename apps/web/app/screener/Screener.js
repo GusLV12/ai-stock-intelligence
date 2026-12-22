@@ -45,7 +45,7 @@ const firstFew = (list, max = 6) => (list.length > max ? `${list.slice(0, max).j
 
 function payload(f) {
   const body = {};
-  if (num(f.get("min_fscore"))) body.min_fscore = Number(num(f.get("min_fscore")));
+  if (num(f.get("min_fscore"))) body.min_fscore = num(f.get("min_fscore")); // como texto: un valor inválido se rechaza, no se ignora
   if (f.get("allow_partial_fscore")) body.allow_partial_fscore = true;
   if (num(f.get("min_margin_of_safety"))) body.min_margin_of_safety = pct(num(f.get("min_margin_of_safety")));
   if (f.get("require_positive_fcf")) body.require_positive_fcf = true;

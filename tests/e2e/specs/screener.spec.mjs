@@ -42,3 +42,15 @@ test("Screener en móvil conserva filtros, exportación y acceso por teclado", a
   await page.getByRole("button", { name: "Plantilla Excel" }).click();
   expect((await template).suggestedFilename()).toBe("plantilla-estados-financieros.xlsx");
 });
+
+test("un F-Score mínimo mal escrito se avisa y no se ignora", async ({ page }) => {
+  await login(page);
+  await page.goto("/screener");
+  const field = page.getByLabel("F-Score mínimo (0–9)");
+  for (const value of ["7.5", "siete"]) {
+    await field.fill(value);
+    await page.getByRole("button", { name: "Ejecutar y guardar" }).click();
+    await expect(page.locator(".screener-main").getByRole("alert")).toHaveText("El F-Score mínimo debe ser un número entero de 0 a 9.");
+  }
+  await expect(page.getByRole("heading", { name: "Resultados del screener" })).toHaveCount(0);
+});
