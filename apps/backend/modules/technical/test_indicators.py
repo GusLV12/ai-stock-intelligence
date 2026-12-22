@@ -109,3 +109,73 @@ def test_niveles_agrupan_pivotes_cercanos_y_cuentan_toques():
 def test_determinismo():
     closes = [100 + math.sin(i / 4) * 5 + i * 0.1 for i in range(120)]
     assert ind.rsi(closes) == ind.rsi(closes) and ind.macd(closes) == ind.macd(closes)
+
+
+def _velas(n=120):
+    closes = [100 + 8 * math.sin(i / 6) + 3 * math.sin(i / 2.3) + i * 0.05 for i in range(n)]
+    highs = [c + 1 + abs(math.sin(i)) for i, c in enumerate(closes)]
+    lows = [c - 1 - abs(math.cos(i)) for i, c in enumerate(closes)]
+    return highs, lows, closes
+
+
+def test_donchian_ejemplo_manual():
+    r = ind.donchian([3, 5, 4, 2], [1, 2, 0, 1], 3)
+    assert r == {"upper": [None, None, 5, 5], "lower": [None, None, 0, 0]}
+
+
+def test_estocastico_ejemplo_manual_y_sin_rango():
+    # n=3, sin suavizar: máx 12, mín 8, cierre 11 -> 75
+    r = ind.stochastic([10, 12, 11], [8, 9, 9], [9, 10, 11], 3, 1, 1)
+    assert r["k"] == [None, None, 75.0] and r["d"] == [None, None, 75.0]
+    plano = ind.stochastic([5.0] * 30, [5.0] * 30, [5.0] * 30)
+    assert set(plano["k"]) == {None}  # sin rango no se inventa un 50
+
+
+def test_estocastico_contra_la_definicion_directa():
+    h, low, c = _velas()
+    r = ind.stochastic(h, low, c)
+    raw = lambda i: (
+        100 * (c[i] - min(low[i - 13 : i + 1])) / (max(h[i - 13 : i + 1]) - min(low[i - 13 : i + 1]))
+    )
+    k = lambda i: (raw(i) + raw(i - 1) + raw(i - 2)) / 3
+    assert r["k"][:15] == [None] * 15 and r["k"][15] == approx(k(15)) and r["k"][90] == approx(k(90))
+    assert r["d"][16] is None and r["d"][90] == approx((k(90) + k(89) + k(88)) / 3)
+
+
+def test_adx_contra_un_calculo_aparte():
+    """Misma definición con medias de Wilder en lugar de sumas: los cocientes deben coincidir."""
+    h, low, c = _velas()
+    n, size = 14, len(c)
+    tr = [max(h[i], c[i - 1]) - min(low[i], c[i - 1]) for i in range(1, size)]
+    up = [h[i] - h[i - 1] for i in range(1, size)]
+    dn = [low[i - 1] - low[i] for i in range(1, size)]
+    pdm = [max(u, 0) * (u > d) for u, d in zip(up, dn, strict=True)]
+    mdm = [max(d, 0) * (d > u) for u, d in zip(up, dn, strict=True)]
+
+    def wilder(values):
+        avg = [sum(values[:n]) / n]
+        for v in values[n:]:
+            avg.append(avg[-1] + (v - avg[-1]) / n)
+        return avg
+
+    a, p, m = wilder(tr), wilder(pdm), wilder(mdm)
+    pdi = [100 * x / y for x, y in zip(p, a, strict=True)]
+    mdi = [100 * x / y for x, y in zip(m, a, strict=True)]
+    expected = wilder([100 * abs(x - y) / (x + y) for x, y in zip(pdi, mdi, strict=True)])
+    r = ind.adx(h, low, c, n)
+    assert r["plus_di"][n:] == approx(pdi) and r["minus_di"][n:] == approx(mdi)
+    assert r["adx"][: 2 * n - 1] == [None] * (2 * n - 1)
+    assert r["adx"][2 * n - 1 :] == approx(expected)
+
+
+def test_adx_casos_limite():
+    sube = [float(i) for i in range(1, 60)]
+    r = ind.adx([x + 1 for x in sube], [x - 1 for x in sube], sube)
+    assert r["adx"][-1] == approx(100.0) and r["minus_di"][-1] == approx(0.0)
+    plano = ind.adx([5.0] * 60, [5.0] * 60, [5.0] * 60)
+    assert plano["adx"][-1] == 0.0
+    assert set(ind.adx([1.0] * 5, [1.0] * 5, [1.0] * 5)["adx"]) == {None}
+
+
+def test_obv_ejemplo_manual():
+    assert ind.obv([10, 11, 11, 9], [5, 7, 3, 4]) == [0.0, 7.0, 7.0, 3.0]

@@ -236,6 +236,10 @@ class AnalyzeView(APIView):
         macd = ind.macd(closes)
         boll = ind.bollinger(closes)
         vols = [b["volume"] for b in bars]
+        has_volume = all(v is not None for v in vols)
+        channel = ind.donchian(highs, lows) if has_ohlc else {}
+        stoch = ind.stochastic(highs, lows, closes) if has_ohlc else {}
+        strength = ind.adx(highs, lows, closes) if has_ohlc else {}
         series = {
             "sma": _line(dates, ind.sma(closes, p["ma_days"])),
             "ema_fast": _line(dates, ind.ema(closes, p["ema_fast"])),
@@ -247,9 +251,17 @@ class AnalyzeView(APIView):
             "macd_signal": _line(dates, macd["signal"]),
             "macd_histogram": _line(dates, macd["histogram"]),
             "atr": _line(dates, ind.atr(highs, lows, closes, p["atr_days"])) if has_ohlc else [],
-            "rvol": _line(dates, ind.relative_volume(vols, p["rvol_days"]), 2)
-            if all(v is not None for v in vols)
-            else [],
+            "rvol": _line(dates, ind.relative_volume(vols, p["rvol_days"]), 2) if has_volume else [],
+            "obv": _line(dates, ind.obv(closes, vols), 0) if has_volume else [],
+            **{
+                f"donchian_{k}": _line(dates, channel.get(k, []) or [None] * len(dates))
+                for k in ("upper", "lower")
+            },
+            **{f"stoch_{k}": _line(dates, stoch.get(k) or [None] * len(dates), 2) for k in ("k", "d")},
+            **{
+                k: _line(dates, strength.get(k) or [None] * len(dates), 2)
+                for k in ("adx", "plus_di", "minus_di")
+            },
         }
         candles = [
             {

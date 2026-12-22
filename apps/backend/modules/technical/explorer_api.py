@@ -158,17 +158,19 @@ class DrawingSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"text": "Escribe el texto."})
         if kind not in ("note", "text"):
             attrs["text"] = ""
-        if len(points) != (2 if kind in ("trend", "fib") else 1):
+        if len(points) != {"trend": 2, "fib": 2, "ray": 2, "channel": 3}.get(kind, 1):
             raise serializers.ValidationError(
                 {
-                    "points": "Se necesita un punto para un nivel, una nota o un texto, o dos para una línea o Fibonacci."
+                    "points": "Se necesita un punto para un nivel, una nota o un texto, dos para una línea, un rayo o "
+                    "Fibonacci, y tres para un canal."
                 }
             )
-        if len(points) == 2 and points[0]["time"] == points[1]["time"]:
+        if len(points) >= 2 and points[0]["time"] == points[1]["time"]:
             raise serializers.ValidationError({"points": "Los puntos deben tener fechas distintas."})
         attrs["points"] = [
             {"time": p["time"].isoformat(), "price": str(p["price"])}
-            for p in sorted(points, key=lambda p: p["time"])
+            # el tercer punto de un canal fija la paralela: no se ordena con los de la línea base
+            for p in [*sorted(points[:2], key=lambda p: p["time"]), *points[2:]]
         ]
         return attrs
 

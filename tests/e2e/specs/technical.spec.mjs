@@ -203,3 +203,41 @@ test("tus operaciones, costo, Fair Value y notas aparecen sobre el gráfico", as
   await expect(page.getByText("Dibujo eliminado.")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("rayo, canal paralelo e indicadores nuevos se dibujan y se guardan", async ({ page }, testInfo) => {
+  const errors = watchErrors(page);
+  await page.goto("/tecnico");
+  const chart = page.getByRole("img", { name: "Gráfica de precios con indicadores" });
+  await expect(chart).toBeVisible();
+  for (const name of ["Donchian 20", "Estocástico", "ADX", "OBV"]) await page.getByLabel(name, { exact: true }).check();
+  await expect(chart).toBeVisible();
+  await page.getByText(/dibujos personales/).click();
+  await page.getByRole("button", { name: "Canal paralelo", exact: true }).click();
+  await chart.click({ position: { x: 150, y: 90 } });
+  await expect(page.getByText("Selecciona el segundo punto en otra fecha.")).toBeVisible();
+  await page.waitForTimeout(600); // el gráfico descarta un segundo clic a menos de 500 ms (doble clic)
+  await chart.click({ position: { x: 400, y: 70 } });
+  await expect(page.getByText("Selecciona un punto por donde pase la paralela.")).toBeVisible();
+  await page.waitForTimeout(600);
+  await chart.click({ position: { x: 300, y: 40 } });
+  await expect(page.getByRole("button", { name: /^Canal: .+→.+→/ })).toBeVisible();
+  const day = (back) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
+  await page.getByText("Introducir puntos con teclado").click();
+  await page.locator('select[name="kind"]').selectOption("ray");
+  await page.getByLabel("Fecha inicial").fill(day(60));
+  await page.getByLabel("Precio inicial").fill("100");
+  await page.getByLabel("Fecha final").fill(day(30));
+  await page.getByLabel("Precio final").fill("105");
+  await page.getByRole("button", { name: "Guardar dibujo" }).click();
+  await expect(page.getByRole("button", { name: /^Rayo:/ })).toBeVisible();
+  await page.getByRole("button", { name: "Semanales" }).click(); // en velas agrupadas también se dibujan
+  await expect(chart).toBeVisible();
+  await page.getByRole("button", { name: "Diarias" }).click();
+  await expect(chart).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("dibujos.png"), fullPage: true });
+  for (let left = 2; left > 0; left -= 1) {
+    await page.getByRole("button", { name: /Eliminar dibujo/ }).first().click();
+    await expect(page.getByRole("button", { name: /Eliminar dibujo/ })).toHaveCount(left - 1);
+  }
+  expect(errors).toEqual([]);
+});

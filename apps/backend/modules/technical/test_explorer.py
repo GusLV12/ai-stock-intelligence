@@ -99,3 +99,23 @@ def test_volumen_incompleto_y_filtros_invalidos(world):
     assert any(r["ticker"] == "AAA" and "volumen" in r["reason"] for r in data["unavailable"])
     for query in ("rsi_min=101", "ema=otro", "min_volume=NaN", "currency=US"):
         assert client.get(f"/api/v1/technical/explore?{query}").status_code == 400
+
+
+def test_rayo_y_canal_guardan_sus_puntos(world):
+    user, instruments = world
+    client = client_for(user)
+    url = "/api/v1/technical/drawings"
+    p = [{"time": "2025-02-01", "price": "110"}, {"time": "2025-01-01", "price": "100"}]
+    third = {"time": "2025-01-10", "price": "120"}
+
+    def post(kind, points):
+        body = {"instrument_id": instruments["AAA"].id, "kind": kind, "points": points}
+        return client.post(url, body, format="json")
+
+    assert post("ray", p).status_code == 201 and post("ray", [*p, third]).status_code == 400
+    canal = post("channel", [*p, third])
+    assert canal.status_code == 201, canal.data
+    # la base se ordena por fecha; el punto de la paralela se queda al final aunque su fecha sea intermedia
+    assert [x["time"] for x in canal.json()["points"]] == ["2025-01-01", "2025-02-01", "2025-01-10"]
+    assert post("channel", p).status_code == 400
+    assert post("channel", [p[0], p[0], third]).status_code == 400

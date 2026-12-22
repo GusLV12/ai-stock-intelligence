@@ -7,7 +7,7 @@ import { api, ApiError, fmtAge, fmtDateTime, fmtDay, fmtPrice, fmtQty, plural, p
 import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
-import { buildLayers, describeMeasure, fibLevels, snapper, DEFAULT_LAYERS, describeEvents, LAYERS } from "./chartLayers";
+import { buildLayers, describeMeasure, drawingSegments, fibLevels, pointsFor, snapper, DEFAULT_LAYERS, describeEvents, DRAWING_NAMES, LAYERS } from "./chartLayers";
 import { ChartHead, Signals } from "./DailySummary";
 import Explorer from "./Explorer";
 import SymbolSearch from "./SymbolSearch";
@@ -37,8 +37,8 @@ const CHART_TYPES = [["candles", "Velas"], ["bars", "Barras"], ["line", "Línea"
 const OHLC_TYPES = ["candles", "bars"];
 /** Vela de una fecha: la primera que termina ese día o después. */
 const barOn = (candles, day) => Math.max(0, candles.findIndex((c) => c.time >= day));
-const OVERLAYS = [["sma", "SMA 20", ["b"]], ["ema", "EMA 50/200", ["a", "c"]], ["bollinger", "Bollinger", []]];
-const PANES = [["volume", "Volumen"], ["rsi", "RSI"], ["macd", "MACD"]];
+const OVERLAYS = [["sma", "SMA 20", ["b"]], ["ema", "EMA 50/200", ["a", "c"]], ["bollinger", "Bollinger", []], ["donchian", "Donchian 20", []]];
+const PANES = [["volume", "Volumen"], ["rsi", "RSI"], ["macd", "MACD"], ["stoch", "Estocástico"], ["adx", "ADX"], ["obv", "OBV"]];
 
 function useGuard() {
   const router = useRouter();
@@ -118,6 +118,7 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
     if (overlays.sma) line(data.series?.sma, p.b);
     if (overlays.ema) { line(data.series?.ema_fast, p.a); line(data.series?.ema_slow, p.c); }
     if (overlays.bollinger) { line(data.series?.bollinger_upper, p.grid, { lineStyle: 2 }); line(data.series?.bollinger_lower, p.grid, { lineStyle: 2 }); }
+    if (overlays.donchian) { line(data.series?.donchian_upper, p.c, { lineStyle: 2 }); line(data.series?.donchian_lower, p.c, { lineStyle: 2 }); }
     if (data.vwap) line(data.vwap, p.b, { lineWidth: 2 });
     (data.levelLines ?? []).forEach((lv) => {
       const first = candles[0]?.time;
@@ -132,6 +133,9 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
         for (const { ratio, price } of fibLevels(drawing.points)) {
           priceSeries.createPriceLine({ price, color, lineWidth: 1, lineStyle: ratio === 0 || ratio === 1 ? 0 : 2, axisLabelVisible: true, title: `Fib ${+(ratio * 100).toFixed(1)}%` });
         }
+      } else if (drawing.kind === "ray" || drawing.kind === "channel") {
+        // Lejos de sus puntos, un rayo aplastaría las velas si contara para la escala.
+        for (const segment of drawingSegments(drawing, candles)) if (segment[0].time !== segment[1].time) line(segment, color, { lineWidth: 2, autoscaleInfoProvider: () => null });
       } else if (drawing.kind === "trend") {
         // En velas agrupadas, cada punto va a la vela que contiene su fecha; si ambos caen en la misma no hay línea.
         const snap = data.interval && data.interval !== "d" ? snapper(candles) : null;
@@ -180,7 +184,21 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
         .setData(data.series.macd_histogram.map((x) => ({ time: x.time, value: x.value, color: x.value >= 0 ? p.up : p.down })));
       line(data.series.macd, p.a, {}, pane);
       line(data.series.macd_signal, p.b, {}, pane);
+      pane += 1;
     }
+    if (panes.stoch && data.series?.stoch_k?.length) {
+      line(data.series.stoch_k, p.a, { lineWidth: 2 }, pane);
+      line(data.series.stoch_d, p.b, {}, pane);
+      [20, 80].forEach((v) => line(data.series.stoch_k.map((x) => ({ time: x.time, value: v })), p.grid, { lineStyle: 2 }, pane));
+      pane += 1;
+    }
+    if (panes.adx && data.series?.adx?.length) {
+      line(data.series.adx, p.a, { lineWidth: 2 }, pane);
+      line(data.series.plus_di, p.up, {}, pane);
+      line(data.series.minus_di, p.down, {}, pane);
+      pane += 1;
+    }
+    if (panes.obv && data.series?.obv?.length) line(data.series.obv, p.c, { lineWidth: 2 }, pane);
     // Mismas velas y mismo rango: se respeta lo que el usuario acercó o desplazó.
     const scale = chart.timeScale();
     const saved = view.current;
@@ -216,8 +234,8 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
   const theme = useResolvedTheme(); // niveles y marcas toman su color de la paleta vigente
   const guard = useGuard();
   const [state, setState] = useState({ status: "loading" });
-  const [overlays, setOverlays] = useState({ sma: false, ema: true, bollinger: false });
-  const [panes, setPanes] = useState({ rsi: true, macd: false, volume: true });
+  const [overlays, setOverlays] = useState({ sma: false, ema: true, bollinger: false, donchian: false });
+  const [panes, setPanes] = useState({ rsi: true, macd: false, volume: true, stoch: false, adx: false, obv: false });
   const [range, setRange] = useState(252);
   const [interval, setBarInterval] = useState("d");
   const [chartType, setChartType] = useState("candles");
@@ -225,6 +243,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
   const [drawings, setDrawings] = useState([]);
   const [drawingMode, setDrawingMode] = useState("");
   const [firstPoint, setFirstPoint] = useState(null);
+  const [basePoints, setBasePoints] = useState(null); // los dos puntos de la línea base de un canal
   const [selectedDrawing, setSelectedDrawing] = useState(null);
   const [drawingMessage, setDrawingMessage] = useState("");
   const [manualKind, setManualKind] = useState("horizontal");
@@ -291,7 +310,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
     try {
       const item = await api("/api/v1/technical/drawings", { method: "POST", body: { instrument_id: instrumentId, kind, points, text } });
       setDrawings((current) => [...current, item]);
-      setSelectedDrawing(item.id); setDrawingMode(""); setFirstPoint(null); setNoteDraft(null);
+      setSelectedDrawing(item.id); setDrawingMode(""); setFirstPoint(null); setBasePoints(null); setNoteDraft(null);
       setDrawingMessage(kind === "note" ? "Nota guardada." : kind === "text" ? "Texto guardado." : "Dibujo guardado.");
     } catch (error) { if (!guard(error)) setDrawingMessage(error.message); }
   }, [instrumentId, guard]);
@@ -307,12 +326,14 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
       if (!firstPoint) { setFirstPoint(point); setMeasure(null); setDrawingMessage("Selecciona el punto final."); }
       else { showMeasure([firstPoint, point]); setDrawingMode(""); setFirstPoint(null); }
     }
-    if (drawingMode === "trend" || drawingMode === "fib") {
-      if (!firstPoint) { setFirstPoint(point); setDrawingMessage("Selecciona el segundo punto en otra fecha."); }
+    if (["trend", "fib", "ray", "channel"].includes(drawingMode)) {
+      if (basePoints) saveDrawing("channel", [...basePoints, point]);
+      else if (!firstPoint) { setFirstPoint(point); setDrawingMessage("Selecciona el segundo punto en otra fecha."); }
       else if (firstPoint.time === point.time) setDrawingMessage("Elige una fecha distinta para el segundo punto.");
+      else if (drawingMode === "channel") { setBasePoints([firstPoint, point]); setDrawingMessage("Selecciona un punto por donde pase la paralela."); }
       else saveDrawing(drawingMode, [firstPoint, point]);
     }
-  }, [drawingMode, firstPoint, saveDrawing, showMeasure, instrumentId]);
+  }, [drawingMode, firstPoint, basePoints, saveDrawing, showMeasure, instrumentId]);
   async function removeDrawing(id) {
     try { await api(`/api/v1/technical/drawings/${id}`, { method: "DELETE" }); setDrawings((current) => current.filter((d) => d.id !== id)); setSelectedDrawing(null); setDrawingMessage("Dibujo eliminado."); }
     catch (error) { if (!guard(error)) setDrawingMessage(error.message); }
@@ -324,7 +345,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
     if (kind === "note") { saveDrawing("note", [{ time: form.get("date1"), price: closeOn(form.get("date1")) }], form.get("text")); return; }
     const points = [{ time: form.get("date1"), price: form.get("price1") }];
     if (kind === "text") { saveDrawing("text", points, form.get("text")); return; }
-    if (kind !== "horizontal") points.push({ time: form.get("date2"), price: form.get("price2") });
+    for (let n = 2; n <= pointsFor(kind); n += 1) points.push({ time: form.get(`date${n}`), price: form.get(`price${n}`) });
     if (kind === "measure") showMeasure(points);
     else saveDrawing(kind, points);
   }
@@ -339,7 +360,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
     event.preventDefault();
     setFocus({ day: new FormData(event.currentTarget).get("day"), instrumentId });
   }
-  function startMode(mode, message) { setMeasure(null); setDrawingMode(mode); setFirstPoint(null); setNoteDraft(null); setDrawingMessage(message); }
+  function startMode(mode, message) { setMeasure(null); setDrawingMode(mode); setFirstPoint(null); setBasePoints(null); setNoteDraft(null); setDrawingMessage(message); }
 
   // La medición se dibuja como una línea más mientras está a la vista.
   const chartDrawings = useMemo(
@@ -353,6 +374,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
   const d = state.data;
   if (!d.evaluable) return <div className="technical-chart-area card empty"><h2>Sin historial de {ticker}</h2><p>{d.note}</p></div>;
   const f = d.freshness;
+  const paneCount = Object.values(panes).filter(Boolean).length;
   const summary = [...describeEvents(ownEvents), ...(annotations?.notes ?? [])];
   return (
     <div className="technical-chart-area stack">
@@ -389,7 +411,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
           ))}
         </div>
       </div>
-      <PriceChart data={chartData} overlays={overlays} panes={panes} height={panes.rsi || panes.macd || panes.volume ? 560 : 420} drawings={chartDrawings} selectedDrawing={selectedDrawing} range={range && Math.max(2, Math.round(range / sessionsPerBar(d.interval)))} onPoint={drawingMode ? chartPoint : undefined} type={chartType} focus={focus && sameInstrument(focus.instrumentId) ? focus : null} annotations={annotations} />
+      <PriceChart data={chartData} overlays={overlays} panes={panes} height={paneCount ? 560 + Math.max(0, paneCount - 3) * 90 : 420} drawings={chartDrawings} selectedDrawing={selectedDrawing} range={range && Math.max(2, Math.round(range / sessionsPerBar(d.interval)))} onPoint={drawingMode ? chartPoint : undefined} type={chartType} focus={focus && sameInstrument(focus.instrumentId) ? focus : null} annotations={annotations} />
       {measure && sameInstrument(measure.instrumentId) && (
         <p className="notice" role="status">{describeMeasure(measure.points, d.candles)} <button type="button" className="ghost" onClick={() => { setMeasure(null); setDrawingMessage(""); }}>Quitar medición</button></p>
       )}
@@ -427,6 +449,8 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
           <button type="button" className={drawingMode === "text" ? "" : "ghost"} onClick={() => startMode("text", "Haz clic donde quieres el texto.")}>Texto en un punto</button>
           <button type="button" className={drawingMode === "horizontal" ? "" : "ghost"} onClick={() => startMode("horizontal", "Haz clic sobre el gráfico para colocar el nivel.")}>Nivel horizontal</button>
           <button type="button" className={drawingMode === "trend" ? "" : "ghost"} onClick={() => startMode("trend", "Selecciona dos puntos en el gráfico.")}>Línea de tendencia</button>
+          <button type="button" className={drawingMode === "ray" ? "" : "ghost"} onClick={() => startMode("ray", "Selecciona dos puntos: la línea seguirá hasta la última vela.")}>Rayo</button>
+          <button type="button" className={drawingMode === "channel" ? "" : "ghost"} onClick={() => startMode("channel", "Selecciona dos puntos para la línea base.")}>Canal paralelo</button>
           <button type="button" className={drawingMode === "fib" ? "" : "ghost"} onClick={() => startMode("fib", "Selecciona el inicio y el fin del movimiento.")}>Fibonacci</button>
           <button type="button" className={drawingMode === "measure" ? "" : "ghost"} onClick={() => startMode("measure", "Selecciona el punto inicial.")}>Medir</button>
           {drawingMode && <button type="button" className="ghost" onClick={() => startMode("", "")}>Cancelar</button>}
@@ -434,18 +458,19 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
         <p role="status" className="muted small">{drawingMessage}</p>
         <details><summary>Introducir puntos con teclado</summary>
           <form className="technical-drawing-form" onSubmit={submitDrawing}>
-            <label>Tipo<select name="kind" value={manualKind} onChange={(e) => setManualKind(e.target.value)}><option value="note">Nota</option><option value="text">Texto en un punto</option><option value="horizontal">Nivel horizontal</option><option value="trend">Línea de tendencia</option><option value="fib">Fibonacci</option><option value="measure">Medición (no se guarda)</option></select></label>
+            <label>Tipo<select name="kind" value={manualKind} onChange={(e) => setManualKind(e.target.value)}><option value="note">Nota</option><option value="text">Texto en un punto</option><option value="horizontal">Nivel horizontal</option><option value="trend">Línea de tendencia</option><option value="ray">Rayo</option><option value="channel">Canal paralelo</option><option value="fib">Fibonacci</option><option value="measure">Medición (no se guarda)</option></select></label>
             <label>{["note", "text"].includes(manualKind) ? "Fecha" : "Fecha inicial"}<input name="date1" type="date" required defaultValue={String(d.as_of)} /></label>
             {manualKind === "note"
               ? <label className="wide">Qué pasó<input name="text" required maxLength={280} /></label>
               : <label>{manualKind === "text" ? "Precio" : "Precio inicial"}<input name="price1" type="number" min="0.00000001" step="any" required /></label>}
             {manualKind === "text" && <label className="wide">Texto<input name="text" required maxLength={280} /></label>}
             {!["note", "horizontal", "text"].includes(manualKind) && <><label>Fecha final<input name="date2" type="date" required /></label><label>Precio final<input name="price2" type="number" min="0.00000001" step="any" required /></label></>}
+            {manualKind === "channel" && <><label>Fecha de la paralela<input name="date3" type="date" required /></label><label>Precio de la paralela<input name="price3" type="number" min="0.00000001" step="any" required /></label></>}
             <button type="submit">{manualKind === "note" ? "Guardar nota" : manualKind === "measure" ? "Medir" : manualKind === "text" ? "Guardar texto" : "Guardar dibujo"}</button>
           </form>
         </details>
         {ownDrawings.length > 0 && <ul className="technical-drawing-list">{ownDrawings.map((drawing) => <li key={drawing.id}>
-          <button type="button" className="ghost" aria-pressed={selectedDrawing === drawing.id} onClick={() => setSelectedDrawing(drawing.id)}>{drawing.kind === "note" ? `Nota del ${fmtDay(drawing.points[0].time)}: ${drawing.text}` : drawing.kind === "text" ? `Texto del ${fmtDay(drawing.points[0].time)} en ${money(drawing.points[0].price)}: ${drawing.text}` : `${{ horizontal: "Nivel", fib: "Fibonacci" }[drawing.kind] ?? "Tendencia"}: ${drawing.points.map((p) => `${p.time} · ${money(p.price)}`).join(" → ")}`}</button>
+          <button type="button" className="ghost" aria-pressed={selectedDrawing === drawing.id} onClick={() => setSelectedDrawing(drawing.id)}>{drawing.kind === "note" ? `Nota del ${fmtDay(drawing.points[0].time)}: ${drawing.text}` : drawing.kind === "text" ? `Texto del ${fmtDay(drawing.points[0].time)} en ${money(drawing.points[0].price)}: ${drawing.text}` : `${DRAWING_NAMES[drawing.kind]}: ${drawing.points.map((p) => `${p.time} · ${money(p.price)}`).join(" → ")}`}</button>
           <button type="button" className="ghost" aria-label={`Eliminar dibujo ${drawing.id}`} onClick={() => removeDrawing(drawing.id)}>Eliminar</button>
         </li>)}</ul>}
       </details>

@@ -114,6 +114,85 @@ def bollinger(closes: list[float], n: int = 20, k: float = 2.0) -> dict[str, Ser
     return {"middle": mid, "upper": upper, "lower": lower}
 
 
+def _sma_or_none(values: Series, n: int) -> Series:
+    """Media simple que no se evalúa si falta algún dato de la ventana."""
+    out: Series = [None] * len(values)
+    for i in range(n - 1, len(values)):
+        window = values[i - n + 1 : i + 1]
+        if all(v is not None for v in window):
+            out[i] = sum(window) / n
+    return out
+
+
+def donchian(highs: list[float], lows: list[float], n: int = 20) -> dict[str, Series]:
+    """Canal de Donchian: máximo de los máximos y mínimo de los mínimos de las últimas n velas, incluida la actual."""
+    upper: Series = [None] * len(highs)
+    lower: Series = [None] * len(highs)
+    for i in range(n - 1, len(highs)):
+        upper[i], lower[i] = max(highs[i - n + 1 : i + 1]), min(lows[i - n + 1 : i + 1])
+    return {"upper": upper, "lower": lower}
+
+
+def stochastic(
+    highs: list[float], lows: list[float], closes: list[float], n: int = 14, smooth: int = 3, signal: int = 3
+) -> dict[str, Series]:
+    """Estocástico lento: K = SMA(smooth) de 100·(cierre − mínimo de n)/(máximo de n − mínimo de n); D = SMA(signal)
+    de K. Si el precio no se movió en toda la ventana no hay rango y no se evalúa."""
+    channel = donchian(highs, lows, n)
+    raw: Series = [
+        None if hi is None or hi == lo else 100 * (c - lo) / (hi - lo)
+        for c, hi, lo in zip(closes, channel["upper"], channel["lower"], strict=True)
+    ]
+    k = _sma_or_none(raw, smooth)
+    return {"k": k, "d": _sma_or_none(k, signal)}
+
+
+def adx(highs: list[float], lows: list[float], closes: list[float], n: int = 14) -> dict[str, Series]:
+    """ADX de Wilder. +DM (−DM) es el avance del máximo (del mínimo) cuando es el mayor de los dos y positivo.
+    +DI y −DI = 100 · DM suavizado / rango verdadero suavizado; DX = 100·|+DI − −DI|/(+DI + −DI); el ADX es la
+    media simple de los primeros n DX y después el suavizado de Wilder. Mide fuerza, no dirección."""
+    size = len(closes)
+    plus_di: Series = [None] * size
+    minus_di: Series = [None] * size
+    out: Series = [None] * size
+    if size <= n:
+        return {"adx": out, "plus_di": plus_di, "minus_di": minus_di}
+    tr = true_range(highs, lows, closes)[1:]
+    ups = [highs[i] - highs[i - 1] for i in range(1, size)]
+    downs = [lows[i - 1] - lows[i] for i in range(1, size)]
+    plus = [u if u > d and u > 0 else 0.0 for u, d in zip(ups, downs, strict=True)]
+    minus = [d if d > u and d > 0 else 0.0 for u, d in zip(ups, downs, strict=True)]
+    s_tr, s_plus, s_minus = sum(tr[:n]), sum(plus[:n]), sum(minus[:n])
+    dxs: list[float] = []
+    prev = None
+    for i in range(n - 1, len(tr)):
+        if i >= n:
+            s_tr += tr[i] - s_tr / n
+            s_plus += plus[i] - s_plus / n
+            s_minus += minus[i] - s_minus / n
+        p, m = (100 * s_plus / s_tr, 100 * s_minus / s_tr) if s_tr > 0 else (0.0, 0.0)
+        plus_di[i + 1], minus_di[i + 1] = p, m
+        dx = 100 * abs(p - m) / (p + m) if p + m > 0 else 0.0
+        if prev is None:
+            dxs.append(dx)
+            if len(dxs) == n:
+                prev = sum(dxs) / n
+        else:
+            prev = (prev * (n - 1) + dx) / n
+        out[i + 1] = prev
+    return {"adx": out, "plus_di": plus_di, "minus_di": minus_di}
+
+
+def obv(closes: list[float], volumes: list[float]) -> list[float]:
+    """Volumen en balance: suma el volumen si el cierre sube y lo resta si baja. Empieza en cero en la primera vela:
+    importa su dirección, no su nivel."""
+    out = [0.0]
+    for i in range(1, len(closes)):
+        step = (closes[i] > closes[i - 1]) - (closes[i] < closes[i - 1])
+        out.append(out[-1] + step * volumes[i])
+    return out
+
+
 def relative_volume(volumes: list[float | None], n: int = 20) -> Series:
     """RVOL = volumen / media del volumen de los n días ANTERIORES (sin incluir el actual)."""
     out: Series = [None] * len(volumes)

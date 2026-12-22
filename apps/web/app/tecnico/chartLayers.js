@@ -47,6 +47,27 @@ export function fibLevels([start, end]) {
   return FIB_RATIOS.map((ratio) => ({ ratio, price: to - (to - from) * ratio }));
 }
 
+export const DRAWING_NAMES = { horizontal: "Nivel", fib: "Fibonacci", trend: "Tendencia", ray: "Rayo", channel: "Canal" };
+/** Puntos que pide cada dibujo. */
+export const pointsFor = (kind) => ({ horizontal: 1, note: 1, text: 1, channel: 3 }[kind] ?? 2);
+
+/**
+ * Segmentos de un rayo o de un canal, medidos en velas (como los dibuja el gráfico). El rayo sigue la misma
+ * pendiente hasta la última vela; el canal repite la línea base a la altura del tercer punto. Es geometría sobre
+ * tus puntos, no una proyección del precio.
+ */
+export function drawingSegments({ kind, points }, candles) {
+  const snap = snapper(candles);
+  const index = new Map((candles ?? []).map((c, i) => [c.time, i]));
+  const at = points.map((point) => ({ i: index.get(snap(point.time)), price: Number(point.price) }));
+  const [a, b, c] = at;
+  if (at.some((point) => point.i === undefined) || a.i === b.i) return [];
+  const value = (i) => a.price + ((b.price - a.price) / (b.i - a.i)) * (i - a.i);
+  const segment = (from, to, shift = 0) => [from, to].map((i) => ({ time: candles[i].time, value: value(i) + shift }));
+  if (kind === "ray") return [segment(a.i, candles.length - 1)];
+  return [segment(a.i, b.i), segment(a.i, b.i, c.price - value(c.i))];
+}
+
 /** Del primer punto elegido al segundo: cambio de precio, porcentaje, velas y días naturales. */
 export function describeMeasure([a, b], candles) {
   const from = Number(a.price);

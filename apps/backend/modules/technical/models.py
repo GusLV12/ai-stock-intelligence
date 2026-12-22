@@ -41,6 +41,8 @@ class ChartDrawing(models.Model):
             ("horizontal", "Horizontal"),
             ("trend", "Tendencia"),
             ("fib", "Fibonacci"),
+            ("ray", "Rayo"),
+            ("channel", "Canal"),
             ("note", "Nota"),
             ("text", "Texto"),
         ],
