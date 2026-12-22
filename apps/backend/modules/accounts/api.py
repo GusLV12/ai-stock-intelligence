@@ -1,5 +1,7 @@
 from rest_framework import mixins, serializers, viewsets
 
+from modules.core.requests import currency_code
+
 from .models import InvestmentAccount
 
 
@@ -8,6 +10,9 @@ class AccountSerializer(serializers.ModelSerializer):
         model = InvestmentAccount
         fields = ["id", "name", "broker", "base_currency", "created_at"]
         read_only_fields = ["id", "created_at"]
+
+    def validate_base_currency(self, value):
+        return currency_code(value)
 
     def validate(self, attrs):
         owner = self.context["request"].user

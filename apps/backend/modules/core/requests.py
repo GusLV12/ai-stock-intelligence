@@ -1,5 +1,7 @@
 """Validación común de lo que llega en las peticiones, para responder 400 y no 500."""
 
+import re
+
 from rest_framework.exceptions import ParseError, ValidationError
 from rest_framework.parsers import JSONParser
 
@@ -14,6 +16,14 @@ class ObjectJSONParser(JSONParser):
         if not isinstance(data, dict):
             raise ParseError("El cuerpo debe ser un objeto JSON.")
         return data
+
+
+def currency_code(value: str) -> str:
+    """Código de moneda en mayúsculas. «usd» y «USD» no deben ser dos monedas: con la primera no hay tipo de cambio."""
+    code = value.strip().upper()
+    if not re.fullmatch(r"[A-Z]{3}", code):
+        raise ValidationError("Usa el código de tres letras, por ejemplo USD o MXN.")
+    return code
 
 
 def as_id(value, field: str) -> int | None:
