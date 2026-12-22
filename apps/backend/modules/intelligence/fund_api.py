@@ -7,6 +7,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.instruments.known import METAL_FUNDS
 from modules.instruments.models import Instrument
 
 from .look_through import CompositionError, parse_file
@@ -50,6 +51,10 @@ class FundCompositionView(APIView):
         )
         if len(funds) != 1:
             raise serializers.ValidationError({"ticker": "Elige uno de tus fondos."})
+        if ticker.upper() in METAL_FUNDS:
+            raise serializers.ValidationError(
+                {"ticker": f"{ticker.upper()} es un fondo de metales: no contiene empresas."}
+            )
         content = upload.read()
         try:
             rows, total = parse_file(upload.name or "", content)

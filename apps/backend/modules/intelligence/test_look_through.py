@@ -158,3 +158,26 @@ def test_no_duplica_ni_borra_y_valida_la_entrada(world):
         other.get("/api/v1/portfolio/exposure").json().get("etf_look_through", {}).get("available")
         is not True
     )
+
+
+def test_un_fondo_de_metales_no_pide_composicion(world):
+    user, client = world
+    ins = Instrument.objects.create(asset_class="ETF", name="Oro", quantity_scale=8)
+    InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value="GLDM")
+    account = InvestmentAccount.objects.get(owner=user)
+    record_buy(
+        account=account,
+        instrument=ins,
+        quantity=D(1),
+        price=D(100),
+        executed_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    record_price(ins, D(100), "MANUAL", datetime.now(UTC))
+    data = client.get("/api/v1/portfolio/exposure").json()
+    part = data["etf_look_through"]
+    assert [f["ticker"] for f in part["funds"]] == ["FND"] and part["metal_funds"] == ["GLDM"]
+    assert any(w.startswith("GLDM es un fondo de metales") for w in data["warnings"])
+    assert "metales" in str(upload(client, ticker="GLDM").json())
+    Instrument.objects.filter(identifiers__value="FND").update(asset_class="STOCK")
+    part = section(client)
+    assert part["funds"] == [] and part["note"] is None  # sin fondos de acciones no se muestra la sección

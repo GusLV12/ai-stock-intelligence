@@ -12,6 +12,6 @@ Suma lo que se tiene de cada empresa de dos formas: directamente y dentro de los
 
 * Los símbolos se comparan como texto (`BRK.B` y `BRK-B` son iguales). Dos series de una empresa, como GOOG y GOOGL, salen por separado, y un símbolo de otra bolsa puede coincidir con uno de Estados Unidos.
 * Un fondo que contiene otros fondos no se desglosa más.
-* Un fondo de metales (GLDM, PSLV) no contiene empresas: queda sin desglosar.
+* Un fondo de metales (GLDM, PSLV) no contiene empresas: no se pide su composición y la sección solo aparece si hay otro fondo.
 * Probado con archivos ficticios; los encabezados de una emisora concreta pueden necesitar un ajuste.
 * Los límites de la política siguen midiendo solo las posiciones directas.

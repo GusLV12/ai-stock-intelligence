@@ -4,6 +4,7 @@ Solo lo comprobado. No van aquí ASML (acciones registradas en Nueva York) ni NU
 
 ADR = frozenset({"SAP", "SONY", "TSM"})
 FUNDS = frozenset({"GLDM", "PSLV", "VOO"})  # fondos y fideicomisos cotizados: no se valoran como una empresa
+METAL_FUNDS = frozenset({"GLDM", "PSLV"})  # guardan oro o plata: no contienen empresas
 
 
 def asset_class_for(ticker: str, default: str = "STOCK") -> str:

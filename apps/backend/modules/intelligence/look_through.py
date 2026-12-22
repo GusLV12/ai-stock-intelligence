@@ -15,6 +15,8 @@ from zipfile import ZipFile
 
 from openpyxl import load_workbook
 
+from modules.instruments.known import METAL_FUNDS
+
 ZERO = Decimal(0)
 HUNDRED = Decimal(100)
 MAX_ROWS = 15_000
@@ -159,8 +161,12 @@ def parse_file(filename: str, content: bytes) -> tuple[list[dict], Decimal]:
 def look_through(positions: list[dict], compositions: dict, today: date) -> dict:
     """`positions`: las de `exposure.analyze` (peso sobre el total). `compositions`: {instrument_id: composición}."""
     funds, indirect, inside, names = [], defaultdict(lambda: ZERO), defaultdict(set), {}
+    metals = []
     for p in positions:
         if p["asset_class"] != "ETF":
+            continue
+        if symbol(p["ticker"]) in METAL_FUNDS:
+            metals.append(p["ticker"])
             continue
         c = compositions.get(p["instrument_id"])
         fund = {
@@ -184,7 +190,8 @@ def look_through(positions: list[dict], compositions: dict, today: date) -> dict
     out = {
         "available": bool(indirect),
         "note": NOTE if any(not f["loaded"] for f in funds) else None,
-        "etf_positions": [f["ticker"] for f in funds],
+        "etf_positions": [p["ticker"] for p in positions if p["asset_class"] == "ETF"],
+        "metal_funds": metals,
         "funds": funds,
     }
     if not indirect:

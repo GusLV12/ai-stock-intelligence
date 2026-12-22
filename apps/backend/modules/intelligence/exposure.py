@@ -83,6 +83,12 @@ def analyze(holdings: list, policy: dict | None = None, compositions: dict | Non
     }
     if excluded:
         out["warnings"] = [f"Sin precio o sin conversión a USD, fuera de los pesos: {', '.join(excluded)}."]
+    if metals := out["etf_look_through"]["metal_funds"]:
+        text = "es un fondo" if len(metals) == 1 else "son fondos"
+        verb = "contiene" if len(metals) == 1 else "contienen"
+        out.setdefault("warnings", []).append(
+            f"{' y '.join(metals)} {text} de metales: no {verb} empresas, así que no hay composición que cargar."
+        )
     if policy:
         out["breaches"] = check_policy(pos_weights, out["by_asset_class"], policy)
         out["policy"] = {k: policy.get(k) for k in ("name", "objective", "max_position_pct", "max_class_pct")}
