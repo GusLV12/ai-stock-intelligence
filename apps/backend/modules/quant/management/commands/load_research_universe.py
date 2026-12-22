@@ -1,10 +1,13 @@
 """Descarga el historial (cierre real, ajustado por dividendos y velas) del universo de investigación del Quant Lab.
 
 Solo se envían símbolos públicos a Yahoo Finance (fuente no oficial); no se envía nada de tu cartera. Los instrumentos
-nuevos quedan marcados `research_only` y no aparecen en tu catálogo, el screener ni los precios. Es idempotente."""
+nuevos quedan marcados `research_only` y no aparecen en tu catálogo, el screener ni los precios. Es idempotente.
+
+Sin `--tickers` también actualiza las emisoras que añadiste a mano al Quant Lab."""
 
 from django.core.management.base import BaseCommand, CommandError
 
+from modules.instruments.models import InstrumentIdentifier
 from modules.pricing.history import refresh_history
 from modules.pricing.providers import YahooProvider
 from modules.quant.models import QuantUniverseMember
@@ -24,7 +27,8 @@ class Command(BaseCommand):
         parser.add_argument("--dry-run", action="store_true", help="Solo muestra qué se haría.")
 
     def handle(self, *args, **o):
-        tickers = [t for t in o["tickers"].split(",") if t.strip()] or RESEARCH_TICKERS
+        chosen = [t for t in o["tickers"].split(",") if t.strip()]
+        tickers = chosen or RESEARCH_TICKERS
         if len(tickers) > 200:
             raise CommandError("Máximo 200 emisoras por corrida.")
         if o["dry_run"]:
@@ -36,6 +40,12 @@ class Command(BaseCommand):
             mapping = ensure_universe(tickers)
         except ValueError as exc:
             raise CommandError(str(exc)) from None
+        if not chosen:
+            members = InstrumentIdentifier.objects.filter(
+                kind="TICKER", instrument__in=QuantUniverseMember.objects.values("instrument")
+            ).select_related("instrument")
+            for ident in members:
+                mapping.setdefault(ident.value.upper(), ident.instrument)
         self.stdout.write(
             f"Universo {UNIVERSE_VERSION}: descargando {len(mapping)} emisoras ({o['range_']}) con YAHOO_UNOFFICIAL (no oficial)..."
         )

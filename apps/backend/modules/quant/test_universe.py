@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.pricing.history_models import DailyClose
 
+from .models import QuantUniverseMember
 from .universe import RESEARCH_TICKERS, ensure_universe
 
 
@@ -75,3 +76,15 @@ def test_dry_run_no_crea_nada():
     out = StringIO()
     call_command("load_research_universe", "--dry-run", stdout=out)
     assert "no se descargó nada" in out.getvalue() and Instrument.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_sin_lista_tambien_actualiza_las_emisoras_anadidas_a_mano(monkeypatch):
+    monkeypatch.setattr("modules.quant.management.commands.load_research_universe.YahooProvider", FakeYahoo)
+    propia = Instrument.objects.create(asset_class="STOCK", name="Propia", currency="USD")
+    InstrumentIdentifier.objects.create(instrument=propia, kind="TICKER", value="ZZZZ")
+    QuantUniverseMember.objects.create(instrument=propia)
+    call_command("load_research_universe", "--tickers", "AAPL", stdout=StringIO())
+    assert not DailyClose.objects.filter(instrument=propia).exists()  # con lista, solo la lista
+    call_command("load_research_universe", stdout=StringIO())
+    assert DailyClose.objects.filter(instrument=propia).count() == 1
