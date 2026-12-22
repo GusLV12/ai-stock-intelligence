@@ -33,3 +33,11 @@ class RecoveryCode(models.Model):
 
     factor = models.ForeignKey(SecondFactor, on_delete=models.CASCADE, related_name="recovery_codes")
     digest = models.CharField(max_length=64)
+
+
+class ServerPreference(models.Model):
+    """Ajuste no secreto cambiado desde la pantalla; manda sobre la variable de entorno (ver preferences.py)."""
+
+    name = models.CharField(max_length=40, unique=True)
+    value = models.CharField(max_length=100)
+    updated_at = models.DateTimeField(auto_now=True)

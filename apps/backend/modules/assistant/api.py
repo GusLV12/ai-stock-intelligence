@@ -5,6 +5,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
+from modules.core.preferences import ollama_model
+
 from .agent import MAX_CHARS, run_chat
 from .models import AssistantLog
 from .ollama import OllamaClient, OllamaError
@@ -18,7 +20,7 @@ class AssistantThrottle(UserRateThrottle):
 
 def get_client() -> OllamaClient:
     """Punto único de construcción del cliente (las pruebas lo sustituyen por un modelo simulado)."""
-    return OllamaClient()
+    return OllamaClient(model=ollama_model())
 
 
 class ChatView(APIView):

@@ -7,6 +7,7 @@ Sin `--tickers` también actualiza las emisoras que añadiste a mano al Quant La
 
 from django.core.management.base import BaseCommand, CommandError
 
+from modules.core.preferences import YAHOO_OFF, yahoo_enabled
 from modules.instruments.models import InstrumentIdentifier
 from modules.pricing.history import refresh_history
 from modules.pricing.providers import YahooProvider
@@ -27,6 +28,8 @@ class Command(BaseCommand):
         parser.add_argument("--dry-run", action="store_true", help="Solo muestra qué se haría.")
 
     def handle(self, *args, **o):
+        if not yahoo_enabled():
+            raise CommandError(YAHOO_OFF)
         chosen = [t for t in o["tickers"].split(",") if t.strip()]
         tickers = chosen or RESEARCH_TICKERS
         if len(tickers) > 200:

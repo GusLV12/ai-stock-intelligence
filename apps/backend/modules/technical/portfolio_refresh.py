@@ -5,6 +5,7 @@ from datetime import timedelta
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from modules.core.preferences import yahoo_enabled
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.intelligence.holdings import load_holdings
 from modules.pricing.history import refresh_history
@@ -116,6 +117,11 @@ def _load_one(provider, ident, run_id=None, lease=None):
 def execute_run(run_id, provider=None):
     run = PortfolioHistoryRun.objects.select_related("user").get(pk=run_id)
     if run.status != "running":
+        return
+    if (
+        provider is None and not yahoo_enabled()
+    ):  # se apagó entre la petición y el trabajo, o es el programado
+        PortfolioHistoryRun.objects.filter(pk=run.pk).update(status="failed", finished_at=timezone.now())
         return
     provider = provider or YahooProvider(include_closed_today=True)
     instruments = _portfolio(run.user)

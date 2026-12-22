@@ -13,6 +13,7 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.core.preferences import YAHOO_OFF, yahoo_enabled
 from modules.instruments.known import asset_class_for
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.pricing.history import refresh_history
@@ -60,7 +61,9 @@ def _search_provider(query):
             if rows:
                 return rows, failures
         except ProviderError:
-            failures.append("Twelve Data no disponible o límite alcanzado; se intentó Yahoo.")
+            failures.append("Twelve Data no disponible o límite alcanzado.")
+    if not yahoo_enabled():
+        return [], [*failures, YAHOO_OFF]
     try:
         reserve_provider("YAHOO_UNOFFICIAL")
         data = http_get_json(
@@ -183,6 +186,8 @@ class LoadMarketHistoryView(APIView):
                 {"token": "Resultado vencido o inválido; busca de nuevo."}
             ) from None
         symbol, market = item["symbol"], item["market"]
+        if not yahoo_enabled():
+            raise serializers.ValidationError({"detail": YAHOO_OFF})
         provider = YahooProvider()
         try:
             meta = provider._meta(symbol)

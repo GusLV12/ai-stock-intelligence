@@ -2,13 +2,14 @@
 
 Cadena de precios: Twelve Data (si hay TWELVE_DATA_API_KEY) -> Yahoo Finance (respaldo no oficial).
 Cadena de USD/MXN: Banxico FIX (si hay BANXICO_TOKEN) -> Yahoo Finance (respaldo no oficial).
-Sin claves, el respaldo permite que la app funcione. Desactívalo con --no-fallback o YAHOO_FALLBACK=false.
+Sin claves, el respaldo permite que la app funcione. Desactívalo con --no-fallback o apagando Yahoo en Ajustes (YAHOO_FALLBACK).
 """
 
 import os
 
 from django.core.management.base import BaseCommand
 
+from modules.core.preferences import yahoo_enabled
 from modules.pricing.providers import BanxicoFixProvider, TwelveDataProvider, YahooProvider
 from modules.pricing.refresh import held_tickers, refresh_fx, refresh_prices
 
@@ -16,7 +17,7 @@ from modules.pricing.refresh import held_tickers, refresh_fx, refresh_prices
 def _fallback_enabled(opts) -> bool:
     if opts.get("no_fallback"):
         return False
-    return os.getenv("YAHOO_FALLBACK", "true").strip().lower() not in {"0", "false", "no", "off"}
+    return yahoo_enabled()
 
 
 class Command(BaseCommand):

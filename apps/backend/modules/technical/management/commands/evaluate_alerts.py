@@ -8,6 +8,7 @@ import os
 
 from django.core.management.base import BaseCommand
 
+from modules.core.preferences import yahoo_enabled
 from modules.instruments.models import InstrumentIdentifier
 from modules.pricing.providers import TwelveDataProvider, YahooProvider
 from modules.pricing.refresh import refresh_prices
@@ -19,7 +20,7 @@ def _providers() -> list:
     chain = []
     if key := os.getenv("TWELVE_DATA_API_KEY", "").strip():
         chain.append(TwelveDataProvider(key))
-    if os.getenv("YAHOO_FALLBACK", "true").strip().lower() not in {"0", "false", "no", "off"}:
+    if yahoo_enabled():
         chain.append(YahooProvider())
     return chain
 

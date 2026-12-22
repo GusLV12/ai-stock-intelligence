@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
+from modules.core.preferences import YAHOO_OFF, yahoo_enabled
 from modules.instruments.models import InstrumentIdentifier
 from modules.pricing.providers import ProviderError, YahooProvider
 from modules.valuations.fair_value import plain
@@ -25,6 +26,8 @@ class IntradayThrottle(UserRateThrottle):
 
 def get_provider() -> YahooProvider:
     """Punto único de construcción (las pruebas lo sustituyen por un doble)."""
+    if not yahoo_enabled():
+        raise ProviderError(YAHOO_OFF, transient=True)
     return YahooProvider()
 
 

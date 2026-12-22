@@ -9,6 +9,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from modules.assistant.evals import evaluate
 from modules.assistant.ollama import OllamaClient, OllamaError
+from modules.core.preferences import ollama_model
 
 
 class Command(BaseCommand):
@@ -24,7 +25,7 @@ class Command(BaseCommand):
         if user is None:
             raise CommandError("Usuario no encontrado.")
         try:
-            client = OllamaClient()
+            client = OllamaClient(model=ollama_model())
         except OllamaError as exc:
             raise CommandError(str(exc)) from exc
         self.stdout.write(f"Modelo: {client.model} · {client.base_url}")

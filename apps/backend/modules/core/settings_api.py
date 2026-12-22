@@ -6,12 +6,14 @@ from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.db import connection
 from django.utils import timezone
+from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
-from modules.assistant.ollama import OllamaClient, OllamaError
+from modules.assistant.ollama import DEFAULT_MODEL, OllamaClient, OllamaError, validate_model
 
+from . import preferences
 from .second_factor import enabled_factor
 
 
@@ -25,26 +27,23 @@ def _set(name: str) -> bool:
     return bool(os.getenv(name, "").strip())
 
 
-def _on(name: str) -> bool:
-    return os.getenv(name, "true").strip().lower() not in {"0", "false", "no", "off"}
-
-
 def _model() -> tuple[bool, str]:
     try:
-        client = OllamaClient()
-    except (OllamaError, ValueError):
-        return False, "La dirección o los límites de Ollama no son válidos."
+        client = OllamaClient(model=preferences.ollama_model())
+    except OllamaError as exc:
+        return False, str(exc)
+    except ValueError:
+        return False, "Los límites de Ollama no son válidos."
     return True, f"Modelo {client.model}. Que esté configurado no significa que esté encendido."
 
 
 def configuration() -> list[dict]:
     model_ok, model_detail = _model()
-    auto = os.getenv("MARKET_AUTO_REFRESH", "1") != "0"
     rows = [
-        ("Precios: Twelve Data", _set("TWELVE_DATA_API_KEY"), "TWELVE_DATA_API_KEY", "Primera opción para precios."),
-        ("Precios: Yahoo (no oficial)", _on("YAHOO_FALLBACK"), "YAHOO_FALLBACK", "Respaldo si falla el anterior."),
+        ("Precios: Twelve Data", _set("TWELVE_DATA_API_KEY"), "TWELVE_DATA_API_KEY", "Respaldo de Yahoo en la app; en los comandos va primero."),
+        ("Precios: Yahoo (no oficial)", preferences.yahoo_enabled(), "YAHOO_FALLBACK", "Precios del momento, historial, intradía y buscador."),
         ("Tipo de cambio e INPC: Banxico", _set("BANXICO_TOKEN"), "BANXICO_TOKEN", "FIX diario e INPC mensual."),
-        ("Actualización automática de precios", auto, "MARKET_AUTO_REFRESH", "Se aplica al abrir el portafolio."),
+        ("Actualización automática de precios", preferences.auto_refresh(), "MARKET_AUTO_REFRESH", "Se aplica al abrir el portafolio."),
         ("Informes financieros: SEC", _set("SEC_CONTACT"), "SEC_CONTACT", "La SEC exige un contacto en cada consulta."),
         ("Asistente local: Ollama", model_ok, "OLLAMA_MODEL", model_detail),
         ("Respaldos cifrados", _set("BACKUP_KEY"), "BACKUP_KEY", "También puede definirse solo al correr el respaldo."),
@@ -57,6 +56,53 @@ def user_sessions(user) -> list[Session]:
     return [s for s in active if s.get_decoded().get("_auth_user_id") == str(user.pk)]
 
 
+def _preferences() -> dict:
+    return {
+        "yahoo": preferences.yahoo_enabled(),
+        "auto_refresh": preferences.auto_refresh(),
+        "ollama_model": preferences.ollama_model() or DEFAULT_MODEL,
+        "changed": preferences.changed(),
+    }
+
+
+class _Preferences(serializers.Serializer):
+    yahoo = serializers.BooleanField()
+    auto_refresh = serializers.BooleanField()
+    ollama_model = serializers.RegexField(
+        r"^[A-Za-z0-9][\w.-]*(/[\w.-]+)*(:[\w.-]+)?\Z",
+        max_length=100,
+        error_messages={"invalid": "Escribe el modelo como en Ollama, por ejemplo qwen3:1.7b."},
+    )
+
+    def validate_ollama_model(self, value):
+        try:
+            validate_model(value)
+        except OllamaError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        return value
+
+
+class PreferencesView(APIView):
+    """Cambia los ajustes que no son secretos; se aplican desde la siguiente consulta. DELETE vuelve a los del entorno."""
+
+    def post(self, request):
+        data = _Preferences(data=request.data)
+        data.is_valid(raise_exception=True)
+        data = data.validated_data
+        preferences.save(
+            {
+                preferences.YAHOO: "true" if data["yahoo"] else "false",
+                preferences.AUTO_REFRESH: "true" if data["auto_refresh"] else "false",
+                preferences.MODEL: data["ollama_model"],
+            }
+        )
+        return Response(_preferences())
+
+    def delete(self, request):
+        preferences.reset()
+        return Response(_preferences())
+
+
 class SettingsView(APIView):
     def get(self, request):
         factor = enabled_factor(request.user)
@@ -64,6 +110,7 @@ class SettingsView(APIView):
             {
                 "username": request.user.get_username(),
                 "configuration": configuration(),
+                "preferences": _preferences(),
                 "database": connection.vendor,
                 "presentation_currency": "MXN",
                 "session_hours": settings.SESSION_COOKIE_AGE // 3600,

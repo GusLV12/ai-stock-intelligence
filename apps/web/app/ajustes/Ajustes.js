@@ -12,15 +12,47 @@ const GAP = { margin: "12px 0" };
 const stateOf = (r) => (TOGGLES.has(r.variable) ? (r.configured ? "Activado" : "Desactivado") : r.configured ? "Configurado" : "Sin configurar");
 const noSession = (e) => e instanceof ApiError && (e.status === 401 || e.status === 403);
 
-function Configuration({ data }) {
+function Preferences({ data, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  async function send(options, done) {
+    setBusy(true); setMessage(""); setError("");
+    try { await api("/api/v1/settings/preferences", options); await onChange(); setMessage(done); } catch (err) { setError(err.message); }
+    setBusy(false);
+  }
+  function submit(event) {
+    event.preventDefault();
+    const f = new FormData(event.currentTarget);
+    send({ method: "POST", body: { yahoo: f.has("yahoo"), auto_refresh: f.has("auto_refresh"), ollama_model: f.get("ollama_model").trim() } }, "Cambios guardados. Ya se aplican.");
+  }
+  return <details style={GAP}><summary>Cambiar proveedores y modelo</summary>
+    <form className="form" onSubmit={submit} aria-label="Cambiar proveedores y modelo" key={JSON.stringify(data)}>
+      <fieldset><legend>Precios</legend>
+        <label className="check"><input type="checkbox" name="yahoo" defaultChecked={data.yahoo} /> Usar Yahoo (no oficial)</label>
+        <label className="check"><input type="checkbox" name="auto_refresh" defaultChecked={data.auto_refresh} /> Actualizar precios al abrir el portafolio</label>
+        <p className="muted small">Sin Yahoo no hay historial nuevo ni velas intradía, y el buscador solo usa Twelve Data.</p></fieldset>
+      <fieldset><legend>Asistente</legend>
+        <label className="field"><span>Modelo de Ollama</span><input name="ollama_model" defaultValue={data.ollama_model} maxLength={100} required />
+          <small className="muted">Debe estar descargado. Pruébalo con el banco de preguntas antes de usarlo con tu cartera.</small></label></fieldset>
+      <div className="actions"><button type="submit" disabled={busy}>Guardar cambios</button>
+        {data.changed && <button type="button" className="ghost" disabled={busy} onClick={() => send({ method: "DELETE" }, "Vuelven a valer los valores del archivo .env.")}>Volver a los valores de .env</button>}</div>
+    </form>
+    {message && <p role="status">{message}</p>}
+    {error && <p className="error" role="alert">{error}</p>}
+  </details>;
+}
+
+function Configuration({ data, onChange }) {
   return <section className="card" aria-labelledby="config-title">
     <h2 id="config-title">Proveedores y servicios</h2>
-    <p className="muted small">Las claves viven en el archivo .env del servidor. Aquí solo se ve si existen; para cambiarlas, edita ese archivo y reinicia la app.</p>
+    <p className="muted small">Las claves viven en el archivo .env del servidor. Aquí solo se ve si existen; para cambiarlas, edita ese archivo y reinicia la app. Lo demás se cambia abajo.</p>
     <div className="tablewrap" style={GAP}><table><caption className="sr">Configuración del servidor</caption>
       <thead><tr><th>Servicio</th><th>Estado</th><th>Variable</th><th>Notas</th></tr></thead>
       <tbody>{data.configuration.map((r) => <tr key={r.variable}><th scope="row">{r.label}</th>
         <td><span className={`badge ${r.configured ? "is-on" : "is-off"}`}>{stateOf(r)}</span></td>
         <td><code>{r.variable}</code></td><td>{r.detail}</td></tr>)}</tbody></table></div>
+    <Preferences data={data.preferences} onChange={onChange} />
     <p className="muted small">Moneda de presentación: {data.presentation_currency}. Base de datos: {data.database === "sqlite" ? "SQLite local" : "PostgreSQL"}.</p>
   </section>;
 }
@@ -132,6 +164,6 @@ export default function Ajustes() {
   return <main className="wrap"><header className="top"><div><h1>Ajustes</h1><p className="muted">Configuración, sesiones y accesos de solo lectura.</p></div></header>
     {error && <p className="error" role="alert">{error}</p>}
     {!state.settings && !error && <Loading rows={[240, 100, 200]} />}
-    {state.settings && <><Configuration data={state.settings} /><Sessions data={state.settings} onChange={load} /><SecondFactor data={state.settings.second_factor} onChange={load} /><McpKeys data={state.mcp} accounts={state.accounts} onChange={load} /></>}
+    {state.settings && <><Configuration data={state.settings} onChange={load} /><Sessions data={state.settings} onChange={load} /><SecondFactor data={state.settings.second_factor} onChange={load} /><McpKeys data={state.mcp} accounts={state.accounts} onChange={load} /></>}
   </main>;
 }

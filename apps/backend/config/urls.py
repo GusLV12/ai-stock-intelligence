@@ -13,7 +13,7 @@ from modules.core.second_factor_api import (
     DisableSecondFactorView,
     StartSecondFactorView,
 )
-from modules.core.settings_api import CloseOtherSessionsView, SettingsView
+from modules.core.settings_api import CloseOtherSessionsView, PreferencesView, SettingsView
 from modules.fundamentals.api import ImportView as FundamentalsImportView
 from modules.fundamentals.api import InstrumentFinancialsView
 from modules.fundamentals.multiples_api import MultiplesRefreshView, MultiplesView
@@ -96,6 +96,7 @@ urlpatterns = [
     path("api/v1/ready", observability.ready, name="ready"),
     path("api/v1/", include("modules.core.urls")),
     path("api/v1/settings", SettingsView.as_view(), name="settings"),
+    path("api/v1/settings/preferences", PreferencesView.as_view()),
     path("api/v1/settings/second-factor/start", StartSecondFactorView.as_view()),
     path("api/v1/settings/second-factor/confirm", ConfirmSecondFactorView.as_view()),
     path("api/v1/settings/second-factor/disable", DisableSecondFactorView.as_view()),

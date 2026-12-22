@@ -2,8 +2,9 @@
 
 Sirve para volatilidad, correlaciones y gráficas. Solo se envía el símbolo. Es idempotente."""
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
+from modules.core.preferences import YAHOO_OFF, yahoo_enabled
 from modules.pricing.history import refresh_history
 from modules.pricing.providers import YahooProvider
 from modules.pricing.refresh import held_tickers
@@ -18,6 +19,8 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **opts):
+        if not yahoo_enabled():
+            raise CommandError(YAHOO_OFF)
         n = len(held_tickers())
         self.stdout.write(
             f"Historial: consultando {n} emisoras ({opts['range_']}) con YAHOO_UNOFFICIAL (no oficial)…"

@@ -30,3 +30,27 @@ test("ajustes: estado sin claves, crear una clave MCP y revocarla", async ({ pag
   // La contraseña equivocada de arriba responde 400 a propósito.
   expect(errors.filter((e) => !/400/.test(e))).toEqual([]);
 });
+
+test("ajustes: cambiar proveedor y modelo sin tocar el .env", async ({ page }, testInfo) => {
+  const errors = watchErrors(page);
+  await page.goto("/ajustes");
+  const yahoo = page.getByRole("row", { name: /Precios: Yahoo/ });
+  await expect(yahoo).toContainText("Activado");
+  await page.getByText("Cambiar proveedores y modelo").click();
+  const form = page.getByRole("form", { name: "Cambiar proveedores y modelo" });
+  await form.getByLabel("Modelo de Ollama").fill("qwen3:480b-cloud");
+  await form.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Ese modelo se ejecuta en la nube", { exact: false })).toBeVisible();
+  await form.getByLabel("Modelo de Ollama").fill("qwen3:4b");
+  await form.getByLabel("Usar Yahoo (no oficial)").uncheck();
+  await form.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Cambios guardados. Ya se aplican.")).toBeVisible();
+  await expect(yahoo).toContainText("Desactivado");
+  await expect(page.getByRole("row", { name: /Asistente local/ })).toContainText("qwen3:4b");
+  await page.screenshot({ path: testInfo.outputPath("preferencias.png"), fullPage: true });
+  await form.getByRole("button", { name: "Volver a los valores de .env" }).click();
+  await expect(yahoo).toContainText("Activado");
+  await expect(form.getByRole("button", { name: "Volver a los valores de .env" })).toHaveCount(0);
+  // El modelo en la nube responde 400 a propósito.
+  expect(errors.filter((e) => !/400/.test(e))).toEqual([]);
+});

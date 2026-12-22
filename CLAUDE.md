@@ -57,6 +57,7 @@ Comandos de gestión útiles: `refresh_market_data`, `refresh_price_history --ra
 - Posiciones GBM: la última fotografía XLSX manda en Portafolio, Inteligencia y el selector técnico; el libro sigue siendo una fuente distinta. Los PDF cubiertos por una apertura se muestran como historial documentado sin sumar cantidades ni efectivo por segunda vez. Si dos archivos de la misma fecha discrepan sobre el efectivo, no se muestra un total completo. Los precios sí se actualizan: la vista del reporte usa una observación posterior (Yahoo) si la hay, con su proveedor y antigüedad.
 - Cierres: `close` nunca se modifica; `adj_close` se actualiza hacia atrás en cada descarga.
 - Quant: features solo con datos ≤ t; etiqueta con retraso; partición temporal con purga; un candidato se elige solo por validación; el resultado final y `dataset_hash`/`result_hash` son inmutables y reproducibles (`verify`).
+- Ajustes no secretos (Yahoo, actualización automática, modelo de Ollama): se leen con `core/preferences.py`, no con `os.getenv`; lo guardado en pantalla manda sobre `.env`. Con Yahoo apagado no se consulta en ninguna parte.
 - Paper: estado reconstruido por `replay` desde órdenes ejecutadas; órdenes y diario inmutables; solo largos.
 - MCP: solo lectura; scopes = intersección token/credencial; cuentas siempre las de la credencial.
 - Producción: `settings` falla ante hosts comodín u orígenes CSRF http; `ADMIN_URL` vacío en prod.

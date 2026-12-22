@@ -8,6 +8,7 @@ que no aparezca en los resultados de las herramientas se marca como no verificad
 
 Las preguntas y los datos que devuelven las herramientas se envían al servidor de Ollama. Por defecto solo se
 acepta uno en esta misma máquina (`localhost`); apuntar a otro equipo exige `OLLAMA_ALLOW_REMOTE=true`.
+Lo mismo vale para los modelos «cloud» de Ollama: se piden a `localhost`, pero se ejecutan en sus servidores.
 
 ## Documentos
 
@@ -23,6 +24,7 @@ haya resumido bien: compara con el fragmento.
    - PC de 8 GB: `ollama pull qwen3:1.7b` (~1.4 GB)
    - Equipo de 24 GB: `ollama pull qwen3:4b` (~2.5 GB); `qwen3:8b` (~5 GB) opcional para comparar.
 3. Variables opcionales en `.env`: `OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_TIMEOUT`, `OLLAMA_NUM_CTX`, `OLLAMA_NUM_PREDICT`.
+   El modelo también se cambia en Ajustes, y lo guardado ahí manda sobre `OLLAMA_MODEL`.
 
 ## Qué esperar en una PC de 8 GB
 

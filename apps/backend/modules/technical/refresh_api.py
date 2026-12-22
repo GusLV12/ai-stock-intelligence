@@ -8,6 +8,8 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.core.preferences import YAHOO_OFF, yahoo_enabled
+
 from .models import PortfolioHistoryRun
 from .portfolio_refresh import create_run
 
@@ -38,6 +40,8 @@ class PortfolioHistoryRefreshView(APIView):
         )
 
     def post(self, request):
+        if not yahoo_enabled():
+            return Response({"detail": YAHOO_OFF}, status=503)
         run, created = create_run(request.user)
         if not created:
             return Response(

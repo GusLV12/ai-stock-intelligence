@@ -9,6 +9,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.core.preferences import auto_refresh, yahoo_enabled
 from modules.core.requests import as_id
 from modules.instruments.models import Instrument
 from modules.technical.quotes import Quote, latest_quote
@@ -21,10 +22,6 @@ from .services import PricingError, latest_fx, record_fx, record_price
 MANUAL = "MANUAL"  # por API solo se aceptan observaciones manuales: la procedencia no se falsifica
 FX_MIN_INTERVAL = timedelta(minutes=5)
 PRICE_MIN_SECONDS = 300
-
-
-def _auto_refresh() -> bool:
-    return os.getenv("MARKET_AUTO_REFRESH", "1") != "0"
 
 
 def _price_data(instrument_id: int, mp: MarketPrice | Quote):
@@ -129,11 +126,13 @@ class FxRefreshView(APIView):
         recent = FxRate.objects.filter(
             base="USD", quote="MXN", created_at__gte=timezone.now() - FX_MIN_INTERVAL
         ).exclude(provider=MANUAL)
-        if not _auto_refresh() or recent.exists():
+        if not auto_refresh() or recent.exists():
             return Response({"updated": False})
-        chain = [YahooProvider()]
+        chain = [YahooProvider()] if yahoo_enabled() else []
         if token := os.getenv("BANXICO_TOKEN", "").strip():
             chain.append(BanxicoFixProvider(token))
+        if not chain:
+            return Response({"updated": False})
         result = refresh_fx(chain)
         if not result["ok"]:
             return Response({"updated": False, "error": "No se pudo consultar el tipo de cambio."})
@@ -145,11 +144,13 @@ class PriceRefreshView(APIView):
     Como mucho una ronda cada PRICE_MIN_SECONDS, también con el mercado cerrado."""
 
     def post(self, request):
-        if not _auto_refresh() or not cache.add("market-price-refresh", 1, PRICE_MIN_SECONDS):
+        if not auto_refresh() or not cache.add("market-price-refresh", 1, PRICE_MIN_SECONDS):
             return Response({"updated": 0})
-        chain = [YahooProvider()]
+        chain = [YahooProvider()] if yahoo_enabled() else []
         if key := os.getenv("TWELVE_DATA_API_KEY", "").strip():
             chain.append(TwelveDataProvider(key))
+        if not chain:
+            return Response({"updated": 0})
         result = refresh_prices(chain)
         return Response({"updated": len(result["updated"]), "failed": len(result["failed"])})
 

@@ -10,10 +10,25 @@ from ipaddress import ip_address
 
 MAX_BYTES = 4_000_000
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+DEFAULT_MODEL = "qwen3:1.7b"
 
 
 class OllamaError(Exception):
     """El modelo local no está disponible o respondió mal. Los cálculos financieros siguen funcionando."""
+
+
+def _remote_allowed() -> bool:
+    return os.getenv("OLLAMA_ALLOW_REMOTE", "").lower() in ("1", "true", "yes")
+
+
+def validate_model(model: str) -> str:
+    """Los modelos «cloud» se piden al Ollama local, pero este reenvía todo a los servidores de Ollama."""
+    if model.lower().endswith(("-cloud", ":cloud")) and not _remote_allowed():
+        raise OllamaError(
+            "Ese modelo se ejecuta en la nube de Ollama; tus datos financieros no se enviarán ahí "
+            "(define OLLAMA_ALLOW_REMOTE=true solo si lo decides conscientemente)."
+        )
+    return model
 
 
 def _validate_url(url: str) -> str:
@@ -27,7 +42,7 @@ def _validate_url(url: str) -> str:
             is_local = ip_address(host).is_loopback
         except ValueError:
             is_local = False
-    if not is_local and os.getenv("OLLAMA_ALLOW_REMOTE", "").lower() not in ("1", "true", "yes"):
+    if not is_local and not _remote_allowed():
         raise OllamaError(
             "OLLAMA_URL apunta fuera de esta máquina; tus datos financieros no se enviarán ahí "
             "(define OLLAMA_ALLOW_REMOTE=true solo si lo decides conscientemente)."
@@ -62,7 +77,7 @@ class OllamaClient:
         self, base_url=None, model=None, timeout=None, num_ctx=None, num_predict=None, http=post_json
     ):
         self.base_url = _validate_url(base_url or os.getenv("OLLAMA_URL", "http://127.0.0.1:11434"))
-        self.model = model or os.getenv("OLLAMA_MODEL", "qwen3:1.7b")
+        self.model = validate_model(model or os.getenv("OLLAMA_MODEL", DEFAULT_MODEL))
         self.timeout = int(timeout or os.getenv("OLLAMA_TIMEOUT", "180"))
         self.num_ctx = int(num_ctx or os.getenv("OLLAMA_NUM_CTX", "4096"))
         self.num_predict = int(num_predict or os.getenv("OLLAMA_NUM_PREDICT", "700"))
