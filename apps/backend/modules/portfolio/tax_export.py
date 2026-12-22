@@ -29,6 +29,19 @@ COLUMNS = [
     ("Resultado MXN (referencia)", "result_mxn", MONEY, 25),
     ("Pendientes", "pending", None, 70),
 ]
+AVERAGE = [
+    ("Fecha México", "executed_at", "yyyy-mm-dd", 14),
+    ("Cuenta", "account", None, 18),
+    ("Símbolo", "ticker", None, 10),
+    ("Clase", "asset_class", None, 10),
+    ("Cantidad", "quantity", QTY, 14),
+    ("Ingreso neto MXN", "proceeds_mxn", MONEY, 17),
+    ("Costo promedio MXN", "cost_mxn", MONEY, 19),
+    ("Costo promedio actualizado MXN", "updated_cost_mxn", MONEY, 30),
+    ("Resultado MXN (referencia)", "result_mxn", MONEY, 25),
+    ("Con datos estimados", "estimated", None, 19),
+    ("Falta", "reason", None, 40),
+]
 PESOS = [
     ("Ingreso neto de las ventas", "net_proceeds"),
     ("Costo al tipo de cambio de compra", "cost"),
@@ -52,7 +65,26 @@ def _put(ws, row, column, value, number_format=None, bold=False):
     return cell
 
 
-def build_xlsx(year: int, summary: dict, sales: list) -> bytes:
+def _average_sheet(wb, average: dict):
+    ws = wb.create_sheet("Costo promedio")
+    _put(ws, 1, 1, average["note"]).alignment = Alignment(wrap_text=True, vertical="top")
+    ws.merge_cells("A1:K1")
+    ws.row_dimensions[1].height = 34
+    for i, (title, _, _, width) in enumerate(AVERAGE, 1):
+        _put(ws, 3, i, title, bold=True)
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = width
+    for r, sale in enumerate(average["rows"], 4):
+        for i, (_, key, number_format, _) in enumerate(AVERAGE, 1):
+            value = sale[key]
+            if key == "executed_at":
+                value = value.astimezone(MX).date()
+            elif key == "estimated":
+                value = "Sí" if value else "No"
+            _put(ws, r, i, value, number_format)
+    ws.freeze_panes = "A4"
+
+
+def build_xlsx(year: int, summary: dict, sales: list, average: dict) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Resumen"
@@ -102,6 +134,7 @@ def build_xlsx(year: int, summary: dict, sales: list) -> bytes:
     detail.freeze_panes = "A2"
     detail.auto_filter.ref = detail.dimensions
 
+    _average_sheet(wb, average)
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()

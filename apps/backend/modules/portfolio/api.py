@@ -13,9 +13,11 @@ from rest_framework.views import APIView
 from modules.accounts.models import InvestmentAccount
 from modules.core.requests import as_id
 from modules.instruments.models import Instrument, InstrumentIdentifier
+from modules.pricing.models import PriceIndex
 from modules.pricing.providers import BanxicoFixProvider, ProviderError, reserve_provider
 from modules.pricing.services import record_fx
 
+from .average_cost import average_cost_year
 from .documented import covered_pdf_trades
 from .fiscal import FIX_MAX_GAP, needed_fix_dates, sales_for_year, year_summary
 from .models import CashEvent, LotDisposal, StockSplit, TaxLot, Transaction
@@ -308,6 +310,41 @@ class TaxYearFxView(APIView):
         )
 
 
+class AverageCostView(APIView):
+    """Costo promedio actualizado (referencia). El POST trae de Banxico los datos que falten; solo se envían fechas."""
+
+    def _result(self, request, year):
+        out = average_cost_year(request.user, year, _tax_account(request))
+        return {**out, "rows": _stringify(out["rows"]), "totals": _stringify([out["totals"]])[0]}
+
+    def get(self, request, year):
+        return Response(self._result(request, year))
+
+    def post(self, request, year):
+        out = average_cost_year(request.user, year, _tax_account(request))
+        days, months = out["missing_fix"], out["missing_inpc"]
+        reason = None
+        if days or months:
+            token = os.getenv("BANXICO_TOKEN", "").strip()
+            if not token:
+                return Response({**self._result(request, year), "reason": "Falta configurar BANXICO_TOKEN."})
+            try:
+                banxico = BanxicoFixProvider(token)
+                if days:
+                    reserve_provider("BANXICO_FIX")
+                    for rate, observed in banxico.fetch_fix_range(days[0], days[-1]):
+                        record_fx("USD", "MXN", rate, "BANXICO_FIX", observed)
+                if months:
+                    reserve_provider("BANXICO_FIX")
+                    for value, month in banxico.fetch_inpc_range(months[0], months[-1]):
+                        PriceIndex.objects.get_or_create(
+                            month=month, defaults={"value": value, "provider": "BANXICO_SP1"}
+                        )
+            except ProviderError as exc:
+                reason = str(exc)
+        return Response({**self._result(request, year), "reason": reason})
+
+
 def _tax_account(request):
     account = request.query_params.get("account")
     if not account:
@@ -407,7 +444,8 @@ class TaxYearXlsxView(APIView):
     def get(self, request, year):
         account_id = _tax_account(request)
         summary = year_summary(request.user, year, account_id)
-        content = build_xlsx(year, summary, sales_for_year(request.user, year, account_id))
+        average = average_cost_year(request.user, year, account_id)
+        content = build_xlsx(year, summary, sales_for_year(request.user, year, account_id), average)
         response = HttpResponse(
             content, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )

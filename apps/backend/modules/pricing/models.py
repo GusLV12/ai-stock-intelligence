@@ -47,4 +47,17 @@ class FxRate(models.Model):
         ]
 
 
+class PriceIndex(models.Model):
+    """INPC mensual publicado (INEGI, consultado en Banxico). `month` es el primer día del mes medido."""
+
+    month = models.DateField(unique=True)
+    value = models.DecimalField(max_digits=20, decimal_places=6)
+    provider = models.CharField(max_length=40)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["month"]
+        constraints = [models.CheckConstraint(condition=Q(value__gt=0), name="inpc_positive")]
+
+
 from .history_models import DailyClose  # noqa: F401  (registra el modelo en la app)

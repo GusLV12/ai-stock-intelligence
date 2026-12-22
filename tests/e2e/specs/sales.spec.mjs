@@ -111,3 +111,30 @@ test("ofrece acciones cuando el ejercicio no tiene ventas", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Sin ventas en 2025" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Ver portafolio" })).toBeVisible();
 });
+
+test("el costo promedio actualizado dice qué falta y muestra el resultado al traerlo", async ({ page }, testInfo) => {
+  const errors = watchErrors(page);
+  const row = { id: 1, account_id: 1, account: "GBM", ticker: "AAA", instrument: "AAA", asset_class: "ETF", executed_at: "2026-06-01T15:00:00Z", quantity: "1", estimated: true };
+  const empty = { proceeds_mxn: null, cost_mxn: null, updated_cost_mxn: null, result_mxn: null };
+  const full = { proceeds_mxn: "1870.00", cost_mxn: "2000.00", updated_cost_mxn: "2100.00", result_mxn: "-230.00" };
+  const reply = (values, missing, reason) => ({
+    year: 2026, note: "Referencia para tu contador: costo promedio.", reason: null, missing_fix: [], missing_inpc: missing, rows: [{ ...row, ...values, reason }],
+    totals: { ...values, result_estimated: values.result_mxn, estimated_sales: 1, incomplete_sales: missing.length },
+  });
+  await page.route("**/api/v1/tax/years/2026/average-cost*", (route) => route.fulfill({
+    json: route.request().method() === "POST" ? reply(full, [], null) : reply(empty, ["2026-05-01"], "falta algún INPC"),
+  }));
+  await page.goto("/ventas");
+  await page.getByLabel("Ejercicio (hora de México)").selectOption("2026");
+  const card = page.getByRole("region", { name: "Costo promedio actualizado" });
+  await expect(card).toContainText("Ventas sin datos suficientes: 1");
+  await card.getByRole("button", { name: "Traer INPC y tipos de cambio" }).click();
+  await expect(card).toContainText("2,100.00");
+  await expect(card.getByRole("button", { name: "Traer INPC y tipos de cambio" })).toHaveCount(0);
+  await card.getByText("Ver cada venta (1)").click();
+  await expect(card.getByRole("cell", { name: /usa datos estimados; fondo: confirmar/ })).toBeVisible();
+  await card.screenshot({ path: testInfo.outputPath("promedio.png") });
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});

@@ -37,6 +37,7 @@ from modules.intelligence.shocks_api import PresetsView, ScenarioView
 from modules.intelligence.thesis_api import FollowUpView, ThesesView, ThesisDetailView
 from modules.paper import api as paper_api
 from modules.portfolio.api import (
+    AverageCostView,
     MovementsView,
     PositionsView,
     SalesView,
@@ -104,6 +105,7 @@ urlpatterns = [
     path("api/v1/tax/years/<int:year>/export", TaxYearExportView.as_view(), name="tax-export"),
     path("api/v1/tax/years/<int:year>/export.xlsx", TaxYearXlsxView.as_view(), name="tax-export-xlsx"),
     path("api/v1/tax/years/<int:year>/fx", TaxYearFxView.as_view(), name="tax-fx"),
+    path("api/v1/tax/years/<int:year>/average-cost", AverageCostView.as_view(), name="tax-average-cost"),
     path("api/v1/portfolio/policies", PoliciesView.as_view(), name="policies"),
     path("api/v1/portfolio/rebalance-preview", RebalancePreviewView.as_view(), name="rebalance-preview"),
     path("api/v1/portfolio/scenarios/presets", PresetsView.as_view(), name="scenario-presets"),

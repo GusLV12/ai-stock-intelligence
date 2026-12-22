@@ -14,7 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
@@ -183,6 +183,33 @@ class BanxicoFixProvider:
             for row in rows
             if str(row.get("dato", "")).strip().upper() != "N/E"
         ]
+
+    INPC_SERIES = "SP1"  # INPC, índice general nacional, mensual
+
+    def fetch_inpc_range(self, start, end) -> list[tuple[Decimal, date]]:
+        """INPC de cada mes publicado entre dos fechas, con el primer día del mes que mide."""
+        url = (
+            f"https://www.banxico.org.mx/SieAPIRest/service/v1/series/{self.INPC_SERIES}"
+            f"/datos/{start.isoformat()}/{end.isoformat()}"
+        )
+        data = self._http(url, headers={"Bmx-Token": self._token, "Accept": "application/json"})
+        try:
+            rows = data["bmx"]["series"][0].get("datos") or []
+            if data["bmx"]["series"][0]["idSerie"] != self.INPC_SERIES:
+                raise ProviderError("Banxico devolvió una serie distinta del INPC.")
+            published = [r for r in rows if str(r["dato"]).strip().upper() != "N/E"]
+            out = [
+                (
+                    _decimal(str(r["dato"]).replace(",", ""), "INPC"),
+                    datetime.strptime(r["fecha"], "%d/%m/%Y").date(),
+                )
+                for r in published
+            ]
+        except (KeyError, IndexError, TypeError, AttributeError, ValueError):
+            raise ProviderError("Respuesta de Banxico con formato inesperado.") from None
+        if any(value <= 0 or month.day != 1 for value, month in out):
+            raise ProviderError("INPC inválido en la respuesta.")
+        return out
 
     @staticmethod
     def _parse_fix(data):

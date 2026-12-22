@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { api, apiDownloadGet, ApiError, fmtMoney, fmtSigned, signClass } from "../lib/api";
+import CostoPromedio from "./CostoPromedio";
 import SalesImport from "./SalesImport";
 import Loading from "../lib/Loading";
 import Value from "../lib/Value";
@@ -153,6 +154,7 @@ export default function Ventas() {
     {state.status === "error" && <p role="alert" className="error">{state.message}</p>}
     {state.status === "ready" && <><p className="notice warn" role="note">{state.summary.warning}</p>
       {state.summary.mxn.dividend_events + state.summary.sales_count > 0 && <PesoSummary totals={state.summary.mxn} busy={fetching} message={fxMessage} fetchRates={fetchRates} />}
+      {state.summary.sales_count > 0 && <CostoPromedio key={revision} year={year} account={account} />}
       {state.summary.sales_count === 0 ? <section className="card sales-empty"><h2>Sin ventas en {year}</h2>
         <p>Cuando registres o importes ventas de este ejercicio aparecerán aquí con su costo y pendientes.</p>
         <div className="actions"><button type="button" onClick={() => setImporting(true)}>Importar movimientos</button><Link className="btn ghost" href="/">Ver portafolio</Link></div></section>
