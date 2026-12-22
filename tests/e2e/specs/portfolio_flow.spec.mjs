@@ -161,8 +161,21 @@ test("Movimientos permite capturar, evita duplicados y revierte (base temporal)"
   await expect(form.getByRole("status")).toContainText("Movimiento registrado en el libro: depósito.");
   await fill();
   await expect(form.getByRole("alert")).toContainText("Ya existe un movimiento igual");
-  page.on("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: /^Revertir Depósito/ }).first().click();
+  const revert = page.getByRole("button", { name: /^Revertir Depósito/ }).first();
+  const dialog = page.getByRole("dialog", { name: "¿Revertir este movimiento?" });
+  await revert.click();
+  await expect(dialog).toContainText("+123.45 USD");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(revert).toBeFocused();
+  // Si el servidor lo rechaza, el motivo queda a la vista y se puede reintentar.
+  await page.route("**/movements/*/reverse", (route) => route.fulfill({ status: 400, json: { detail: "Motivo de prueba." } }));
+  await revert.click();
+  await dialog.getByRole("button", { name: "Revertir" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("No se pudo revertir: Motivo de prueba.");
+  await page.unroute("**/movements/*/reverse");
+  await dialog.getByRole("button", { name: "Revertir" }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Revertido", { exact: true }).first()).toBeVisible();
 });
 

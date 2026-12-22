@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, ApiError, fmtNumber, fmtPrice, fmtQty } from "../lib/api";
 import MovimientoForm, { TYPES } from "./MovimientoForm";
+import ConfirmDialog from "../lib/ConfirmDialog";
 import Loading from "../lib/Loading";
 
 const PAGE = 100;
@@ -28,7 +29,7 @@ export default function Movimientos() {
   const [offset, setOffset] = useState(0);
   const [capture, setCapture] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [actionError, setActionError] = useState("");
+  const [reversing, setReversing] = useState(null);
   const [state, setState] = useState({ status: "loading" });
 
   function fail(error) {
@@ -72,12 +73,10 @@ export default function Movimientos() {
   const reload = () => { setOffset(0); setRevision((value) => value + 1); };
 
   async function reverse(row) {
-    if (!window.confirm(`¿Revertir ${TYPES[row.type] ?? row.type} ${row.ticker ?? ""} del ${mxDate(row.date)}? No se borra: queda marcado como revertido.`)) return;
-    setActionError("");
     try {
       await api(`/api/v1/portfolio/movements/${row.id}/reverse`, { method: "POST" });
       reload();
-    } catch (error) { setActionError(`No se pudo revertir: ${error.message}`); }
+    } catch (error) { throw new Error(`No se pudo revertir: ${error.message}`); }
   }
 
   const filtered = Boolean(account || type || query);
@@ -89,7 +88,7 @@ export default function Movimientos() {
       <button type="button" className={capture ? "ghost" : undefined} onClick={() => setCapture((value) => !value)} aria-expanded={capture}>{capture ? "Cerrar captura" : "Capturar movimiento"}</button>
     </header>
     {capture && <MovimientoForm accounts={accounts} onSaved={reload} />}
-    {actionError && <p role="alert" className="notice warn">{actionError}</p>}
+    {reversing && <ReverseDialog row={reversing} onConfirm={() => reverse(reversing)} onClose={() => setReversing(null)} />}
 
     <form className="filter-bar" aria-label="Filtrar movimientos" onSubmit={(e) => { e.preventDefault(); filter(setQuery, query, ticker.trim().toUpperCase()); }}>
       {accounts.length > 1 && <label>Cuenta <select value={account} onChange={(e) => filter(setAccount, account, e.target.value)}><option value="">Todas las cuentas</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
@@ -105,8 +104,28 @@ export default function Movimientos() {
       ? (filtered
         ? <section className="card sales-empty"><h2>Ningún movimiento coincide</h2><p>No hay movimientos con estos filtros. Prueba con otro tipo o emisora.</p></section>
         : <section className="card sales-empty"><h2>Sin movimientos</h2><p>Carga tu reporte XLSX y tus PDF de DriveWealth en «Importar y exportar GBM», dentro de <Link href="/">Portafolio</Link>, o captura el primero aquí.</p></section>)
-      : <History rows={state.results} count={state.count} busy={state.status === "busy"} accountName={accounts.length > 1 ? accountName : () => null} onReverse={reverse} onMore={() => setOffset((value) => value + PAGE)} />)}
+      : <History rows={state.results} count={state.count} busy={state.status === "busy"} accountName={accounts.length > 1 ? accountName : () => null} onReverse={setReversing} onMore={() => setOffset((value) => value + PAGE)} />)}
   </main>;
+}
+
+const typeLabel = (m) => (m.origin === "OPENING" ? "Saldo de apertura" : (TYPES[m.type] ?? m.type));
+// En un split la cantidad es la razón (títulos nuevos por cada uno), no títulos.
+const quantityText = (m) => (m.type === "SPLIT" ? `×${fmtQty(m.quantity)}` : fmtQty(m.quantity));
+
+function ReverseDialog({ row, onConfirm, onClose }) {
+  const unit = row.currency ? ` ${row.currency}` : "";
+  const facts = [
+    ["Movimiento", [typeLabel(row), row.ticker ?? row.instrument_name].filter(Boolean).join(" · ")],
+    ["Fecha", mxDate(row.date)],
+    row.quantity != null && [row.type === "SPLIT" ? "Razón" : "Títulos", quantityText(row)],
+    row.price != null && ["Precio", `${fmtPrice(row.price)}${unit}`],
+    row.amount != null && ["Efectivo", `${fmtCash(row.amount)}${unit}`],
+    ["Origen", ORIGINS[row.origin] ?? row.origin],
+  ].filter(Boolean);
+  return <ConfirmDialog title="¿Revertir este movimiento?" confirmLabel="Revertir" onConfirm={onConfirm} onClose={onClose}>
+    <dl>{facts.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl>
+    <p className="muted small">No se borra: queda marcado como revertido y deja de contar en tu libro.</p>
+  </ConfirmDialog>;
 }
 
 function History({ rows, count, busy, accountName, onReverse, onMore }) {
@@ -126,11 +145,10 @@ function History({ rows, count, busy, accountName, onReverse, onMore }) {
         <th scope="col" className="num">Efectivo</th><th scope="col" className="col-wide">Origen</th><th scope="col"><span className="sr">Acción</span></th>
       </tr></thead>
       <tbody>{rows.map((m) => {
-        const label = m.origin === "OPENING" ? "Saldo de apertura" : (TYPES[m.type] ?? m.type);
+        const label = typeLabel(m);
         const origin = ORIGINS[m.origin] ?? m.origin;
         const owner = accountName(m.account);
-        // En un split la cantidad es la razón (títulos nuevos por cada uno), no títulos.
-        const quantity = m.type === "SPLIT" ? `×${fmtQty(m.quantity)}` : fmtQty(m.quantity);
+        const quantity = quantityText(m);
         const reversed = m.status === "REVERSED";
         return <tr key={m.id} className={reversed ? "is-reversed" : undefined}>
           <td className="col-wide nowrap">{mxDate(m.date)}{m.time_inferred && <small className="src">Hora inferida</small>}</td>

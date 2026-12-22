@@ -735,11 +735,19 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .symbol-search { position: relative; }
 .symbol-search-trigger { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .symbol-search-dialog { width: min(920px, calc(100vw - 48px)); max-width: none; height: min(78dvh, 760px); max-height: calc(100dvh - 48px); margin: auto; padding: 0; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--card); color: var(--fg); box-shadow: var(--shadow-pop); overflow: hidden; transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
-.symbol-search-dialog::backdrop { background: rgba(3, 5, 12, .62); transition: opacity 200ms ease; }
+.symbol-search-dialog::backdrop, .confirm-dialog::backdrop { background: rgba(3, 5, 12, .62); transition: opacity 200ms ease; }
 @starting-style {
-  .symbol-search-dialog[open] { opacity: 0; transform: scale(0.97); }
-  .symbol-search-dialog[open]::backdrop { opacity: 0; }
+  .symbol-search-dialog[open], .confirm-dialog[open] { opacity: 0; transform: scale(0.97); }
+  .symbol-search-dialog[open]::backdrop, .confirm-dialog[open]::backdrop { opacity: 0; }
 }
+.confirm-dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 22px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--card); color: var(--fg); box-shadow: var(--shadow-pop); overflow-y: auto; transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
+.confirm-dialog h2 { margin: 0; }
+.confirm-dialog dl { margin: 14px 0; }
+.confirm-dialog dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px solid var(--line); }
+.confirm-dialog dt { color: var(--muted); }
+.confirm-dialog dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.confirm-dialog .error { margin-top: 12px; }
+.confirm-dialog .actions { justify-content: flex-end; margin-top: 18px; }
 .symbol-search-panel { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 24px; }
 .symbol-search-header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
 .symbol-search-header h2 { margin: 0 0 4px; font-size: 1.35rem; }
