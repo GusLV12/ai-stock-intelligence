@@ -8,7 +8,7 @@ positivo no se calcula: nunca se sustituye por cero. No consulta la red.
   ADR). Sin esa razón no hay valor de mercado ni múltiplos que dependan de él.
 * EV = valor de mercado + deuda total − efectivo. No resta inversiones ni suma arrendamientos, interés minoritario
   o preferentes: en empresas con muchas inversiones el EV sale más alto que en otros sitios.
-* ROE = utilidad entre el capital promedio del ejercicio y el anterior (el de cierre si solo hay uno).
+* ROE = utilidad entre el capital promedio del ejercicio y el anterior (el de cierre si falta el anterior o no era positivo).
 """
 
 from datetime import date
@@ -35,7 +35,8 @@ def _div(num, den):
 
 
 def _average(current, previous):
-    return current if previous is None else (current + previous) / 2
+    """Un capital anterior negativo no se promedia: dejaría un denominador casi nulo y un ROE desmesurado."""
+    return current if previous is None or previous <= 0 else (current + previous) / 2
 
 
 def ratios(price: Decimal, f: dict, is_adr: bool = False) -> dict:
