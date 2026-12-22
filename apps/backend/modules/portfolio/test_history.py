@@ -49,6 +49,33 @@ def test_el_rendimiento_no_cuenta_las_aportaciones_como_ganancia(world):
     assert float(doc["money_pct"]) > 0 and doc["annualized"] is False
 
 
+def test_el_periodo_empieza_en_la_apertura_aunque_haya_compras_reales_anteriores(world):
+    user, account, ins = world
+    other = Instrument.objects.create(asset_class="STOCK", name="BBB", quantity_scale=8)
+    InstrumentIdentifier.objects.create(instrument=other, kind="TICKER", value="BBB")
+    record_buy(account=account, instrument=other, quantity=D(1), price=D(40), executed_at=at(3, 2))
+    record_buy(
+        account=account, instrument=ins, quantity=D(1), price=D(90), executed_at=at(6, 1), origin="OPENING"
+    )
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(7, 1))
+    closes(ins, ((6, 1), 100), ((7, 1), 100))
+    closes(other, ((6, 1), 50), ((7, 1), 60))
+    doc = value_history(user)["documented"]
+    assert doc["from"] == at(6, 1).date()
+    assert (doc["start_value"], doc["end_value"], doc["bought"], doc["gain"]) == (
+        "150.00", "260.00", "100.00", "10.00",
+    )  # fmt: skip
+
+
+def test_una_apertura_sin_operaciones_posteriores_no_es_evaluable(world):
+    user, account, ins = world
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(90), executed_at=at(5, 1))
+    record_buy(
+        account=account, instrument=ins, quantity=D(1), price=D(90), executed_at=at(6, 1), origin="OPENING"
+    )
+    assert "después del saldo de apertura" in value_history(user)["documented"]["reason"]
+
+
 def test_sin_cierre_no_se_inventa_el_valor(world):
     user, account, ins = world
     record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(6, 1))

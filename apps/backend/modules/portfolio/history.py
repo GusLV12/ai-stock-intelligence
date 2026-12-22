@@ -55,11 +55,14 @@ def _documented(account, currency: str) -> dict:
     real += [_day(e.occurred_at) for e in cash]
     if not txs or not real:
         return {"reason": "El libro no tiene operaciones documentadas."}
-    start, end = _day(txs[0].executed_at), max(real)
+    # Antes de un saldo de apertura el libro no está completo: el periodo empieza ahí, y las compras anteriores con
+    # fecha real ya cuentan como títulos que se tenían.
+    openings = [_day(t.executed_at) for t in txs if t.origin == "OPENING"]
+    start, end = max(openings, default=_day(txs[0].executed_at)), max(real)
     if any(t.origin in ESTIMATED and _day(t.executed_at) <= end for t in txs):
         return {"reason": "Hay movimientos estimados dentro del periodo."}
-    if any(t.origin == "OPENING" and _day(t.executed_at) > start for t in txs):
-        return {"reason": "Hay saldos de apertura a mitad del periodo."}
+    if start > end:
+        return {"reason": "No hay operaciones documentadas después del saldo de apertura."}
 
     bars = _bulk_bars_for({t.instrument_id for t in txs}, MAX_BARS)
     closes = {
