@@ -13,13 +13,18 @@ positivo no se calcula: nunca se sustituye por cero. No consulta la red.
 
 from datetime import date
 from decimal import Decimal
+from statistics import median
 
+from modules.instruments.known import peers_of
+from modules.instruments.models import InstrumentIdentifier
 from modules.technical.quotes import latest_quote
 
 from .services import latest_years
 
 STALE_DAYS = 455  # quince meses: ya debería haber un ejercicio más reciente
 TWO = Decimal("0.01")
+MIN_FOR_MEDIAN = 3
+COMPARED = ("pe", "ps", "p_b", "p_fcf", "ev_ebitda", "net_debt_ebitda", "roe", "net_margin")
 
 
 def _div(num, den):
@@ -99,3 +104,27 @@ def for_instrument(instrument, ticker: str) -> dict:
         else None,
         **{k: None if v is None else str(v) for k, v in ratios(value, data, is_adr).items()},
     }
+
+
+def comparables(instrument, ticker: str) -> dict:
+    """Múltiplos de las emisoras del mismo giro que ya están en el catálogo. No consulta la red.
+
+    Las que solo existen para investigación no se muestran. La mediana excluye a la propia emisora y necesita al
+    menos tres datos: con menos, una sola empresa la decidiría."""
+    group, symbols = peers_of(ticker)
+    idents = (
+        InstrumentIdentifier.objects.filter(kind="TICKER", value__in=symbols, instrument__research_only=False)
+        .exclude(instrument=instrument)
+        .select_related("instrument")
+        .order_by("value", "instrument_id")
+    )
+    rows, seen = [], set()
+    for ident in idents:
+        if ident.instrument_id not in seen:
+            seen.add(ident.instrument_id)
+            rows.append(for_instrument(ident.instrument, ident.value.upper()))
+    medians = {}
+    for key in COMPARED:
+        values = [Decimal(r[key]) for r in rows if r.get(key) is not None]
+        medians[key] = str(median(values).quantize(TWO)) if len(values) >= MIN_FOR_MEDIAN else None
+    return {"group": group, "rows": rows, "median": medians, "min_for_median": MIN_FOR_MEDIAN}

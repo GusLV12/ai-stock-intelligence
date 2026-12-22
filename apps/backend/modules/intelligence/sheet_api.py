@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modules.accounts.models import InvestmentAccount
-from modules.fundamentals.multiples import for_instrument, price_of
+from modules.fundamentals.multiples import comparables, for_instrument, price_of
 from modules.instruments.models import InstrumentIdentifier
 from modules.portfolio.dashboard import _q, build_dashboard, report_dashboard
 from modules.portfolio.documented import covered_pdf_trades
@@ -117,6 +117,7 @@ class SheetView(APIView):
                     "movements": movements[:MAX_ROWS],
                     "movements_total": len(movements),
                     "multiples": for_instrument(instrument, ticker),
+                    "comparables": comparables(instrument, ticker),
                     "valuations": [
                         valuation_summary(v)
                         for v in Valuation.objects.filter(user=request.user, instrument=instrument)[:10]

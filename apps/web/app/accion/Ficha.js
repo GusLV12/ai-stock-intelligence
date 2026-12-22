@@ -57,6 +57,26 @@ function History({ ticker, instrumentId }) {
   </section>;
 }
 
+function Comparables({ ticker, own, data }) {
+  const usable = data.rows.filter((r) => !r.reason);
+  const missing = data.rows.filter((r) => r.reason);
+  const cells = (row) => METRICS.map(([key]) => <td key={key} className="num">{row[key] == null ? "—" : fmtNumber(row[key])}</td>);
+  return <section className="card" aria-labelledby="sheet-peers">
+    <h2 id="sheet-peers">Comparables</h2>
+    {!data.group && <p className="muted">La app no tiene agrupada esta emisora con otras parecidas.</p>}
+    {data.group && !data.rows.length && <p className="muted">Giro: {data.group}. No hay otras emisoras de este giro en tu catálogo.</p>}
+    {usable.length > 0 && <div className="tablewrap"><table><caption className="sr">Múltiplos de emisoras parecidas a {ticker}</caption>
+      <thead><tr><th>Emisora</th><th>Ejercicio</th>{METRICS.map(([key, label]) => <th key={key} className="num">{label}</th>)}</tr></thead>
+      <tbody>
+        {!own.reason && <tr><td><strong>{ticker}</strong></td><td>{own.fiscal_year}</td>{cells(own)}</tr>}
+        {usable.map((r) => <tr key={r.instrument_id}><td><Link href={`/accion/${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link></td><td>{r.fiscal_year}{r.stale ? " · atrasado" : ""}</td>{cells(r)}</tr>)}
+        {Object.values(data.median).some((v) => v != null) && <tr><td colSpan={2}>Mediana sin {ticker}</td>{cells(data.median)}</tr>}
+      </tbody></table></div>}
+    {missing.length > 0 && <p className="muted small">Sin múltiplos: {missing.map((r) => `${r.ticker} (${r.reason.replace(/\.$/, "").toLowerCase()})`).join(", ")}.</p>}
+    {data.group && data.rows.length > 0 && <p className="muted small">Giro: {data.group}, agrupación propia de la app. Solo compara emisoras de tu catálogo; la mediana necesita al menos {data.min_for_median} datos. Un múltiplo más bajo no significa que esté barata.</p>}
+  </section>;
+}
+
 export default function Ficha({ ticker }) {
   const router = useRouter();
   const [state, setState] = useState({ status: "loading" });
@@ -105,6 +125,8 @@ export default function Ficha({ ticker }) {
         <p className="muted small">Ejercicio {multiples.fiscal_year}, fuente {multiples.source}{multiples.stale ? "; informe atrasado" : ""}.</p>
         {multiples.note && <p className="muted small">{multiples.note}</p>}</>}
     </section>
+
+    <Comparables ticker={d.ticker} own={multiples} data={d.comparables} />
 
     <section className="card" aria-labelledby="sheet-valuations">
       <h2 id="sheet-valuations">Valuaciones y tesis</h2>
