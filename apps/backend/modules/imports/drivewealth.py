@@ -113,6 +113,18 @@ def parse_activity_text(pages):
                     or price < 0
                 ):
                     raise ValueError("Valores inválidos")
+                if (match["operation"] == "DIV" and amount < 0) or (
+                    match["operation"] == "DIVNRA" and amount > 0
+                ):
+                    # Una reversión: el libro guarda importes sin signo y la sumaría al revés.
+                    warnings.append(
+                        {
+                            "page": page_number,
+                            "line": number,
+                            "reason": "Dividendo o retención revertidos: captúralos a mano",
+                        }
+                    )
+                    continue
                 rows.append(
                     {
                         "page": page_number,

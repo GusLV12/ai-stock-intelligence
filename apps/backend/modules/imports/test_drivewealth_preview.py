@@ -171,3 +171,13 @@ def test_deposito_en_efectivo_del_estado_se_lee_sin_emisora():
     assert len(data["rows"]) == 1 and len(data["warnings"]) == 1
     row = data["rows"][0]
     assert row["operation"] == "CDEP" and row["ticker"] is None and row["amount"] == "5.00"
+
+
+def test_un_dividendo_revertido_se_avisa_y_no_se_suma_como_ingreso():
+    page = """ACTIVITY
+11/24/2026 11/25/2026 USD DIV AAA - DIVIDENDO 0 0.00 (2.00)
+11/24/2026 11/25/2026 USD DIVNRA AAA - RETENCION 0 0.00 0.30
+"""
+    data = parse_activity_text([page])
+    assert data["rows"] == []
+    assert [w["reason"] for w in data["warnings"]] == ["Dividendo o retención revertidos: captúralos a mano"] * 2
