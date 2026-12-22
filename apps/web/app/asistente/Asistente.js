@@ -3,9 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, fmtAge, providerLabel } from "../lib/api";
 
 const EXAMPLES = ["¿Cuánto vale mi portafolio?", "¿Cuáles son mis 3 posiciones más grandes?", "¿Qué compré en los últimos 90 días?"];
+
+const TOOLS = { portfolio_summary: "resumen del portafolio", list_positions: "posiciones", get_transactions: "compras y ventas" };
+const toolLabel = (name) => TOOLS[name] ?? name;
 
 export default function Asistente() {
   const router = useRouter();
@@ -84,11 +87,11 @@ export default function Asistente() {
                 )}
                 <small className="src">
                   {m.meta.tool_calls.length > 0
-                    ? `Herramientas: ${m.meta.tool_calls.map((c) => (c.ok ? c.name : `${c.name} (falló)`)).join(", ")}`
-                    : "Sin consultar herramientas"}
+                    ? `Consultó: ${m.meta.tool_calls.map((c) => (c.ok ? toolLabel(c.name) : `${toolLabel(c.name)} (falló)`)).join(", ")}`
+                    : "Sin consultar tus datos"}
                   {m.meta.sources.find((s) => s.providers) &&
-                    ` · Precios de ${m.meta.sources.find((s) => s.providers).providers.join(", ")}` +
-                      ` (el más antiguo, ${m.meta.sources.find((s) => s.providers).oldest_age_hours} h)`}
+                    ` · Precios de ${m.meta.sources.find((s) => s.providers).providers.map(providerLabel).join(", ")}` +
+                      ` (el más antiguo, de hace ${fmtAge(m.meta.sources.find((s) => s.providers).oldest_age_hours)})`}
                   {` · ${m.meta.model}`}
                 </small>
               </>

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaSeries, BarSeries, CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, LineSeries } from "lightweight-charts";
 import { api, ApiError, fmtAge, fmtDateTime, fmtDay, fmtPrice, fmtQty, plural, providerLabel } from "../lib/api";
-import { chartPalette } from "../lib/chartTheme";
+import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
 import { buildLayers, describeMeasure, fibLevels, snapper, DEFAULT_LAYERS, describeEvents, LAYERS } from "./chartLayers";
@@ -55,9 +55,10 @@ function useGuard() {
 }
 
 const palette = chartPalette;
+const NO_LAYERS = {}; // estable: un objeto nuevo en cada render volvería a dibujar el gráfico
 
 const barTime = (time) => (typeof time === "number"
-  ? new Date(time * 1000).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+  ? new Date(time * 1000).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" }) // ya viene en hora de la bolsa: ver exchangeTime
   : fmtDay(time));
 
 /** Datos de la vela bajo el cursor (o la última) y lo que pasó ese día. */
@@ -93,11 +94,9 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
     if (!box || !data) return undefined;
     const p = palette();
     const chart = createChart(box, {
-      height,
+      ...chartOptions(p, height),
       width: box.clientWidth,
-      layout: { background: { color: p.bg }, textColor: p.text, panes: { separatorColor: p.grid } },
-      grid: { vertLines: { color: p.grid }, horzLines: { color: p.grid } },
-      rightPriceScale: { borderColor: p.grid },
+      layout: { ...chartOptions(p).layout, panes: { separatorColor: p.grid } },
       timeScale: { borderColor: p.grid, timeVisible: !!data.intraday },
     });
     const candles = data.candles ?? [];
@@ -470,6 +469,18 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
 }
 
 /* --------------------------------- Intradía -------------------------------- */
+/**
+ * Hora de la bolsa como si fuera UTC. El gráfico solo dibuja en UTC; así el eje, la leyenda y las rupturas
+ * (que el servidor da en hora de la bolsa) usan el mismo reloj. "2026-12-18T09:30:00-05:00" -> 09:30.
+ */
+const exchangeTime = (iso) => Date.parse(`${iso.slice(0, 19)}Z`) / 1000;
+const zoneLabel = (tz) => (tz === "America/New_York" ? "hora de Nueva York" : `hora de ${tz}`);
+const HYGIENE = {
+  dropped_null: "velas sin precio", dropped_off_grid: "cotizaciones fuera de la cuadrícula de 5 min", dropped_extended_hours: "velas fuera de horario",
+  dropped_incomplete: "velas sin terminar", volume_missing: "velas sin volumen",
+};
+const minutesAgo = (min) => (min == null ? "—" : min < 60 ? `${Math.round(min)} min` : fmtAge(min / 60));
+
 function Intraday({ ticker, instrumentId }) {
   useResolvedTheme(); // los niveles toman su color de la paleta vigente
   const guard = useGuard();
@@ -486,8 +497,8 @@ function Intraday({ ticker, instrumentId }) {
   const d = state.status === "ready" ? state.data : null;
   const chartData = d?.evaluable
     ? {
-        candles: d.bars.map((b) => ({ time: Math.floor(new Date(b.time).getTime() / 1000), open: b.open, high: b.high, low: b.low, close: b.close })),
-        vwap: d.vwap.map((p) => ({ time: Math.floor(new Date(p.time).getTime() / 1000), value: Number(p.value) })),
+        candles: d.bars.map((b) => ({ time: exchangeTime(b.time), open: b.open, high: b.high, low: b.low, close: b.close })),
+        vwap: d.vwap.map((p) => ({ time: exchangeTime(p.time), value: Number(p.value) })),
         intraday: true,
         levelLines: d.orb?.range_high ? [{ price: d.orb.range_high, color: palette().up }, { price: d.orb.range_low, color: palette().down }] : [],
       }
@@ -503,18 +514,19 @@ function Intraday({ ticker, instrumentId }) {
       {d?.evaluable && (
         <>
           <p className={`notice ${d.freshness.state === "retrasado" || !d.usable ? "warn" : ""}`} role="status">
-            Sesión {d.session} · {d.freshness.state.replace("_", " ")} (última vela hace {d.freshness.age_minutes} min). {d.freshness.note}
+            Sesión del {fmtDay(d.session)} · {d.freshness.state.replace("_", " ")} (última vela hace {minutesAgo(d.freshness.age_minutes)}). El gráfico usa la {zoneLabel(d.timezone)}. {d.freshness.note}
             {!d.usable && ` Faltan franjas: ${d.missing_slots.join(", ")} — sesión NO usable.`}
           </p>
-          <PriceChart data={chartData} overlays={{}} panes={{}} height={420} />
+          <PriceChart data={chartData} overlays={NO_LAYERS} panes={NO_LAYERS} height={420} />
+          <ul className="intraday-key"><li><i className="key-vwap" />VWAP</li><li><i className="key-high" />Máximo de apertura</li><li><i className="key-low" />Mínimo de apertura</li></ul>
           <div className="stats">
-            <div className="card stat"><span className="label">Rango de apertura ({d.orb.or_minutes ?? 15} min)</span><strong>{money(d.orb.range_low)} – {money(d.orb.range_high)}</strong></div>
-            <div className="card stat"><span className="label">Ruptura alcista</span><strong>{d.orb.hit ? `${d.orb.hit.time} a ${money(d.orb.hit.close)}` : "No"}</strong></div>
-            <div className="card stat"><span className="label">Ruptura bajista</span><strong>{d.orb.breakdown ? `${d.orb.breakdown.time} a ${money(d.orb.breakdown.close)}` : "No"}</strong></div>
-            <div className="card stat"><span className="label">VWAP final</span><strong>{d.vwap.length ? money(d.vwap[d.vwap.length - 1].value) : "—"}</strong></div>
+            <div className="card stat"><span className="label">Rango de apertura ({d.orb.or_minutes ?? 15} min)</span><strong>{fmtPrice(d.orb.range_low)} – {fmtPrice(d.orb.range_high)}</strong></div>
+            <div className="card stat"><span className="label">Ruptura alcista</span><strong>{d.orb.hit ? `${d.orb.hit.time} a ${fmtPrice(d.orb.hit.close)}` : "No"}</strong></div>
+            <div className="card stat"><span className="label">Ruptura bajista</span><strong>{d.orb.breakdown ? `${d.orb.breakdown.time} a ${fmtPrice(d.orb.breakdown.close)}` : "No"}</strong></div>
+            <div className="card stat"><span className="label">VWAP final</span><strong>{d.vwap.length ? fmtPrice(d.vwap[d.vwap.length - 1].value) : "—"}</strong></div>
           </div>
           <p className="muted small">{d.orb.rule}</p>
-          <Notes items={[d.note, `Higiene: ${Object.entries(d.hygiene).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ") || "sin descartes"}.`]} />
+          <Notes items={[d.note, `Limpieza de datos: ${Object.entries(d.hygiene).filter(([, v]) => v).map(([k, v]) => `${v} ${HYGIENE[k] ?? k}`).join(", ") || "nada que descartar"}.`]} />
         </>
       )}
     </div>
@@ -580,7 +592,7 @@ function Plan() {
             <div className="card stat"><span className="label">Beneficio/riesgo bruto / neto</span><strong>{Number(d.reward_risk_gross).toFixed(2)} / {d.reward_risk_net == null ? "—" : Number(d.reward_risk_net).toFixed(2)}</strong></div>
           </div>
           <div className="card"><h2>Límites</h2>
-            <ul className="check-list">{d.checks.map((c) => (<li key={c.limit}><span className={`badge ${c.passed ? "" : "is-fail"}`}>{c.passed ? "Cumple" : "No cumple"}</span> {c.detail}</li>))}</ul></div>
+            <ul className="check-list">{d.checks.map((c) => (<li key={c.limit}><span className={`badge ${c.passed ? "" : "is-fail"}`}>{c.passed ? "Cumple" : "No cumple"}</span><span>{c.detail}</span></li>))}</ul></div>
           <Notes items={d.warnings} />
         </>
       )}
@@ -687,9 +699,10 @@ function Alerts({ symbols }) {
 
 /* -------------------------------- Liquidez -------------------------------- */
 const fmtInt = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { maximumFractionDigits: 0 }));
-const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toLocaleString("es-MX", { maximumFractionDigits: 3 })} %`);
+// Aquí siempre hay títulos: un 0 es el redondeo del servidor, así que se dice «menos de».
+const fmtPct = (v) => (v == null ? "—" : Number(v) < 0.00001 ? "< 0.001 %" : `${(Number(v) * 100).toLocaleString("es-MX", { maximumFractionDigits: 3 })} %`);
 
-const daysToTrade = (r) => Number(r.position?.days_to_trade_at_participation ?? 0).toFixed(2);
+const daysToTrade = (r) => { const d = Number(r.position?.days_to_trade_at_participation ?? 0); return d < 0.01 ? "< 0.01" : d.toFixed(2); };
 
 function SpreadCell({ s }) {
   if (!s || s.bps == null) return <span className="muted">no evaluable</span>;
@@ -741,7 +754,7 @@ function Liquidity({ ticker, instrumentId }) {
                   {d.rows.map((r) => (
                     <tr key={r.ticker}>
                       <th scope="row">{r.ticker}</th>
-                      <td>{r.evaluable ? r.tier : <span className="muted">sin datos{r.reason && <small className="src">{r.reason}</small>}</span>}{r.evaluable && <small className="src col-narrow">spread <SpreadCell s={r.spread_estimate} /></small>}</td>
+                      <td className="liq-tier">{r.evaluable ? r.tier : <span className="muted">sin datos{r.reason && <small className="src">{r.reason}</small>}</span>}{r.evaluable && <small className="src col-narrow">spread <SpreadCell s={r.spread_estimate} /></small>}</td>
                       <td className="num col-wide">{r.evaluable ? fmtInt(r.dollar_adv) : "—"}</td>
                       <td className="num">{r.evaluable ? fmtPct(r.position?.share_of_adv) : "—"}{r.evaluable && <><small className="src col-narrow">{fmtInt(r.dollar_adv)} al día</small><small className="src col-narrow">{daysToTrade(r)} días</small></>}</td>
                       <td className="num col-wide">{r.evaluable ? daysToTrade(r) : "—"}</td>
@@ -756,8 +769,8 @@ function Liquidity({ ticker, instrumentId }) {
         )}
       </section>
 
-      <form className="card" onSubmit={check} aria-label="Consulta de orden hipotética">
-        <h2>¿Y si operara N títulos de {ticker || "—"}?</h2>
+      <form className="card liq-form" onSubmit={check} aria-label="Consulta de orden hipotética">
+        <h2>Probar una orden de {ticker || "—"}</h2>
         <div className="row-actions">
           <label htmlFor="liq-qty">Títulos</label>
           <input id="liq-qty" value={qty} onChange={(e) => setQty(e.target.value)} inputMode="decimal" />

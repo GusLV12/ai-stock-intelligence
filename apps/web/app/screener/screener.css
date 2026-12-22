@@ -21,7 +21,11 @@
 .screener-stats .stat { min-width: 0; overflow-wrap: anywhere; }
 .screener-results-actions { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .screener-results .tablewrap { width: 100%; }
-.screener-results table { min-width: 1080px; }
+.screener-results table { min-width: 820px; }
+/* La emisora queda a la vista al desplazar la tabla. */
+.screener-results :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--card); }
+.screener-results thead th:first-child { background: var(--surface-2); }
+@media (max-width: 1600px) and (min-width: 851px) { .screener-layout { grid-template-columns: 274px minmax(0, 1fr); } .screener-results table { min-width: 740px; } .screener-results :is(th, td) { padding-inline: 5px; } .screener-results td:last-child { min-width: 84px; white-space: normal; } .screener-results :is(th, td):first-child { padding-left: 14px; } }
 .screener-status { display: inline-flex; border-radius: 999px; padding: 3px 9px; font-size: var(--fs-xs); font-weight: 650; white-space: nowrap; }
 .screener-status.is-passed { color: var(--pos); background: var(--pos-soft); }
 .screener-status.is-failed { color: var(--neg); background: var(--neg-soft); }

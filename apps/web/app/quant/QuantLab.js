@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createChart, LineSeries } from "lightweight-charts";
-import { api, ApiError } from "../lib/api";
-import { chartPalette } from "../lib/chartTheme";
+import { api, ApiError, fmtDay } from "../lib/api";
+import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
 import Icon from "../lib/Icon";
@@ -14,6 +14,7 @@ import Loading from "../lib/Loading";
 const pct = (v, d = 1) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)} %`);
 const num = (v) => (typeof v !== "number" ? "—" : Number.isInteger(v) ? String(v) : v.toFixed(3));
 const ic = (v) => (v == null ? "—" : `${Number(v) >= 0 ? "+" : ""}${Number(v).toFixed(3)}`);
+const sign = (op) => String(op).replaceAll(">=", "≥").replaceAll("<=", "≤");
 const VERDICTS = {
   PROMOVER_A_SEGUIMIENTO: ["Merece seguimiento", "Cumple todos los criterios. No es una recomendación ni autoriza operar."],
   NO_PROMOVIDO: ["No promovido", "No cumple al menos un criterio."],
@@ -46,6 +47,11 @@ function useGuard() {
   );
 }
 
+/** Periodo de un segmento y cuántas fechas contiene. */
+function Segment({ value: [from, to, dates] }) {
+  return <td><span className="nowrap">{fmtDay(from)} –</span> <span className="nowrap">{fmtDay(to)}</span><small className="src">{dates} fechas</small></td>;
+}
+
 /** Curvas de capital (base 100) de la estrategia y sus dos referencias. */
 function EquityChart({ bt }) {
   const theme = useResolvedTheme();
@@ -53,13 +59,7 @@ function EquityChart({ bt }) {
   useEffect(() => {
     if (!ref.current || !bt?.dates) return undefined;
     const p = palette();
-    const chart = createChart(ref.current, {
-      height: 300,
-      layout: { background: { color: p.bg }, textColor: p.text },
-      grid: { vertLines: { color: p.grid }, horzLines: { color: p.grid } },
-      rightPriceScale: { borderColor: p.grid },
-      timeScale: { borderColor: p.grid },
-    });
+    const chart = createChart(ref.current, chartOptions(p, 300));
     const draw = (key, color, width) => {
       const eq = bt[key].equity;
       chart.addSeries(LineSeries, { color, lineWidth: width, priceLineVisible: false, title: "" }).setData(bt.dates.map((t, i) => ({ time: t, value: (eq[i] / bt.config.capital) * 100 })));
@@ -114,13 +114,13 @@ function Detail({ id, onVerified }) {
         <h2 style={{ margin: 0 }}>{d.name} <span className="badge">{vLabel}</span></h2>
         <p className="muted small">{vText} Candidato: <strong>{cand.label}</strong> (elegido solo con la validación).</p>
         <details className="quant-checks"><summary>Ver criterios y motivos del veredicto</summary>
-        <ul className="pending-list">{r.promotion.reasons.map((x) => (<li key={x}>{x}</li>))}</ul>
+        <ul className="pending-list">{r.promotion.reasons.map((x) => (<li key={x}>{sign(x)}</li>))}</ul>
         <div className="tablewrap">
           <table>
-            <thead><tr><th>Criterio</th><th>Valor</th><th>Umbral</th><th>Resultado</th></tr></thead>
+            <thead><tr><th>Criterio</th><th className="num">Valor</th><th className="num">Umbral</th><th>Resultado</th></tr></thead>
             <tbody>
               {r.promotion.checks.map((c) => (
-                <tr key={c.id}><td>{c.label}</td><td>{num(c.value)}</td><td>{c.direction} {num(c.threshold)}</td><td>{c.passed ? "Cumple" : "No cumple"}</td></tr>
+                <tr key={c.id}><td>{c.label}</td><td className="num">{num(c.value)}</td><td className="num">{sign(c.direction)} {num(c.threshold)}</td><td><span className={`badge ${c.passed ? "" : "is-fail"}`}>{c.passed ? "Cumple" : "No cumple"}</span></td></tr>
               ))}
             </tbody>
           </table>
@@ -150,19 +150,19 @@ function Detail({ id, onVerified }) {
         <h2>Capacidad predictiva por modelo</h2>
         <p className="muted small">Rank IC: correlación de orden entre el puntaje y el retorno a {d.horizon} sesiones, por fecha. Cerca de 0 = sin señal. Los t usan muestra efectiva (corrigen el solape de etiquetas).</p>
         <div className="tablewrap">
-          <table>
-            <thead><tr><th>Modelo</th><th>Rank IC validación</th><th>Rank IC prueba</th><th>t ajustado</th><th>Fechas IC&gt;0</th><th>Neto de costos</th><th>vs universo igual</th></tr></thead>
+          <table className="quant-models-table">
+            <thead><tr><th>Modelo</th><th className="num">Rank IC validación</th><th className="num">Rank IC prueba</th><th className="num">t ajustado</th><th className="num">Fechas IC&gt;0</th><th className="num">Neto de costos</th><th className="num">vs universo igual</th></tr></thead>
             <tbody>
               {Object.entries(r.models).map(([k, m]) => (
                 <tr key={k}>
                   <td>{m.label}{k === r.candidate ? " ★" : ""}</td>
                   {m.test ? (
                     <>
-                      <td>{ic(m.valid.rank_ic.mean)}</td><td>{ic(m.test.rank_ic.mean)}</td>
-                      <td>{m.test.rank_ic.t_adjusted == null ? "—" : m.test.rank_ic.t_adjusted.toFixed(2)}</td>
-                      <td>{pct(m.test.rank_ic.pct_positive, 0)}</td>
-                      <td>{m.backtest?.strategy ? pct(m.backtest.strategy.total_return) : "—"}</td>
-                      <td>{m.backtest?.strategy ? pct(m.backtest.excess_vs_equal_weight) : "—"}</td>
+                      <td className="num">{ic(m.valid.rank_ic.mean)}</td><td className="num">{ic(m.test.rank_ic.mean)}</td>
+                      <td className="num">{m.test.rank_ic.t_adjusted == null ? "—" : m.test.rank_ic.t_adjusted.toFixed(2)}</td>
+                      <td className="num">{pct(m.test.rank_ic.pct_positive, 0)}</td>
+                      <td className="num">{m.backtest?.strategy ? pct(m.backtest.strategy.total_return) : "—"}</td>
+                      <td className="num">{m.backtest?.strategy ? pct(m.backtest.excess_vs_equal_weight) : "—"}</td>
                     </>
                   ) : (<td colSpan={6}>No disponible: {m.unavailable}</td>)}
                 </tr>
@@ -175,12 +175,12 @@ function Detail({ id, onVerified }) {
         </p>
         <div className="tablewrap">
           <table>
-            <thead><tr><th>Bloque</th><th>Entrenamiento</th><th>Validación</th><th>Prueba</th><th>Rank IC del candidato</th></tr></thead>
+            <thead><tr><th>Bloque</th><th>Entrenamiento</th><th>Validación</th><th>Prueba</th><th className="num">Rank IC del candidato</th></tr></thead>
             <tbody>
               {(r.meta.split.folds ?? []).map((f, i) => (
                 <tr key={f.test[0]}>
-                  <td>{i + 1}</td><td>{f.train[0]} → {f.train[1]} ({f.train[2]})</td><td>{f.valid[0]} → {f.valid[1]} ({f.valid[2]})</td><td>{f.test[0]} → {f.test[1]} ({f.test[2]})</td>
-                  <td>{ic(cand.folds?.[i]?.rank_ic)}</td>
+                  <td>{i + 1}</td><Segment value={f.train} /><Segment value={f.valid} /><Segment value={f.test} />
+                  <td className="num">{ic(cand.folds?.[i]?.rank_ic)}</td>
                 </tr>
               ))}
             </tbody>
@@ -190,18 +190,18 @@ function Detail({ id, onVerified }) {
 
       {r.latest_scores.length > 0 && (
         <div className="card">
-          <h2>Ranking más reciente del candidato ({r.meta.live_date})</h2>
+          <h2>Ranking más reciente del candidato ({fmtDay(r.meta.live_date)})</h2>
           <p className="muted small">Orden de investigación, sin etiqueta de retorno aún. No es una señal de compra.</p>
           <div className="tablewrap">
-            <table><thead><tr><th>#</th><th>Emisora</th><th>Puntaje</th></tr></thead>
-              <tbody>{r.latest_scores.slice(0, 10).map((s, i) => (<tr key={s.instrument}><td>{i + 1}</td><td>{tick(s.instrument)}</td><td>{s.score.toFixed(4)}</td></tr>))}</tbody></table>
+            <table><thead><tr><th>#</th><th>Emisora</th><th className="num">Puntaje</th></tr></thead>
+              <tbody>{r.latest_scores.slice(0, 10).map((s, i) => (<tr key={s.instrument}><td>{i + 1}</td><td>{tick(s.instrument)}</td><td className="num">{s.score.toFixed(4)}</td></tr>))}</tbody></table>
           </div>
         </div>
       )}
 
       <div className="card">
         <h2>Reproducibilidad</h2>
-        <p className="small">Datos <code>{d.dataset_hash.slice(0, 16)}</code> · resultado <code>{d.result_hash.slice(0, 16)}</code> · versión {d.quant_version} · semilla {r.meta.seed} · {r.meta.rows} filas · {r.meta.universe.length} emisoras hasta {d.config.as_of}.</p>
+        <p className="small">Datos <code>{d.dataset_hash.slice(0, 16)}</code> · resultado <code>{d.result_hash.slice(0, 16)}</code> · versión {d.quant_version} · semilla {r.meta.seed} · {r.meta.rows} filas · {r.meta.universe.length} emisoras hasta el {fmtDay(d.config.as_of)}.</p>
         <div className="row-actions">
           <button type="button" onClick={runVerify} disabled={verify?.status === "loading"}>{verify?.status === "loading" ? "Verificando…" : "Volver a correr y comparar"}</button>
           {verify?.status === "ready" && <span role="status" className="badge">{verify.data.reproducible ? "Reproducible" : "No coincide"}</span>}
@@ -272,7 +272,7 @@ export default function QuantLab() {
       {overview && <section className="quant-overview" aria-label="Universo de datos">
         <h2 className="sr">Datos disponibles</h2>
         <div className="quant-stat"><span>Emisoras con historial</span><strong>{overview.universe.length}</strong><small>Mínimo {overview.criteria.min_universe} para evaluar</small></div>
-        <div className="quant-stat"><span>Último cierre disponible</span><strong>{overview.last_bar ?? "—"}</strong><small>Fecha más reciente del universo</small></div>
+        <div className="quant-stat"><span>Último cierre disponible</span><strong>{fmtDay(overview.last_bar)}</strong><small>Fecha más reciente del universo</small></div>
         <div className="quant-stat"><span>LightGBM</span><strong>{overview.lightgbm_available ? "Disponible" : "No instalado"}</strong><small>Modelo de árboles</small></div>
         <div className="quant-stat"><span>Qlib</span><strong>{overview.qlib_available ? "Disponible" : "No instalado"}</strong><small>Modelo opcional</small></div>
       </section>}
@@ -297,12 +297,12 @@ export default function QuantLab() {
           {selected ? <MotionPanel key={selected}><Detail id={selected} onVerified={() => setReload((n) => n + 1)} /></MotionPanel> : <div className="card quant-empty"><h2>Sin experimento seleccionado</h2><p className="muted">Al ejecutar o seleccionar un experimento podrás revisar sus métricas, la simulación y su reproducibilidad.</p><p className="muted small">No se muestran resultados de ejemplo.</p></div>}
         </section>
         <aside className="quant-aside">
+          <section className="card quant-experiments" aria-label="Experimentos"><h2>Experimentos</h2><p className="muted small">Selecciona uno para ver su resultado.</p>
+            {list.length === 0 ? <p className="muted">Aún no hay experimentos.</p> : <ul>{list.map((e) => <li key={e.id}><button type="button" className={selected === e.id ? "quant-experiment active" : "quant-experiment"} aria-pressed={selected === e.id} onClick={() => setSelected(e.id)}><span><strong>{e.name}</strong><small>{e.horizon} sesiones · {e.candidate_label}</small></span><span><strong>{(VERDICTS[e.verdict] ?? [e.verdict])[0]}</strong><small>Rank IC {ic(e.test_rank_ic)}</small></span></button></li>)}</ul>}
+          </section>
           <section id="guia-quant" className="card quant-guide"><div className="quant-panel-title"><span className="quant-symbol"><Icon name="info" size={18} /></span><div><h2>Guía rápida</h2><p className="muted small">Entiende cada paso antes de comenzar.</p></div></div>
             <dl><dt>Horizonte</dt><dd>Sesiones posteriores sobre las que se mide el retorno.</dd><dt>Walk-forward</dt><dd>Entrena y valida con datos anteriores a cada bloque de prueba.</dd><dt>Top-K</dt><dd>Número de emisoras elegidas en cada rebalanceo simulado.</dd><dt>Rank IC</dt><dd>Relación entre el orden de los puntajes y el de los retornos posteriores. Cerca de cero indica poca señal.</dd></dl>
             <details className="quant-guide-more"><summary>Ver guía completa</summary><ol><li><strong>Revisa los datos.</strong> Comprueba cuántas emisoras hay y la fecha del último cierre; los datos pueden tener retraso.</li><li><strong>Configura el experimento.</strong> Elige horizonte, bloques, posiciones y modelos; Qlib es opcional y tarda más.</li><li><strong>Compara con referencias.</strong> El candidato se elige en validación; la prueba y la simulación muestran resultados históricos fuera de muestra, con costos.</li><li><strong>Lee el veredicto.</strong> Abre sus criterios y limitaciones: un resultado favorable solo significa que merece seguimiento.</li><li><strong>Verifica reproducibilidad.</strong> Repite y compara las huellas para identificar si los datos o el resultado cambiaron.</li></ol><p>Las señales y rankings son de investigación, no instrucciones de compra. El rendimiento pasado no garantiza resultados futuros.</p></details>
-          </section>
-          <section className="card quant-experiments" aria-label="Experimentos"><h2>Experimentos</h2><p className="muted small">Selecciona uno para ver su resultado.</p>
-            {list.length === 0 ? <p className="muted">Aún no hay experimentos.</p> : <ul>{list.map((e) => <li key={e.id}><button type="button" className={selected === e.id ? "quant-experiment active" : "quant-experiment"} aria-pressed={selected === e.id} onClick={() => setSelected(e.id)}><span><strong>{e.name}</strong><small>{e.horizon} sesiones · {e.candidate_label}</small></span><span><strong>{(VERDICTS[e.verdict] ?? [e.verdict])[0]}</strong><small>Rank IC {ic(e.test_rank_ic)}</small></span></button></li>)}</ul>}
           </section>
         </aside>
       </div>

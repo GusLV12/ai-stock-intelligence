@@ -551,6 +551,8 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .bubble.user { align-self: flex-end; background: var(--accent-soft); border-color: transparent; }
 .bubble p { margin: 4px 0; white-space: pre-wrap; }
 .bubble .who { font-size: var(--fs-xs); font-weight: 650; color: var(--muted); }
+/* Una conversación se lee mejor en una columna contenida: en pantallas anchas las burbujas no se van a los extremos. */
+.wrap:has(> .composer) > :is(.notice, .chat, .composer) { width: 100%; max-width: 1080px; }
 .composer { display: flex; gap: 8px; position: sticky; bottom: 0; padding: 10px 0; background: var(--bg); }
 .composer input { flex: 1; }
 /* En escritorio la caja de texto se queda al pie de la ventana. */
@@ -582,7 +584,10 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .quant-stat { display: flex; min-width: 0; flex-direction: column; gap: 3px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
 .quant-stat span, .quant-stat small { color: var(--muted); font-size: var(--fs-xs); }
 .quant-stat strong { font-size: var(--fs-lg); line-height: 1.25; }
-.quant-workspace { display: grid; grid-template-columns: minmax(270px, .85fr) minmax(0, 1.5fr) minmax(260px, .8fr); gap: 14px; align-items: start; }
+/* Dos columnas: a la izquierda se elige (configuración, experimentos, guía) y el resultado ocupa el resto, para que sus tablas quepan. */
+.quant-workspace { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 14px; align-items: start; }
+.quant-config, .quant-aside { grid-column: 1; }
+.quant-results { grid-column: 2; grid-row: 1 / span 2; }
 .quant-workspace > * { min-width: 0; }
 .quant-panel-title { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px; }
 .quant-panel-title h2 { margin: 0; }
@@ -601,6 +606,12 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .quant-section-heading h2 { margin: 0; font-size: var(--fs-lg); }
 .quant-results .stack { gap: 12px; }
 .quant-results .tablewrap { max-width: 100%; }
+.quant-results table { min-width: 460px; }
+.quant-results .quant-models-table { min-width: 600px; }
+.quant-models-table thead th { white-space: normal; vertical-align: bottom; }
+.quant-results th, .quant-results td { padding-inline: 10px; }
+/* Aire entre el texto y las tablas o gráficos que lo siguen. */
+:is(.quant-results, .paper-account) .card :is(p, ul, h2, .paper-heading, .row-actions) + :is(.tablewrap, .chartbox, .row-actions, .pending-list), :is(.quant-results, .paper-account) :is(.tablewrap, .chartbox) + p { margin-top: 12px; }
 .quant-flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .quant-flow div { display: flex; flex-direction: column; gap: 4px; padding: 12px; background: var(--surface-2); border-radius: var(--radius-sm); }
 .quant-flow strong { font-size: var(--fs-sm); }
@@ -624,12 +635,11 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .quant-experiment { width: 100%; display: flex; justify-content: space-between; gap: 10px; background: transparent; color: var(--fg); text-align: left; border: 1px solid transparent; border-top-color: var(--line); border-radius: 0; padding: 10px 6px; }
 .quant-experiment.active { background: var(--accent-soft); border-color: var(--accent); border-radius: var(--radius-sm); }
 .quant-experiment span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-.quant-experiment span:last-child { text-align: right; }
+.quant-experiment span:last-child { flex: none; text-align: right; }
 .quant-experiment small { color: var(--muted); font-weight: 400; }
 .quant-empty { padding: 26px; }
-@media (min-width: 761px) and (max-width: 1500px) { .quant-field { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 1250px) { .quant-workspace { grid-template-columns: minmax(260px, .8fr) minmax(0, 1.4fr); } .quant-aside { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .quant-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .quant-workspace { grid-template-columns: minmax(0, 1fr); } .quant-aside { grid-column: auto; grid-template-columns: minmax(0, 1fr); } .quant-flow { grid-template-columns: 1fr; } }
+@media (min-width: 761px) { .quant-field { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .quant-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .quant-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .quant-results { grid-column: 1; grid-row: auto; } .quant-flow { grid-template-columns: 1fr; } }
 
 /* Terminal técnica: filtros, gráfico y resultados permanecen dentro de Diario. */
 .technical-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
@@ -677,6 +687,17 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .footnotes p { margin: 0; }
 .form-more > summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--accent-fg); }
 .form-more fieldset { margin-top: 14px; }
+.check-list li { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 10px; }
+.check-list .badge { justify-self: start; }
+.intraday-key { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: -6px 0 0; padding: 0; color: var(--muted); font-size: var(--fs-xs); }
+.intraday-key li { display: inline-flex; align-items: center; gap: 6px; }
+.intraday-key i { width: 16px; border-top: 2px dotted; }
+.intraday-key .key-vwap { border-top-style: solid; border-color: var(--series-b); }
+.intraday-key .key-high { border-color: var(--pos); }
+.intraday-key .key-low { border-color: var(--neg); }
+.liq-tier::first-letter { text-transform: uppercase; }
+.liq-form { display: flex; flex-direction: column; gap: 12px; }
+.liq-form h2 { margin: 0; }
 .check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-sm); }
 
 .technical-filter-form, .technical-drawing-form { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
@@ -803,13 +824,19 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .paper-tabs { margin-bottom: 18px; }
 .paper-empty { border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); color: var(--muted); padding: 50px 16px; text-align: center; }
 .paper-order-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 16px 0; }
-.paper-order-form .field:first-child, .paper-order-form .field:last-of-type, .paper-order-form button { grid-column: 1 / -1; }
+.paper-order-form .field.is-wide, .paper-order-form .field:first-child, .paper-order-form .field:last-of-type, .paper-order-form button { grid-column: 1 / -1; }
 .paper-order-form .field { min-width: 0; }
 .paper-order-form input, .paper-order-form select { width: 100%; min-width: 0; }
 .paper-guide ul { padding-left: 20px; color: var(--muted); font-size: var(--fs-sm); }
 .paper-guide li { margin: 8px 0; }
 .paper-guide details { border-top: 1px solid var(--line); margin-top: 15px; padding-top: 12px; font-size: var(--fs-sm); }
 .paper-records .tablewrap, .paper-proposal .tablewrap { max-width: 100%; }
+.paper-records table, .paper-proposal table { min-width: 620px; }
+.paper-records th, .paper-records td { padding-inline: 8px; }
+.paper-records :is(th, td):first-child { padding-left: 14px; }
+.paper-records .src { white-space: nowrap; }
+.paper-proposal .row-actions > .field { min-width: 0; max-width: 100%; }
+.paper-proposal .row-actions select { max-width: 100%; }
 @media (max-width: 1050px) { .paper-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .paper-workspace { grid-template-columns: minmax(0,1fr); } }
 @media (max-width: 520px) { .paper-page .card { padding: 14px; } .paper-stat strong { font-size: var(--fs-md); } .paper-tabs button { flex: 1 1 auto; } }
 

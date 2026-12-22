@@ -24,9 +24,12 @@ const FILTER_LABELS = {
   require_fresh_data: "Datos vigentes",
 };
 
-function Badge({ rating }) {
-  return <span className="badge" title={rating.basis}>{rating.label}</span>;
+function Rating({ rating }) {
+  return <span className={rating.label === "No evaluable" ? "muted" : undefined} title={rating.basis}>{rating.label}</span>;
 }
+
+/** Primeras emisoras de una lista; la tabla de abajo las tiene todas. */
+const firstFew = (list, max = 6) => (list.length > max ? `${list.slice(0, max).join(", ")} y ${list.length - max} más` : list.join(", "));
 
 function payload(f) {
   const body = {};
@@ -176,10 +179,10 @@ export default function Screener() {
             <div className="card stat"><span className="label">Universo (acciones y ADR)</span><strong>{data.coverage.universe}</strong></div>
             <div className="card stat"><span className="label">Con estados financieros</span><strong>{data.coverage.with_financials}</strong></div>
             <div className="card stat"><span className="label">Aprobadas</span><strong>{data.coverage.passed}</strong>
-              <span className="sub">{data.candidates.join(", ") || "ninguna"}</span></div>
+              <span className="sub">{firstFew(data.candidates) || "ninguna"}</span></div>
             <div className="card stat"><span className="label">No aprobadas</span><strong>{data.rows.filter((r) => !r.passed).length}</strong></div>
               <div className="card stat"><span className="label">Sin datos financieros</span>
-                <strong>{data.coverage.without_financials.length}</strong><span className="sub">{data.coverage.without_financials.join(", ")}</span></div>
+                <strong>{data.coverage.without_financials.length}</strong><span className="sub">{firstFew(data.coverage.without_financials)}</span></div>
           </div>
 
           <div className="row-actions screener-results-actions">
@@ -209,11 +212,11 @@ export default function Screener() {
                       <td className="num">{r.fscore.score ?? "—"}{r.fscore.status === "parcial" ? ` /${r.fscore.evaluable_criteria}` : ""}</td>
                       <td className="num">{fmtPct(r.metrics.margin_of_safety)}</td>
                       <td className="num">{fmtNum(r.metrics.free_cash_flow)}</td>
-                      <td><Badge rating={r.ratings.valuation} /></td>
-                      <td><Badge rating={r.ratings.financial_quality} /></td>
-                      <td><Badge rating={r.ratings.growth} /></td>
-                      <td><Badge rating={r.ratings.risk} /></td>
-                      <td><Badge rating={r.ratings.data_quality} /></td>
+                      <td><Rating rating={r.ratings.valuation} /></td>
+                      <td><Rating rating={r.ratings.financial_quality} /></td>
+                      <td><Rating rating={r.ratings.growth} /></td>
+                      <td><Rating rating={r.ratings.risk} /></td>
+                      <td><Rating rating={r.ratings.data_quality} /></td>
                       <td>
                         {r.failed_filters.length > 0 && <div>Falla: {r.failed_filters.map((f) => FILTER_LABELS[f] ?? f).join(", ")}</div>}
                         {r.missing_data_filters.length > 0 && <div className="muted">Sin dato: {r.missing_data_filters.map((f) => FILTER_LABELS[f] ?? f).join(", ")}</div>}

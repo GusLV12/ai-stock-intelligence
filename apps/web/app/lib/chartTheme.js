@@ -30,6 +30,9 @@ export function chartPalette() {
   return typeof window !== "undefined" && isDark() ? DARK : LIGHT;
 }
 
+/** Cifras del eje con separador de miles, como en el resto de la app. */
+export const axisMoney = (v) => Number(v).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 /** Opciones base compartidas por todos los gráficos. */
 export function chartOptions(p, height) {
   return {
@@ -38,5 +41,6 @@ export function chartOptions(p, height) {
     grid: { vertLines: { color: p.grid }, horzLines: { color: p.grid } },
     rightPriceScale: { borderColor: p.grid },
     timeScale: { borderColor: p.grid },
+    localization: { locale: "es-MX" }, // meses en español aunque el navegador esté en otro idioma
   };
 }
