@@ -41,8 +41,14 @@ Encontrados en esta revisión:
 - **Paper trading tras un split**: los títulos y su costo se convierten al reconstruir la cuenta; las órdenes guardadas no cambian. Una
   limitada pendiente se convierte al ejecutarse y lo deja escrito. Con un salto sin explicar no se ejecuta nada.
 
-Límites: un split solo se reconoce si hay cierres guardados de antes y de después, descargados después del split. Los dibujos
-personales de Técnico conservan los precios con que se trazaron.
+Límites: un split solo se reconoce si hay cierres guardados de antes y de después, descargados después del split. El costo
+promedio de un reporte de GBM anterior al split sigue en la base vieja hasta cargar un reporte nuevo.
+
+- **Lo guardado antes de un split**: los dibujos de Técnico, el Fair Value del gráfico, el margen del Screener y el cambio desde una
+  tesis se comparan en la base actual. Lo guardado no cambia.
+- **Fórmulas restantes**, comparadas con un cálculo aparte y datos aleatorios: Piotroski (3000 casos), niveles clave (300 series),
+  exposición y escenarios (500 carteras) coinciden. El rebalanceo (1550 carteras) cumple sus reglas: conserva el valor, no gasta más
+  efectivo del que hay, no vende sin permiso y no se pasa del objetivo.
 
 Exactitud: 29 series y cifras se compararon con un cálculo aparte en numpy y pandas sobre datos ficticios, sin diferencias mayores de
 1e-8 (medias, RSI, MACD, ATR, Bollinger, estocástico, ADX, OBV, volumen relativo, DCF directo e inverso, DDM, EV/EBITDA, CAGR, TIR,
