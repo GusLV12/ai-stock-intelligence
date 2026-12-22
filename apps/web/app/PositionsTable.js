@@ -77,7 +77,7 @@ export default function PositionsTable({ positions, currency, origin }) {
           <tbody>
             {sortPositions(positions, sort).map((p, index) => (
               <tr key={`${p.ticker}-${index}`}>
-                <th scope="row"><Link href={`/accion/${encodeURIComponent(p.ticker)}`}>{p.ticker}</Link></th>
+                <th scope="row"><Link href={`/accion/${encodeURIComponent(p.ticker)}`}>{p.ticker}</Link>{p.split_ratio && <small className="src">Ajustada por un split posterior al reporte</small>}</th>
                 <td className="num col-wide">{fmtQty(p.quantity)}</td>
                 <td className="num col-wide">{fmtNumber(p.average_cost)}</td>
                 <td className="num col-wide">

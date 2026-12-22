@@ -15,10 +15,12 @@ from modules.imports.snapshots import snapshot_cash
 from modules.instruments.models import InstrumentIdentifier
 from modules.pricing.models import MarketPrice
 from modules.pricing.services import FALLBACK_PROVIDERS, latest_fx, latest_price
+from modules.technical.split_view import JUMP, unexplained_jump
 
 from .api import _positions_for
 from .models import CashEvent, Transaction
 from .performance import money_weighted_return
+from .report_lines import current_lines, ticker_ids
 
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
@@ -252,10 +254,9 @@ def _instrument(pk):
 
 def _newer_prices(lines, as_of) -> dict:
     """{ticker: MarketPrice} observados después del reporte. Un símbolo que apunte a dos emisoras no se usa, ni
-    un precio que se aleje más del doble o a la mitad del reportado (posible split o símbolo equivocado)."""
-    found = defaultdict(set)
-    for ident in InstrumentIdentifier.objects.filter(kind="TICKER"):
-        found[ident.value.upper()].add(ident.instrument_id)
+    un precio que se aleje más del doble o a la mitad del reportado, o que difiera mucho sin que los cierres guardados
+    lo expliquen (posible split o símbolo equivocado). `lines` viene de `current_lines`."""
+    found = ticker_ids()
     out = {}
     for line in lines:
         ids = found.get(line.ticker.upper(), set())
@@ -268,8 +269,16 @@ def _newer_prices(lines, as_of) -> dict:
         )
         if mp is None or mp.price <= 0:
             continue
-        if line.market_price and not Decimal("0.5") <= mp.price / line.market_price <= 2:
-            continue
+        if line.split_day and timezone.localtime(mp.observed_at).date() < line.split_day:
+            continue  # precio anterior al split: está en la base vieja
+        if line.market_price:
+            change = mp.price / line.market_price
+            if not Decimal("0.5") <= change <= 2:
+                continue
+            if max(change, 1 / change) >= JUMP and unexplained_jump(
+                mp.instrument_id, mp.price, "MarketPrice"
+            ):
+                continue
         out[line.ticker] = mp
     return out
 
@@ -307,7 +316,7 @@ def report_dashboard(user, account_ids=None):
                     }
                 )
 
-    active = [line for line in lines if line.quantity > 0]
+    active = current_lines([line for line in lines if line.quantity > 0], snapshot.as_of)
     newer = _newer_prices(active, snapshot.as_of)
 
     def price_of(line):
@@ -340,6 +349,9 @@ def report_dashboard(user, account_ids=None):
                 "ticker": line.ticker,
                 "currency": snapshot.cash_currency,
                 "quantity": format(line.quantity.normalize(), "f"),
+                "split_ratio": None
+                if line.split_ratio is None
+                else format(line.split_ratio.normalize(), "f"),
                 "average_cost": _q(line.average_cost),
                 "cost_basis": _q(cost),
                 "market_price": _q(price_of(line)),

@@ -18,6 +18,7 @@ from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.intelligence.thesis_models import InvestmentThesis
 from modules.portfolio.documented import covered_pdf_trades
 from modules.portfolio.models import CashEvent, StockSplit, Transaction
+from modules.portfolio.report_lines import current_lines
 from modules.portfolio.services import get_position
 from modules.valuations.models import Valuation
 
@@ -73,6 +74,7 @@ def _position(user, instrument):
     quantity = cost = Decimal(0)
     account_count = 0
     complete_cost = True
+    ratio = None  # split posterior al reporte
     sources = set()
     observations = []
     for account in InvestmentAccount.objects.filter(owner=user):
@@ -87,7 +89,8 @@ def _position(user, instrument):
             ]
             if len(lines) != 1:
                 continue
-            line = lines[0]
+            line = current_lines(lines, snap.as_of)[0]
+            ratio = line.split_ratio or ratio
             quantity += line.quantity
             if line.average_cost is None:
                 complete_cost = False
@@ -112,6 +115,7 @@ def _position(user, instrument):
         "accounts": account_count,
         "source": " y ".join(sorted(sources)),
         "report_as_of": _day(min(observations)) if observations else None,
+        "split_ratio": _n(ratio),
     }
 
 

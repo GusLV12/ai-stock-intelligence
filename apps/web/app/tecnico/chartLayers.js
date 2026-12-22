@@ -268,7 +268,7 @@ export function describeEvents(events) {
   if (!events) return [];
   const lines = [];
   const { position: pos, fair_value: fv } = events;
-  if (pos) lines.push(`Tu costo promedio: ${pos.average_cost == null ? "no disponible" : `${fmtPrice(pos.average_cost)} ${pos.currency}`} por ${fmtQty(pos.quantity)} títulos${pos.accounts > 1 ? ` en ${pos.accounts} cuentas` : ""}, del ${pos.source ?? "libro contable"}${pos.report_as_of ? ` (reporte ${fmtDay(pos.report_as_of)})` : ""}.`);
+  if (pos) lines.push(`Tu costo promedio: ${pos.average_cost == null ? "no disponible" : `${fmtPrice(pos.average_cost)} ${pos.currency}`} por ${fmtQty(pos.quantity)} títulos${pos.accounts > 1 ? ` en ${pos.accounts} cuentas` : ""}, del ${pos.source ?? "libro contable"}${pos.report_as_of ? ` (reporte ${fmtDay(pos.report_as_of)})` : ""}${pos.split_ratio ? ", ajustado por un split posterior" : ""}.`);
   if (!fv) lines.push("Sin Fair Value guardado para esta emisora: calcúlalo en Fair Value para verlo aquí.");
   else if (!fv.evaluable) lines.push(`Tu última valuación (${fmtDay(fv.created_at)}) no fue evaluable: no hay Fair Value que dibujar.`);
   else {

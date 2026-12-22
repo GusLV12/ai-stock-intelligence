@@ -16,6 +16,7 @@ from modules.imports.snapshots import snapshot_cash
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.api import _positions_for
 from modules.portfolio.dashboard import _newer_prices
+from modules.portfolio.report_lines import current_lines
 from modules.pricing.services import latest_fx, latest_price
 
 ZERO = Decimal(0)
@@ -104,7 +105,7 @@ def load_holdings(user, account_ids=None) -> dict:
 
     for account_id, snapshot in reports.items():
         account = accounts[account_id]
-        lines = [line for line in snapshot.lines.all() if line.quantity > 0]
+        lines = current_lines([ln for ln in snapshot.lines.all() if ln.quantity > 0], snapshot.as_of)
         newer = _newer_prices(lines, snapshot.as_of)  # el mismo precio que muestra el portafolio
         for line in lines:
             mp = newer.get(line.ticker)
