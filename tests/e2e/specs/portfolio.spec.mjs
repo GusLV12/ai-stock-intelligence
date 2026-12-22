@@ -136,7 +136,10 @@ test("conciliación GBM accesible en móvil con movimiento reducido", async ({ p
   await page.getByRole("button", { name: "Cargar y comparar" }).click();
   await expect(page.getByRole("heading", { name: "Resultado de la conciliación" })).toBeVisible();
   await expect(page.getByText("La carga no crea movimientos en el libro.")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Aplicar.*movimiento/ })).toHaveCount(0);
+  // El panel propone el ajuste, pero nada se aplica sin confirmarlo.
+  const panel = page.getByRole("region", { name: "Ajustar el libro al reporte" });
+  await expect(panel.getByRole("button", { name: /Aplicar \d+ movimiento/ })).toBeDisabled();
+  await expect(panel.getByRole("checkbox")).not.toBeChecked();
   await page.getByRole("button", { name: "Posiciones", exact: true }).click();
   await expect(page.getByRole("rowheader", { name: "AAA", exact: true })).toBeVisible();
   expect(errors.filter((e) => !e.includes("400"))).toEqual([]);
