@@ -6,6 +6,7 @@ import { THEME_SCRIPT } from "./lib/themeScript";
 export const metadata = {
   title: "AI Stock Intelligence",
   description: "Plataforma personal de inteligencia bursátil",
+  icons: { icon: { url: "/icon.svg", type: "image/svg+xml", sizes: "any" }, apple: "/apple-touch-icon.png" },
 };
 
 export const viewport = {
