@@ -39,58 +39,72 @@ MIN_BARS = 30  # con menos velas, un proveedor más reciente no desplaza al que 
 def _pick_provider(by_provider, preferred=()):
     """Un solo proveedor por gráfica (no se mezclan): primero que esté al día, después que sea de Técnico y
     al final el que tenga más velas."""
-    enough = {p: rows for p, rows in by_provider.items() if len(rows) >= MIN_BARS} or by_provider
-    newest = max(rows[-1].date for rows in enough.values())
-    recent = [p for p, rows in enough.items() if (newest - rows[-1].date).days <= FRESH_GAP]
+    enough = {p: days for p, days in by_provider.items() if len(days) >= MIN_BARS} or by_provider
+    newest = max(days[-1] for days in enough.values())
+    recent = [p for p, days in enough.items() if (newest - days[-1]).days <= FRESH_GAP]
     return max([p for p in recent if p in preferred] or recent, key=lambda p: len(enough[p]))
 
 
-def _bars_from_rows(rows, days, preferred=()):
-    if not rows:
-        return [], None
-    by_provider = defaultdict(list)
-    for r in rows:
-        by_provider[r.provider].append(r)
-    provider = _pick_provider(by_provider, preferred)
-    chosen = by_provider[provider][-days:]
+def _bar(r):
     f = lambda v: None if v is None else float(v)
-    return [
-        {
-            "date": r.date,
-            "open": f(r.open),
-            "high": f(r.high),
-            "low": f(r.low),
-            "close": float(r.close),
-            "volume": r.volume,
-        }
-        for r in chosen
-    ], provider
+    return {
+        "date": r.date,
+        "open": f(r.open),
+        "high": f(r.high),
+        "low": f(r.low),
+        "close": float(r.close),
+        "volume": r.volume,
+    }
 
 
-def _merged_bars(technical, legacy, days, prefer_technical=True):
-    """Une por proveedor las dos tablas sin modificarlas; el mismo día manda la vela de Técnico."""
-    by_day = {(r.provider, r.date): r for r in [*legacy, *technical]}
-    rows = sorted(by_day.values(), key=lambda r: r.date)
-    return _bars_from_rows(rows, days, {r.provider for r in technical} if prefer_technical else ())
-
-
-def _bars_for(instrument_id, days):
-    technical = list(TechnicalClose.objects.filter(instrument_id=instrument_id).order_by("date"))
-    legacy = list(DailyClose.objects.filter(instrument_id=instrument_id).order_by("date"))
-    return _merged_bars(technical, legacy, days)
+_BAR_FIELDS = ("instrument_id", "provider", "date", "open", "high", "low", "close", "volume")
 
 
 def _bulk_bars_for(instrument_ids, days, prefer_technical=True):
+    """Une por proveedor las dos tablas sin modificarlas; el mismo día manda la vela de Técnico.
+
+    Primero elige el proveedor con las fechas y después lee solo las velas que se van a usar: convertir todo el
+    historial de cada emisora era casi todo el tiempo de la consulta."""
     ids = list(instrument_ids)
-    technical, legacy = defaultdict(list), defaultdict(list)
-    for row in TechnicalClose.objects.filter(instrument_id__in=ids).order_by("instrument_id", "date"):
-        technical[row.instrument_id].append(row)
-    for row in DailyClose.objects.filter(instrument_id__in=ids).order_by("instrument_id", "date"):
-        legacy[row.instrument_id].append(row)
+    dates = {ident: defaultdict(set) for ident in ids}
+    technical = defaultdict(set)
+    for model in (DailyClose, TechnicalClose):
+        for ident, provider, day in model.objects.filter(instrument_id__in=ids).values_list(
+            "instrument_id", "provider", "date"
+        ):
+            dates[ident][provider].add(day)
+            if model is TechnicalClose:
+                technical[ident].add(provider)
+
+    chosen = {}  # emisora -> (proveedor, primer día que se muestra)
+    for ident, by_provider in dates.items():
+        if by_provider:
+            ordered = {p: sorted(d) for p, d in by_provider.items()}
+            provider = _pick_provider(ordered, technical[ident] if prefer_technical else ())
+            chosen[ident] = (provider, ordered[provider][-days:][0])
+
+    rows = {ident: {} for ident in chosen}
+    if chosen:
+        wanted = {
+            "instrument_id__in": list(chosen),
+            "provider__in": {p for p, _ in chosen.values()},
+            "date__gte": min(first for _, first in chosen.values()),
+        }
+        for model in (DailyClose, TechnicalClose):  # Técnico al final: reemplaza la vela del mismo día
+            for r in model.objects.filter(**wanted).values_list(*_BAR_FIELDS, named=True):
+                provider, first = chosen[r.instrument_id]
+                if r.provider == provider and r.date >= first:
+                    rows[r.instrument_id][r.date] = r
     return {
-        ident: _merged_bars(technical.get(ident, []), legacy.get(ident, []), days, prefer_technical)
+        ident: ([_bar(rows[ident][d]) for d in sorted(rows[ident])], chosen[ident][0])
+        if ident in chosen
+        else ([], None)
         for ident in ids
     }
+
+
+def _bars_for(instrument_id, days):
+    return _bulk_bars_for([instrument_id], days)[instrument_id]
 
 
 def _freshness(bars, provider):
@@ -258,10 +272,12 @@ class ScanView(APIView):
 
     def get(self, request):
         rows = []
-        for h in load_holdings(request.user)["holdings"]:
-            if h.asset_class == "CASH" or not h.instrument_id:
-                continue
-            bars, provider = _bars_for(h.instrument_id, DEFAULT_DAYS)
+        held = [
+            h for h in load_holdings(request.user)["holdings"] if h.asset_class != "CASH" and h.instrument_id
+        ]
+        histories = _bulk_bars_for({h.instrument_id for h in held}, DEFAULT_DAYS)
+        for h in held:
+            bars, provider = histories[h.instrument_id]
             if len(bars) < 2:
                 rows.append({"ticker": h.ticker, "evaluable": False, "note": "Sin historial."})
                 continue

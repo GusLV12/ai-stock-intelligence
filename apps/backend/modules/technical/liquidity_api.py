@@ -11,7 +11,7 @@ from modules.intelligence.holdings import load_holdings
 from modules.valuations.fair_value import plain
 
 from . import liquidity as lq
-from .api import _bars_for, _find_instrument, _freshness
+from .api import _bars_for, _bulk_bars_for, _find_instrument, _freshness
 
 MAX_DAYS = 600
 
@@ -29,8 +29,8 @@ def _params(request):
     return window, participation, quantity
 
 
-def _result(ticker, instrument_id, window, participation, quantity):
-    bars, provider = _bars_for(instrument_id, MAX_DAYS)
+def _result(ticker, history, window, participation, quantity):
+    bars, provider = history
     if len(bars) < lq.MIN_BARS:
         return {"ticker": ticker, "evaluable": False,
                 "reason": "Sin historial suficiente: ejecuta refresh_price_history."}  # fmt: skip
@@ -56,7 +56,9 @@ class LiquidityView(APIView):
         if instrument is None:
             raise serializers.ValidationError({"ticker": "Emisora no encontrada."})
         try:
-            return Response(plain(_result(ticker, instrument.id, window, participation, quantity)))
+            return Response(
+                plain(_result(ticker, _bars_for(instrument.id, MAX_DAYS), window, participation, quantity))
+            )
         except lq.LiquidityError as exc:
             raise serializers.ValidationError({"detail": str(exc)}) from exc
 
@@ -72,10 +74,11 @@ class PortfolioLiquidityView(APIView):
                 continue
             qty[h.ticker] += h.quantity
             ids[h.ticker] = h.instrument_id
+        histories = _bulk_bars_for(set(ids.values()), MAX_DAYS)
         rows = []
         try:
             for ticker, q in qty.items():
-                r = _result(ticker, ids[ticker], window, participation, float(q))
+                r = _result(ticker, histories[ids[ticker]], window, participation, float(q))
                 rows.append(r)
         except lq.LiquidityError as exc:
             raise serializers.ValidationError({"detail": str(exc)}) from exc

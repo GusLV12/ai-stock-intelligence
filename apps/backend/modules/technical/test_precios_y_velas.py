@@ -82,3 +82,22 @@ def test_al_comprarla_deja_de_estar_oculta(client, instrument):
     )  # fmt: skip
     instrument.refresh_from_db()
     assert not instrument.research_only
+
+
+@pytest.mark.django_db
+def test_leer_velas_en_bloque_no_crece_con_las_emisoras(django_assert_num_queries):
+    ids = []
+    for n, largo in enumerate((40, 90, 5)):
+        ins = Instrument.objects.create(name=f"Bloque {n}", currency="USD")
+        for d in range(largo):
+            DailyClose.objects.create(
+                instrument=ins, provider="YAHOO", date=date(2026, 1, 1) + timedelta(days=d),
+                close=D(10 + n), currency="USD",
+            )  # fmt: skip
+        ids.append(ins.id)
+    with django_assert_num_queries(4):
+        got = _bulk_bars_for(ids, 30)
+    # cada emisora se corta por sus propias fechas, no por la más antigua del bloque
+    assert [len(got[i][0]) for i in ids] == [30, 30, 5]
+    assert got[ids[1]][0][-1]["date"] == date(2026, 3, 31)
+    assert _bulk_bars_for([], 30) == {}
