@@ -121,14 +121,16 @@ const THEMES = {
 function SessionMenu() {
   const router = useRouter();
   const theme = THEMES[useThemePreference()];
+  const [error, setError] = useState("");
 
   async function logout() {
+    setError("");
     try {
       await api("/api/v1/auth/logout", { method: "POST" });
     } catch (err) {
       // Con la sesión ya vencida no hay nada que cerrar; cualquier otro fallo la deja abierta y hay que decirlo.
       if (!(err instanceof ApiError && (err.status === 401 || err.status === 403))) {
-        window.alert(`No se pudo cerrar la sesión: ${err.message} Intenta de nuevo.`);
+        setError(`No se pudo cerrar la sesión: ${err.message} Intenta de nuevo.`);
         return;
       }
     }
@@ -137,6 +139,7 @@ function SessionMenu() {
 
   return (
     <div className="sidebar-foot">
+      {error && <p role="alert" className="session-error error small">{error}</p>}
       <button type="button" title={theme.label} onClick={() => setThemePreference(theme.next)}>
         <svg viewBox="0 0 24 24" aria-hidden="true">{theme.icon}</svg>
         <span className="lbl">{theme.label}</span>

@@ -47,3 +47,11 @@ test("la barra del teléfono sigue el tema elegido, también al recargar", async
   await page.getByRole("button", { name: "Tema: oscuro" }).click();
   await expect(page.locator("#theme-bar")).toHaveCount(0);
 });
+
+test("si no se puede cerrar la sesión lo dice en la página", async ({ page }) => {
+  await page.route("**/api/v1/auth/logout", (route) => route.fulfill({ status: 500, json: { detail: "Fallo de prueba." } }));
+  await page.goto("/calculadoras");
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page.getByText(/No se pudo cerrar la sesión/)).toBeVisible();
+  await expect(page).toHaveURL(/\/calculadoras$/);
+});
