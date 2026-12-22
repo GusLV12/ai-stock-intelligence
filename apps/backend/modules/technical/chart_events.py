@@ -7,6 +7,7 @@ de la última valuación guardada o del diario de tesis, con su fecha y su orige
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -20,10 +21,18 @@ from modules.portfolio.models import CashEvent, StockSplit, Transaction
 from modules.portfolio.services import get_position
 from modules.valuations.models import Valuation
 
+from .split_view import split_ratio
+
 # Mismo día que muestran Movimientos y Ventas. Las operaciones reales del libro se guardan a mediodía o al cierre de
 # Nueva York, así que caen en su sesión; solo una estimada de un reporte descargado de noche podría cambiar de día.
 MX = ZoneInfo("America/Mexico_City")
 CONFIRMED = Transaction.Status.CONFIRMED
+
+
+def _per_share(value, ratio) -> str | None:
+    """Valor por acción guardado antes de un split, en la base de precio actual."""
+    text = _n(value)
+    return text if text is None or ratio == 1 else _n((Decimal(text) / ratio).quantize(Decimal("0.0001")))
 
 
 def _n(value) -> str | None:
@@ -114,6 +123,7 @@ def _fair_value(user, instrument):
         return None
     out = latest.output or {}
     value_range = out.get("valuation_range") or {}
+    ratio = split_ratio(instrument.id, timezone.localtime(latest.created_at).date(), timezone.localdate())
     return {
         "id": latest.id,
         "label": latest.label,
@@ -121,10 +131,11 @@ def _fair_value(user, instrument):
         "created_at": latest.created_at,
         "evaluable": bool(out.get("evaluable")),
         "currency": out.get("currency"),
-        "central_value": _n(out.get("central_value")),
-        "low": _n(value_range.get("low")),
-        "high": _n(value_range.get("high")),
-        "market_price": _n(out.get("market_price")),
+        "central_value": _per_share(out.get("central_value"), ratio),
+        "low": _per_share(value_range.get("low"), ratio),
+        "high": _per_share(value_range.get("high"), ratio),
+        "market_price": _per_share(out.get("market_price"), ratio),
+        "split_ratio": None if ratio == 1 else _n(ratio),
         "saved": saved.count(),
     }
 

@@ -274,7 +274,7 @@ export function describeEvents(events) {
   else {
     const range = fv.low && fv.high ? `, rango ${fmtPrice(fv.low)} a ${fmtPrice(fv.high)}` : "";
     const central = fv.central_value ? `${fmtPrice(fv.central_value)} ${fv.currency ?? ""}`.trim() : "sin valor central (los métodos difieren mucho)";
-    lines.push(`Fair Value: ${central}${range}. Valuación${fv.label ? ` «${fv.label}»` : ""} del ${fmtDay(fv.created_at)}; es una estimación con tus supuestos, no una recomendación.`);
+    lines.push(`Fair Value: ${central}${range}. Valuación${fv.label ? ` «${fv.label}»` : ""} del ${fmtDay(fv.created_at)}${fv.split_ratio ? "; ajustada por un split posterior" : ""}; es una estimación con tus supuestos, no una recomendación.`);
   }
   const buys = events.trades.filter((t) => t.side === "BUY").length;
   const sells = events.trades.length - buys;
