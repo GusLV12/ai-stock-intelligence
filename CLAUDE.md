@@ -78,12 +78,12 @@ Portafolio (ver `docs/qa/`):
 - Hecho: XLSX → reporte y comparación con el libro, PDF DriveWealth → libro, efectivo, splits y captura y reversa en `/movimientos`. Las rutas antiguas de aplicación automática del XLSX están bloqueadas. «Libro desde estados» (`/historial`, `imports/anchor.py`) arma el libro a partir de los estados mensuales.
 - **No duplicar** (preferencia del usuario): un movimiento idéntico se rechaza salvo petición expresa; lo capturado no se vuelve a anexar desde PDF.
 - La conciliación del libro depende de documentos reales; una fotografía de posiciones no prueba compras, ventas ni efectivo.
-- Abiertos: riesgos por lectura y exactitud financiera sin verificar (`docs/qa/auditoria-modulos.md`); decisiones sobre efectivo en dashboard/MCP/asistente y avisos de compras entre reportes.
+- Los riesgos y decisiones de las auditorías están resueltos (`docs/qa/auditoria-modulos.md`, `docs/qa/cambios-propuestos.md`). Abierto: 13 movimientos estimados que esperan los estados de noviembre y diciembre.
 
 Resto del proyecto:
 
 Etapas 0–12 con trabajo entregado. Pendiente:
-- Etapa 0 hecha: e2e con Playwright en `tests/e2e` (`npm test`, base temporal ficticia, login 1 vez por el límite 5/min) y `docs/runbooks/segunda-pc.md`. Faltan fixtures de datos para pruebas financieras.
+- Etapa 0 hecha: e2e con Playwright en `tests/e2e` (`npm test`, base temporal ficticia, login 1 vez por el límite 5/min) y `docs/runbooks/segunda-pc.md`. Las pruebas financieras generan sus datos ficticios; no hay archivos de fixtures.
 - Lector PDF de Mercado Pago (requiere documentos reales).
 - SEC EDGAR: `ingest_sec_financials` construido y probado con respuestas simuladas; falta la prueba en vivo (el usuario debe definir `SEC_CONTACT` en su `.env`; no usar su email sin aprobación). Solo 10-K US-GAAP; 20-F y ETF no soportados.
 - Pruebas en vivo con Twelve Data/Banxico (claves del usuario).

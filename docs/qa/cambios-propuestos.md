@@ -1,5 +1,15 @@
 # Cambios que se deben hacer (portafolio y anexión)
 
+> **Actualización del 22 de diciembre de 2026.** Se revisó en el código lo que esta lista daba por pendiente y ya no queda nada
+> abierto de A, B, C ni D. Lo de abajo se conserva como registro.
+>
+> - **D1 y B5**: de una emisora que ya no está en el libro solo se anexa lo anterior a la apertura si el historial cierra en cero.
+> - **D3**: las compras entre reportes ya salen junto a las ventas (`imports/pending.py`).
+> - **C6**: el dashboard resume dividendos y depósitos del libro, y el MCP y el asistente los exponen (`ledger_cash_flows`). El efectivo
+>   total sigue saliendo solo del reporte de GBM.
+> - **XIRR**: incluye dividendos y retenciones. Depósitos y retiros se excluyen a propósito: la compra ya cuenta como aportación.
+> - **Sin hacer, son funciones nuevas**: vincular a mano una diferencia entre reportes con una operación.
+
 Las tablas de abajo describen cada fallo tal como se encontró el 2026-12-05. Estado actual:
 
 | Punto | Estado | Detalle |

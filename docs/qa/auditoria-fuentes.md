@@ -40,7 +40,7 @@ sabe hacerlo. Los Excel quedan como comprobación.
 
 - En la carpeta `reportes` hay una subcarpeta `conciliacion-aislada` con una base SQLite de prueba. Si contiene datos tuyos,
   conviene borrarla cuando ya no se use.
-- Sigue sin corregirse que el efectivo no se lee cuando la fila se llama `liquidez` (`imports/gbm_positions.py`).
+- Corregido: el efectivo ya se lee también cuando la fila se llama `liquidez` (`imports/gbm_positions.py`).
 
 ## Pruebas
 

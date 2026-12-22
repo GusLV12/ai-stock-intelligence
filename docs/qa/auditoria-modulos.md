@@ -14,7 +14,7 @@ Estados: **Falla** (reproducido) · **Riesgo por lectura** (visto en código, si
 
 F1 a F4 están corregidos (`modules/core/requests.py`, `technical/liquidity_api.py`, `intelligence/shocks_api.py`; regresiones en
 `modules/core/test_entradas_invalidas.py`). La misma sonda sobre las 88 rutas pasó de 23 problemas a **0**. Las tablas de abajo
-describen lo encontrado antes de corregir. Los riesgos por lectura y lo no verificado siguen abiertos.
+describen lo encontrado antes de corregir. El estado actual de los riesgos está en la actualización que sigue.
 
 ## Actualización del 22 de diciembre de 2026: riesgos por lectura
 
@@ -25,7 +25,9 @@ describen lo encontrado antes de corregir. Los riesgos por lectura y lo no verif
 | fundamentals: la ingesta SEC incluía operaciones revertidas | Corregido: solo cuentan las confirmadas |
 | instruments: alta sin control de duplicados | Reproducido y corregido: se rechaza el mismo símbolo en el mismo mercado; antes un identificador repetido daba 500 |
 | assistant, mcp_access: sin dividendos ni depósitos | Ya corregido antes (`ledger_cash_flows`) |
-| calculators: sin comparador ni exportación | Sigue abierto; es una función nueva, no un fallo |
+| calculators: sin comparador ni exportación | Ya existen los dos (`calculadoras/Comparar.js` y `format=csv`) |
+| accounts, instruments: sin pruebas propias | Añadidas (`test_accounts.py`, `test_instruments.py`) |
+| accounts, instruments: moneda y símbolo sin normalizar | Reproducido y corregido: la API aceptaba `usd`, `US` o `$$$` y símbolos con espacios. Ninguna pantalla lo permitía |
 
 Encontrados en esta revisión:
 
@@ -56,8 +58,8 @@ En el libro, un split se sigue registrando en Movimientos: hasta entonces la vis
 
 Exactitud: 29 series y cifras se compararon con un cálculo aparte en numpy y pandas sobre datos ficticios, sin diferencias mayores de
 1e-8 (medias, RSI, MACD, ATR, Bollinger, estocástico, ADX, OBV, volumen relativo, DCF directo e inverso, DDM, EV/EBITDA, CAGR, TIR,
-TWR, tipo de cambio, dividendos, precio máximo, volatilidad, caída máxima y correlación). No se compararon Piotroski, el screener,
-los niveles clave, el rebalanceo ni los escenarios.
+TWR, tipo de cambio, dividendos, precio máximo, volatilidad, caída máxima y correlación). Del screener solo se
+comparó el margen.
 
 ## Resumen
 
