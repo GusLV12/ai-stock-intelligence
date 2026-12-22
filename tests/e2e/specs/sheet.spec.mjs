@@ -7,7 +7,8 @@ test("desde el portafolio se abre la ficha de una acción", async ({ page }) => 
   const link = page.getByRole("table").getByRole("link", { name: "AAA", exact: true });
   const ticker = "AAA";
   await link.click();
-  await expect(page).toHaveURL(new RegExp(`/accion/${ticker}$`));
+  // El servidor de desarrollo compila la ficha la primera vez que se abre: con la PC ocupada pasa de 5 s.
+  await expect(page).toHaveURL(new RegExp(`/accion/${ticker}$`), { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(ticker);
   for (const name of ["Tu posición", "Precio y señales", "Múltiplos", "Valuaciones y tesis", "Tus movimientos"]) {
     await expect(page.getByRole("heading", { name })).toBeVisible();
