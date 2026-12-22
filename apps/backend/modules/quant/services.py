@@ -3,6 +3,7 @@
 from collections import defaultdict
 from datetime import date, timedelta
 
+from django.db.models import Count, Max, Min
 from django.utils import timezone
 
 from modules.instruments.models import InstrumentIdentifier
@@ -58,6 +59,35 @@ def load_series(as_of: date | None = None, instrument_ids: list[int] | None = No
         )
     )
     return series, tickers
+
+
+def series_summary(instrument_ids: list[int]) -> list[dict]:
+    """Velas y última fecha de cada instrumento que usaría `load_series`, sin cargar las velas."""
+    best: dict = {}
+    rows = (
+        DailyClose.objects.filter(instrument_id__in=instrument_ids)
+        .values("instrument_id", "provider")
+        .annotate(bars=Count("id"), first=Min("date"), last=Max("date"))
+        .order_by("instrument_id", "first")
+    )
+    for r in rows:  # como load_series: el proveedor con más velas; en empate, el que empieza antes
+        if r["instrument_id"] not in best or r["bars"] > best[r["instrument_id"]]["bars"]:
+            best[r["instrument_id"]] = r
+    chosen = [r for r in best.values() if r["bars"] >= MIN_BARS]
+    tickers = dict(
+        InstrumentIdentifier.objects.filter(
+            kind="TICKER", instrument_id__in=[r["instrument_id"] for r in chosen]
+        ).values_list("instrument_id", "value")
+    )
+    return [
+        {
+            "instrument": r["instrument_id"],
+            "ticker": tickers.get(r["instrument_id"], str(r["instrument_id"])),
+            "bars": r["bars"],
+            "last": r["last"],
+        }
+        for r in chosen
+    ]
 
 
 def create_experiment(user, name: str, config: dict) -> QuantExperiment:

@@ -13,6 +13,7 @@ from rest_framework.test import APIClient
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.pricing.history_models import DailyClose
 
+from . import services
 from .models import QuantExperiment, QuantUniverseMember
 
 BASE = "/api/v1/quant"
@@ -296,3 +297,16 @@ def test_los_bloques_walk_forward_se_piden_por_api(ctx):
     )
     assert post(c, {"folds": 99}).status_code == 400 and post(c, {"folds": 0}).status_code == 400
     assert c.get(f"{BASE}/overview").json()["default_folds"] == 4
+
+
+def test_el_resumen_cuenta_las_mismas_velas_que_usa_el_experimento(ctx):
+    sembrar(n_names=3, n=100)
+    ids = list(QuantUniverseMember.objects.values_list("instrument_id", flat=True))
+    other = DailyClose.objects.filter(instrument_id=ids[0]).order_by("-date")[:40]
+    DailyClose.objects.bulk_create(
+        DailyClose(instrument_id=ids[0], date=r.date, close=r.close, currency=r.currency, provider="OTRO") for r in other
+    )
+    DailyClose.objects.filter(instrument_id=ids[1]).order_by("date").last().delete()
+    series, tickers = services.load_series(instrument_ids=ids)
+    expected = [{"instrument": i, "ticker": tickers[i], "bars": len(b), "last": b[-1]["date"]} for i, b in sorted(series.items())]
+    assert services.series_summary(ids) == expected

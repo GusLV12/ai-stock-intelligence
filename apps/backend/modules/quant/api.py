@@ -27,7 +27,7 @@ from .runner import (
     MODEL_LABELS,
     ExperimentError,
 )
-from .services import MIN_BARS, create_experiment, load_series, verify
+from .services import MIN_BARS, create_experiment, series_summary, verify
 
 DISCLAIMER = (
     "Laboratorio de investigación: mide si una señal habría tenido capacidad predictiva con datos pasados. "
@@ -116,14 +116,12 @@ def _num(data, key, default, lo, hi, integer=False):
 
 class OverviewView(APIView):
     def get(self, request):
-        series, tickers = load_series(
-            instrument_ids=list(QuantUniverseMember.objects.values_list("instrument_id", flat=True))
-        )
-        last = max((b["date"] for bars in series.values() for b in bars), default=None)
+        universe = series_summary(list(QuantUniverseMember.objects.values_list("instrument_id", flat=True)))
+        last = max((row["last"] for row in universe), default=None)
         return Response(
             plain(
                 {
-                    "universe": [{"instrument": i, "ticker": tickers.get(i, str(i)), "bars": len(b), "last": b[-1]["date"]} for i, b in sorted(series.items())],
+                    "universe": universe,
                     "min_bars": MIN_BARS, "last_bar": last, "lightgbm_available": worker.available(), "qlib_available": worker.qlib_available(), "horizons": list(HORIZONS), "default_folds": DEFAULT_FOLDS, "max_folds": MAX_FOLDS,
                     "models": [{"id": m, "label": MODEL_LABELS[m], "default": m in DEFAULT_MODELS, "heavy": m in HEAVY_MODELS} for m in ALL_MODELS], "features": FEATURES,
                     "criteria": asdict(promotion.Criteria()), "disclaimer": DISCLAIMER,
