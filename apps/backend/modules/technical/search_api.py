@@ -13,6 +13,7 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.instruments.known import asset_class_for
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.pricing.history import refresh_history
 from modules.pricing.providers import ProviderError, YahooProvider, http_get_json, reserve_provider
@@ -28,6 +29,9 @@ def _normal_market(value):
     return MARKETS.get(value, value)
 
 
+KINDS = {"Common Stock": "STOCK", "ETF": "ETF", "American Depositary Receipt": "ADR"}  # tipos de Twelve Data
+
+
 def _search_provider(query):
     key = os.getenv("TWELVE_DATA_API_KEY", "").strip()
     failures = []
@@ -41,7 +45,7 @@ def _search_provider(query):
                 raise ProviderError("Twelve Data no disponible o límite alcanzado.")
             rows = []
             for item in data["data"]:
-                if item.get("instrument_type") not in ("Common Stock", "ETF", "American Depositary Receipt"):
+                if item.get("instrument_type") not in KINDS:
                     continue
                 rows.append(
                     {
@@ -49,7 +53,7 @@ def _search_provider(query):
                         "name": item.get("instrument_name"),
                         "market": item.get("mic_code") or item.get("exchange"),
                         "currency": item.get("currency"),
-                        "kind": "ETF" if item.get("instrument_type") == "ETF" else "STOCK",
+                        "kind": KINDS[item["instrument_type"]],
                         "source": "TWELVE_DATA",
                     }
                 )
@@ -72,7 +76,7 @@ def _search_provider(query):
                 "name": x.get("shortname") or x.get("longname"),
                 "market": x.get("exchange"),
                 "currency": x.get("currency"),
-                "kind": "ETF" if x.get("quoteType") == "ETF" else "STOCK",
+                "kind": "ETF" if x.get("quoteType") == "ETF" else asset_class_for(str(x.get("symbol") or "")),
                 "source": "YAHOO_UNOFFICIAL",
             }
             for x in data["quotes"]

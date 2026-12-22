@@ -1,0 +1,33 @@
+from importlib import import_module
+
+import pytest
+from django.apps import apps
+
+from modules.imports.snapshots import create_instrument_for
+from modules.quant.universe import ensure_universe
+
+from .known import asset_class_for
+from .models import Instrument, InstrumentIdentifier
+
+
+@pytest.mark.django_db
+def test_una_emisora_nueva_del_reporte_recibe_su_clase():
+    assert create_instrument_for("SAP").asset_class == "ADR"
+    assert create_instrument_for("VOO").asset_class == "ETF"
+    assert create_instrument_for("AAA").asset_class == "STOCK"
+    assert {t: i.asset_class for t, i in ensure_universe(["TSM", "KO"]).items()} == {"TSM": "ADR", "KO": "STOCK"}
+    assert asset_class_for(" tsm ") == "ADR" and asset_class_for("ASML") == asset_class_for("NU") == "STOCK"
+
+
+@pytest.mark.django_db
+def test_la_migracion_solo_corrige_las_emisoras_en_dolares_marcadas_como_accion():
+    def add(ticker, currency="USD", asset_class="STOCK"):
+        ins = Instrument.objects.create(asset_class=asset_class, name=ticker, currency=currency)
+        InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value=ticker)
+        return ins
+
+    rows = [add("SONY"), add("GLDM"), add("AAA"), add("SAP", "EUR"), add("PSLV", asset_class="CRYPTO")]
+    import_module("modules.instruments.migrations.0004_clase_adr_y_fondos").classify(apps, None)
+    for row in rows:
+        row.refresh_from_db()
+    assert [r.asset_class for r in rows] == ["ADR", "ETF", "STOCK", "STOCK", "CRYPTO"]
