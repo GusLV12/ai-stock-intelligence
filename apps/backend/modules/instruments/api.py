@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework import mixins, serializers, viewsets
 
 from .models import Instrument, InstrumentIdentifier
@@ -31,6 +32,24 @@ class InstrumentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Máximo 18 decimales.")
         return value
 
+    def validate(self, attrs):
+        """Un mismo símbolo puede existir en otro mercado, pero no dos veces en el mismo."""
+        seen = set()
+        for ident in attrs.get("identifiers", []):
+            key = (ident["kind"], ident["value"].upper())
+            taken = InstrumentIdentifier.objects.filter(
+                kind=ident["kind"],
+                value__iexact=ident["value"],
+                instrument__market__iexact=attrs.get("market", ""),
+            )
+            if key in seen or taken.exists():
+                raise serializers.ValidationError(
+                    {"identifiers": f"{ident['value']} ya está registrado en ese mercado."}
+                )
+            seen.add(key)
+        return attrs
+
+    @transaction.atomic
     def create(self, validated_data):
         identifiers = validated_data.pop("identifiers", [])
         instrument = Instrument.objects.create(**validated_data)
