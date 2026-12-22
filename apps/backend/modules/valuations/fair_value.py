@@ -49,6 +49,13 @@ def D(value, field: str) -> Decimal:
     return d
 
 
+def _whole(value, field: str) -> int:
+    d = D(value, field)
+    if d != d.to_integral_value():
+        raise ValuationError(f"{field}: debe ser un número entero de años.")
+    return int(d)
+
+
 def _dec_list(values, field: str) -> list[Decimal]:
     if not isinstance(values, list) or not values:
         raise ValuationError(f"{field}: debe ser una lista no vacía.")
@@ -60,7 +67,7 @@ def parse_dcf(block: dict) -> dict:
     return {
         "fcff_base": D(block.get("fcff_base"), "fcff_base"),
         "growth": _dec_list(growth, "growth") if isinstance(growth, list) else D(growth, "growth"),
-        "years": int(D(block.get("years"), "years")),
+        "years": _whole(block.get("years"), "years"),
         "wacc": D(block.get("wacc"), "wacc"),
         "terminal_growth": D(block.get("terminal_growth"), "terminal_growth"),
         "net_debt": D(block.get("net_debt", 0), "net_debt"),
@@ -127,7 +134,7 @@ def run_ddm(block: dict, asset_class: str) -> dict:
     r = D(block.get("cost_of_equity"), "cost_of_equity")
     if block.get("mode", "gordon") == "two_stage":
         res = engine.ddm_two_stage(
-            D(block.get("d0"), "d0"), D(block.get("g_high"), "g_high"), int(D(block.get("years_high"), "years_high")),
+            D(block.get("d0"), "d0"), D(block.get("g_high"), "g_high"), _whole(block.get("years_high"), "years_high"),
             D(block.get("g_stable"), "g_stable"), r,
         )  # fmt: skip
     else:
