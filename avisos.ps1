@@ -31,15 +31,28 @@ if ($Programar) {
     return
 }
 
+if ($PSVersionTable.PSVersion.Major -ge 6) {
+    # Solo Windows PowerShell 5.1 puede mostrar notificaciones del sistema sin instalar nada
+    $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $resto = @(if ($Probar) { '-Probar' })
+    & $shell -NoProfile -ExecutionPolicy RemoteSigned -File $PSCommandPath @resto
+    exit $LASTEXITCODE
+}
+
+# La notificacion queda en el centro de notificaciones, con el nombre de Windows PowerShell.
 function Show-Aviso([string]$Titulo, [string]$Texto) {
-    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-    $icono = [System.Windows.Forms.NotifyIcon]::new()
-    try {
-        $icono.Icon = [System.Drawing.SystemIcons]::Information
-        $icono.Visible = $true
-        $icono.ShowBalloonTip(10000, $Titulo, $Texto, 'Info')
-        Start-Sleep -Seconds 6  # el aviso desaparece si el proceso termina de inmediato
-    } finally { $icono.Dispose() }
+    $id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+    [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+    $xml = [Windows.Data.Xml.Dom.XmlDocument]::new()
+    $t, $d = $Titulo, $Texto | ForEach-Object { [System.Security.SecurityElement]::Escape($_) }
+    $xml.LoadXml("<toast duration=`"long`"><visual><binding template=`"ToastGeneric`"><text>$t</text><text>$d</text></binding></visual></toast>")
+    $canal = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id)
+    $canal.Show([Windows.UI.Notifications.ToastNotification]::new($xml))
+    if ("$($canal.Setting)" -notin '', 'Enabled') {
+        Write-Warning "Windows tiene bloqueados estos avisos ($($canal.Setting)). Activalos en Configuracion > Sistema > Notificaciones."
+    }
+    Start-Sleep -Seconds 1  # deja que Windows la entregue antes de terminar
 }
 
 if ($Probar) {
