@@ -288,3 +288,52 @@ test("la proyección se rotula como escenario y el pincel guarda el trazo", asyn
   }
   expect(errors).toEqual([]);
 });
+
+test("un patrón se traza punto por punto o escribiendo sus fechas", async ({ page }, testInfo) => {
+  const errors = watchErrors(page);
+  await page.goto("/tecnico");
+  const chart = page.getByRole("img", { name: "Gráfica de precios con indicadores" });
+  await expect(chart).toBeVisible();
+  await page.getByText(/dibujos personales/).click();
+  await expect(page.getByText("la app no los reconoce ni predice", { exact: false })).toBeVisible();
+
+  await page.getByRole("button", { name: "Trazar patrón" }).click();
+  await expect(page.getByText("Punto 1 de 7: inicio.")).toBeVisible();
+  const clicks = [[80, 150], [140, 90], [200, 140], [280, 40], [350, 140], [420, 90], [500, 160]];
+  await chart.click({ position: { x: clicks[0][0], y: clicks[0][1] } });
+  await expect(page.getByText("Punto 2 de 7: hombro izquierdo.")).toBeVisible();
+  await page.waitForTimeout(600); // el gráfico descarta un segundo clic a menos de 500 ms (doble clic)
+  await chart.click({ position: { x: 40, y: 90 } }); // hacia atrás no vale, y no se pierde lo trazado
+  await expect(page.getByText("Elige una fecha posterior", { exact: false })).toBeVisible();
+  const saved = page.waitForResponse((r) => r.url().includes("/technical/drawings") && r.request().method() === "POST");
+  for (const [x, y] of clicks.slice(1)) {
+    await page.waitForTimeout(600);
+    await chart.click({ position: { x, y } });
+  }
+  const item = await (await saved).json();
+  expect(item.text).toBe("head_shoulders");
+  expect(item.points).toHaveLength(7);
+  await expect(page.getByRole("button", { name: /^Patrón Hombro-cabeza-hombro: del/ })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("patron.png"), fullPage: true });
+
+  await page.getByRole("combobox", { name: "Patrón" }).selectOption("abcd");
+  await page.getByText("Introducir puntos con teclado").click();
+  await page.locator('select[name="kind"]').selectOption("pattern");
+  for (const [i, day] of [40, 30, 20, 10].entries()) {
+    const point = page.getByRole("group", { name: `${i + 1}. punto ${"ABCD"[i]}` });
+    await point.getByLabel("Fecha").fill(new Date(Date.now() - day * 86_400_000).toISOString().slice(0, 10));
+    await point.getByLabel("Precio").fill(String(100 + i));
+  }
+  await page.screenshot({ path: testInfo.outputPath("formulario.png"), fullPage: true });
+  await page.getByRole("button", { name: "Guardar dibujo" }).click();
+  await expect(page.getByRole("button", { name: /^Patrón ABCD: del/ })).toBeVisible();
+  for (const name of ["Semanales", "Mensuales", "Diarias"]) {
+    await page.getByRole("button", { name }).click();
+    await expect(chart).toBeVisible();
+  }
+  for (let left = 2; left > 0; left -= 1) {
+    await page.getByRole("button", { name: /Eliminar dibujo/ }).first().click();
+    await expect(page.getByRole("button", { name: /Eliminar dibujo/ })).toHaveCount(left - 1);
+  }
+  expect(errors).toEqual([]);
+});

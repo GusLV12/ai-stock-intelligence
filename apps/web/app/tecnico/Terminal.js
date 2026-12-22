@@ -7,7 +7,7 @@ import { api, ApiError, fmtAge, fmtDateTime, fmtDay, fmtPrice, fmtQty, numText a
 import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
-import { BrushStroke, buildLayers, describeMeasure, describeProjection, drawingSegments, fibLevels, pointsFor, projectionPath, snapper, thinStroke, DEFAULT_LAYERS, describeEvents, DRAWING_NAMES, LAYERS } from "./chartLayers";
+import { BrushStroke, buildLayers, describeMeasure, describeProjection, drawingSegments, fibLevels, patternShape, PATTERNS, pointsFor, projectionPath, snapper, thinStroke, DEFAULT_LAYERS, describeEvents, DRAWING_NAMES, LAYERS } from "./chartLayers";
 import { ChartHead, Signals } from "./DailySummary";
 import Explorer from "./Explorer";
 import SymbolSearch from "./SymbolSearch";
@@ -127,6 +127,7 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
       const last = candles[candles.length - 1]?.time;
       if (first && last) line([{ time: first, value: lv.price }, { time: last, value: lv.price }], lv.color, { lineStyle: 1 });
     });
+    const patternLabels = [];
     let ahead = 0; // velas futuras que ocupan las proyecciones
     const strokeTime = snapper(candles);
     for (const drawing of drawings) {
@@ -144,6 +145,16 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
           line(projection.path, color, { lineWidth: 2, lineStyle: 2, lastValueVisible: true, title: "Escenario" });
           ahead = Math.max(ahead, projection.ahead);
         }
+      } else if (drawing.kind === "pattern") {
+        const shape = patternShape(drawing, candles);
+        if (shape) {
+          if (shape.path.length > 1) line(shape.path, color, { lineWidth: 2 });
+          if (shape.neckline) line(shape.neckline, color, { lineStyle: 2 });
+          // El primer clic de un patrón a medias aún no tiene línea: se marca aunque no lleve letra.
+          for (const { time, value, text, top } of shape.labels) {
+            if (text || shape.path.length === 1) patternLabels.push({ time, position: top ? "atPriceTop" : "atPriceBottom", price: value, shape: "circle", size: 0.5, color, text });
+          }
+        }
       } else if (drawing.kind === "brush" && priceSeries) {
         const points = drawing.points.map((point) => ({ time: strokeTime(point.time), price: point.price })).filter((point) => point.time);
         priceSeries.attachPrimitive(new BrushStroke(points, color));
@@ -159,7 +170,7 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
     }
     // La fecha a la que se pidió ir lleva su propia marca, junto a las de tus datos.
     const target = focus && candles.length ? barOn(candles, focus.day) : null;
-    const markers = [...(annotations?.markers ?? [])];
+    const markers = [...(annotations?.markers ?? []), ...patternLabels];
     if (target != null) markers.push({ time: candles[target].time, position: "aboveBar", shape: "arrowDown", color: p.b, text: "Aquí" });
     // Texto libre: va en el punto exacto (fecha y precio) que se eligió, no sobre la vela.
     const textTime = snapper(candles); // un fin de semana cae en la siguiente sesión, como las notas
@@ -316,6 +327,8 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
   const [basePoints, setBasePoints] = useState(null); // los dos puntos de la línea base de un canal
   const [selectedDrawing, setSelectedDrawing] = useState(null);
   const [drawingMessage, setDrawingMessage] = useState("");
+  const [pattern, setPattern] = useState("head_shoulders");
+  const [patternPoints, setPatternPoints] = useState([]); // clics del patrón que se está trazando
   const [manualKind, setManualKind] = useState("horizontal");
   const [measure, setMeasure] = useState(null); // no se guarda: dos puntos para leer el cambio entre ellos
   const [noteDraft, setNoteDraft] = useState(null);
@@ -380,7 +393,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
     try {
       const item = await api("/api/v1/technical/drawings", { method: "POST", body: { instrument_id: instrumentId, kind, points, text } });
       setDrawings((current) => [...current, item]);
-      setSelectedDrawing(item.id); setDrawingMode(""); setFirstPoint(null); setBasePoints(null); setNoteDraft(null);
+      setSelectedDrawing(item.id); setDrawingMode(""); setFirstPoint(null); setBasePoints(null); setPatternPoints([]); setNoteDraft(null);
       setDrawingMessage(kind === "note" ? "Nota guardada." : kind === "text" ? "Texto guardado." : "Dibujo guardado.");
     } catch (error) { if (!guard(error)) setDrawingMessage(error.message); }
   }, [instrumentId, guard]);
@@ -402,6 +415,16 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
       if (!firstPoint) { setFirstPoint(point); setMeasure(null); setDrawingMessage("Selecciona el punto final."); }
       else { showMeasure([firstPoint, point]); setDrawingMode(""); setFirstPoint(null); }
     }
+    if (drawingMode === "pattern") {
+      const next = [...patternPoints, point];
+      const steps = PATTERNS[pattern].points;
+      if (patternPoints.length && point.time <= patternPoints[patternPoints.length - 1].time) setDrawingMessage(`Elige una fecha posterior a la del punto anterior: falta ${steps[patternPoints.length][0]}.`);
+      else {
+        setPatternPoints(next);
+        if (next.length === steps.length) saveDrawing("pattern", next, pattern);
+        else setDrawingMessage(`Punto ${next.length + 1} de ${steps.length}: ${steps[next.length][0]}.`);
+      }
+    }
     if (["trend", "fib", "ray", "channel", "projection"].includes(drawingMode)) {
       if (basePoints) saveDrawing(drawingMode, [...basePoints, point]);
       else if (!firstPoint) { setFirstPoint(point); setDrawingMessage("Selecciona el segundo punto en otra fecha."); }
@@ -410,7 +433,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
       else if (drawingMode === "projection") { setBasePoints([firstPoint, point]); setDrawingMessage("Selecciona desde dónde se repetiría el movimiento."); }
       else saveDrawing(drawingMode, [firstPoint, point]);
     }
-  }, [data, drawingMode, firstPoint, basePoints, saveDrawing, showMeasure, instrumentId]);
+  }, [data, drawingMode, firstPoint, basePoints, pattern, patternPoints, saveDrawing, showMeasure, instrumentId]);
   async function removeDrawing(id) {
     try { await api(`/api/v1/technical/drawings/${id}`, { method: "DELETE" }); setDrawings((current) => current.filter((d) => d.id !== id)); setSelectedDrawing(null); setDrawingMessage("Dibujo eliminado."); }
     catch (error) { if (!guard(error)) setDrawingMessage(error.message); }
@@ -420,6 +443,10 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
     const form = new FormData(event.currentTarget);
     const kind = form.get("kind");
     if (kind === "note") { saveDrawing("note", [{ time: form.get("date1"), price: closeOn(form.get("date1")) }], form.get("text")); return; }
+    if (kind === "pattern") {
+      saveDrawing("pattern", PATTERNS[pattern].points.map((_, i) => ({ time: form.get(`date${i + 1}`), price: form.get(`price${i + 1}`) })), pattern);
+      return;
+    }
     const points = [{ time: form.get("date1"), price: form.get("price1") }];
     if (kind === "text") { saveDrawing("text", points, form.get("text")); return; }
     for (let n = 2; n <= pointsFor(kind); n += 1) points.push({ time: form.get(`date${n}`), price: form.get(`price${n}`) });
@@ -437,13 +464,19 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
     event.preventDefault();
     setFocus({ day: new FormData(event.currentTarget).get("day"), instrumentId });
   }
-  function startMode(mode, message) { setMeasure(null); setDrawingMode(mode); setFirstPoint(null); setBasePoints(null); setNoteDraft(null); setDrawingMessage(message); }
+  function startMode(mode, message) { setMeasure(null); setDrawingMode(mode); setFirstPoint(null); setBasePoints(null); setPatternPoints([]); setNoteDraft(null); setDrawingMessage(message); }
+  function choosePattern(event) {
+    setPattern(event.target.value);
+    if (drawingMode === "pattern") startMode("", "");
+  }
 
-  // La medición se dibuja como una línea más mientras está a la vista.
-  const chartDrawings = useMemo(
-    () => (measure && String(measure.instrumentId) === String(instrumentId) ? [...ownDrawings, { id: "medicion", kind: "trend", points: measure.points }] : ownDrawings),
-    [ownDrawings, measure, instrumentId],
-  );
+  // La medición y el patrón a medio trazar se dibujan como uno más mientras están a la vista.
+  const chartDrawings = useMemo(() => {
+    const extra = [];
+    if (measure && String(measure.instrumentId) === String(instrumentId)) extra.push({ id: "medicion", kind: "trend", points: measure.points });
+    if (patternPoints.length) extra.push({ id: "borrador", kind: "pattern", text: pattern, points: patternPoints });
+    return extra.length ? [...ownDrawings, ...extra] : ownDrawings;
+  }, [ownDrawings, measure, instrumentId, pattern, patternPoints]);
 
   if (!ticker) return <div className="technical-chart-area card empty"><h2>Sin emisoras</h2><p>{symbols === null ? "Cargando…" : "Descarga el historial con refresh_price_history."}</p></div>;
   if (state.status === "loading") return <Loading className="technical-chart-area" rows={[72, 88, 560]} />;
@@ -535,23 +568,30 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
           <button type="button" className={drawingMode === "measure" ? "" : "ghost"} onClick={() => startMode("measure", "Selecciona el punto inicial.")}>Medir</button>
           {drawingMode && <button type="button" className="ghost" onClick={() => startMode("", "")}>Cancelar</button>}
         </div>
+        <div className="actions">
+          <label>Patrón <select value={pattern} onChange={choosePattern}>{Object.entries(PATTERNS).map(([key, item]) => <option key={key} value={key}>{item.name}</option>)}</select></label>
+          <button type="button" className={drawingMode === "pattern" ? "" : "ghost"} onClick={() => startMode("pattern", `Punto 1 de ${PATTERNS[pattern].points.length}: ${PATTERNS[pattern].points[0][0]}.`)}>Trazar patrón</button>
+        </div>
+        <p className="muted small">Los patrones los marcas tú: la app no los reconoce ni predice lo que sigue.</p>
         <p role="status" className="muted small">{drawingMessage}</p>
         <details><summary>Introducir puntos con teclado</summary>
           <form className="technical-drawing-form" onSubmit={submitDrawing}>
-            <label>Tipo<select name="kind" value={manualKind} onChange={(e) => setManualKind(e.target.value)}><option value="note">Nota</option><option value="text">Texto en un punto</option><option value="horizontal">Nivel horizontal</option><option value="trend">Línea de tendencia</option><option value="ray">Rayo</option><option value="channel">Canal paralelo</option><option value="fib">Fibonacci</option><option value="projection">Proyección</option><option value="measure">Medición (no se guarda)</option></select></label>
-            <label>{["note", "text"].includes(manualKind) ? "Fecha" : "Fecha inicial"}<input name="date1" type="date" required defaultValue={String(d.as_of)} /></label>
-            {manualKind === "note"
+            <label>Tipo<select name="kind" value={manualKind} onChange={(e) => setManualKind(e.target.value)}><option value="note">Nota</option><option value="text">Texto en un punto</option><option value="horizontal">Nivel horizontal</option><option value="trend">Línea de tendencia</option><option value="ray">Rayo</option><option value="channel">Canal paralelo</option><option value="fib">Fibonacci</option><option value="projection">Proyección</option><option value="pattern">Patrón: {PATTERNS[pattern].name}</option><option value="measure">Medición (no se guarda)</option></select></label>
+            {manualKind === "pattern" && PATTERNS[pattern].points.map(([name], i) => <fieldset key={`${pattern}-${name}`} className="wide" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, minWidth: 0, margin: 0, border: "1px solid var(--line)", borderRadius: "var(--radius)" }}><legend>{i + 1}. {name}</legend>
+              <label>Fecha<input name={`date${i + 1}`} type="date" required /></label><label>Precio<input name={`price${i + 1}`} type="number" min="0.00000001" step="any" required /></label></fieldset>)}
+            {manualKind !== "pattern" && <label>{["note", "text"].includes(manualKind) ? "Fecha" : "Fecha inicial"}<input name="date1" type="date" required defaultValue={String(d.as_of)} /></label>}
+            {manualKind === "pattern" ? null : manualKind === "note"
               ? <label className="wide">Qué pasó<input name="text" required maxLength={280} /></label>
               : <label>{manualKind === "text" ? "Precio" : "Precio inicial"}<input name="price1" type="number" min="0.00000001" step="any" required /></label>}
             {manualKind === "text" && <label className="wide">Texto<input name="text" required maxLength={280} /></label>}
-            {!["note", "horizontal", "text"].includes(manualKind) && <><label>Fecha final<input name="date2" type="date" required /></label><label>Precio final<input name="price2" type="number" min="0.00000001" step="any" required /></label></>}
+            {!["note", "horizontal", "text", "pattern"].includes(manualKind) && <><label>Fecha final<input name="date2" type="date" required /></label><label>Precio final<input name="price2" type="number" min="0.00000001" step="any" required /></label></>}
             {manualKind === "channel" && <><label>Fecha de la paralela<input name="date3" type="date" required /></label><label>Precio de la paralela<input name="price3" type="number" min="0.00000001" step="any" required /></label></>}
             {manualKind === "projection" && <><label>Fecha de arranque<input name="date3" type="date" required /></label><label>Precio de arranque<input name="price3" type="number" min="0.00000001" step="any" required /></label></>}
             <button type="submit">{manualKind === "note" ? "Guardar nota" : manualKind === "measure" ? "Medir" : manualKind === "text" ? "Guardar texto" : "Guardar dibujo"}</button>
           </form>
         </details>
         {ownDrawings.length > 0 && <ul className="technical-drawing-list">{ownDrawings.map((drawing) => <li key={drawing.id}>
-          <button type="button" className="ghost" aria-pressed={selectedDrawing === drawing.id} onClick={() => setSelectedDrawing(drawing.id)}>{drawing.kind === "note" ? `Nota del ${fmtDay(drawing.points[0].time)}: ${drawing.text}` : drawing.kind === "text" ? `Texto del ${fmtDay(drawing.points[0].time)} en ${money(drawing.points[0].price)}: ${drawing.text}` : drawing.kind === "brush" ? `Pincel: trazo del ${fmtDay(drawing.points[0].time)} al ${fmtDay(drawing.points[drawing.points.length - 1].time)}` : `${DRAWING_NAMES[drawing.kind]}: ${drawing.points.map((p) => `${p.time} · ${money(p.price)}`).join(" → ")}`}</button>
+          <button type="button" className="ghost" aria-pressed={selectedDrawing === drawing.id} onClick={() => setSelectedDrawing(drawing.id)}>{drawing.kind === "note" ? `Nota del ${fmtDay(drawing.points[0].time)}: ${drawing.text}` : drawing.kind === "text" ? `Texto del ${fmtDay(drawing.points[0].time)} en ${money(drawing.points[0].price)}: ${drawing.text}` : drawing.kind === "pattern" ? `Patrón ${PATTERNS[drawing.text]?.name ?? drawing.text}: del ${fmtDay(drawing.points[0].time)} al ${fmtDay(drawing.points[drawing.points.length - 1].time)}` : drawing.kind === "brush" ? `Pincel: trazo del ${fmtDay(drawing.points[0].time)} al ${fmtDay(drawing.points[drawing.points.length - 1].time)}` : `${DRAWING_NAMES[drawing.kind]}: ${drawing.points.map((p) => `${p.time} · ${money(p.price)}`).join(" → ")}`}</button>
           <button type="button" className="ghost" aria-label={`Eliminar dibujo ${drawing.id}`} onClick={() => removeDrawing(drawing.id)}>Eliminar</button>
         </li>)}</ul>}
       </details>

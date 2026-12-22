@@ -47,7 +47,34 @@ export function fibLevels([start, end]) {
   return FIB_RATIOS.map((ratio) => ({ ratio, price: to - (to - from) * ratio }));
 }
 
-export const DRAWING_NAMES = { horizontal: "Nivel", fib: "Fibonacci", trend: "Tendencia", ray: "Rayo", channel: "Canal", projection: "Proyección", brush: "Pincel" };
+export const DRAWING_NAMES = { horizontal: "Nivel", fib: "Fibonacci", trend: "Tendencia", ray: "Rayo", channel: "Canal", projection: "Proyección", brush: "Pincel", pattern: "Patrón" };
+
+/**
+ * Patrones que traza el usuario: qué punto se pide en cada clic y la letra que lleva en el gráfico. La app solo los
+ * dibuja; no los reconoce ni saca conclusiones. Los puntos de cada uno se validan en explorer_api.py (PATTERN_POINTS).
+ */
+export const PATTERNS = {
+  head_shoulders: { name: "Hombro-cabeza-hombro", neckline: [2, 4], points: [["inicio", ""], ["hombro izquierdo", "H"], ["primer punto del cuello", ""], ["cabeza", "C"], ["segundo punto del cuello", ""], ["hombro derecho", "H"], ["final", ""]] },
+  double: { name: "Doble techo o suelo", points: [["inicio", ""], ["primer extremo", "1"], ["punto intermedio", ""], ["segundo extremo", "2"], ["final", ""]] },
+  abcd: { name: "ABCD", points: ["A", "B", "C", "D"].map((x) => [`punto ${x}`, x]) },
+  xabcd: { name: "XABCD", points: ["X", "A", "B", "C", "D"].map((x) => [`punto ${x}`, x]) },
+  elliott: { name: "Ondas de Elliott (0 a 5)", points: ["0", "1", "2", "3", "4", "5"].map((x) => [`punto ${x}`, x]) },
+};
+
+/** Líneas y letras de un patrón, también a medio trazar. Si dos puntos caen en la misma vela no se puede dibujar. */
+export function patternShape({ text, points }, candles) {
+  const pattern = PATTERNS[text];
+  const snap = snapper(candles);
+  const path = points.map((point) => ({ time: snap(point.time), value: Number(point.price) }));
+  if (!pattern || path.some((point, i) => !point.time || (i > 0 && point.time <= path[i - 1].time))) return null;
+  const [from, to] = pattern.neckline ?? [];
+  const labels = path.map((point, i) => {
+    const beside = path[i - 1] ?? path[i + 1];
+    return { ...point, text: pattern.points[i][1], top: !beside || point.value >= beside.value };
+  });
+  return { path, neckline: path[to] ? [path[from], path[to]] : null, labels };
+}
+
 /** Puntos que pide cada dibujo. */
 export const pointsFor = (kind) => ({ horizontal: 1, note: 1, text: 1, channel: 3, projection: 3 }[kind] ?? 2);
 

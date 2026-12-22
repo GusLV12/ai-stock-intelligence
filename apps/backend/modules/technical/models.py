@@ -45,12 +45,13 @@ class ChartDrawing(models.Model):
             ("channel", "Canal"),
             ("projection", "Proyección"),
             ("brush", "Pincel"),
+            ("pattern", "Patrón"),
             ("note", "Nota"),
             ("text", "Texto"),
         ],
     )
     points = models.JSONField()
-    text = models.CharField(max_length=280, blank=True)  # solo las notas: lo que pasó ese día
+    text = models.CharField(max_length=280, blank=True)  # nota o texto del usuario; en un patrón, cuál es
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

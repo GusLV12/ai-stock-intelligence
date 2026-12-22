@@ -151,3 +151,23 @@ def test_proyeccion_y_pincel_validan_sus_puntos(world):
     assert [x["time"] for x in saved.json()["points"]] == ["2025-02-01", "2025-01-15", "2025-01-15"]
     assert post("brush", stroke[:1]).status_code == 400
     assert post("brush", stroke * 101).status_code == 400
+
+
+def test_un_patron_pide_sus_puntos_en_orden(world):
+    user, instruments = world
+    client = client_for(user)
+    days = ["2025-01-02", "2025-01-10", "2025-01-20", "2025-02-03"]
+
+    def post(text, dates):
+        points = [{"time": d, "price": "100"} for d in dates]
+        body = {"instrument_id": instruments["AAA"].id, "kind": "pattern", "text": text, "points": points}
+        return client.post("/api/v1/technical/drawings", body, format="json")
+
+    saved = post("abcd", days)
+    assert saved.status_code == 201, saved.data
+    assert saved.json()["text"] == "abcd" and [p["time"] for p in saved.json()["points"]] == days
+    assert post("abcd", days[:3]).status_code == 400
+    assert post("abcd", days[::-1]).status_code == 400
+    assert post("abcd", [days[0], days[0], *days[2:]]).status_code == 400
+    assert post("otro", days).status_code == 400
+    assert post("", days).status_code == 400

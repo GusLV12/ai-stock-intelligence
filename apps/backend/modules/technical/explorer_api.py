@@ -2,6 +2,7 @@
 
 import math
 from decimal import Decimal
+from itertools import pairwise
 
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status
@@ -135,6 +136,8 @@ class ExplorerView(APIView):
 
 
 MAX_BRUSH_POINTS = 300
+# Patrones que el usuario traza a mano y los puntos de cada uno (los mismos que PATTERNS en chartLayers.js).
+PATTERN_POINTS = {"head_shoulders": 7, "double": 5, "abcd": 4, "xabcd": 5, "elliott": 6}
 
 
 class PointSerializer(serializers.Serializer):
@@ -159,6 +162,19 @@ class DrawingSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"text": "Escribe qué pasó ese día."})
         if kind == "text" and not attrs["text"]:
             raise serializers.ValidationError({"text": "Escribe el texto."})
+        if kind == "pattern":
+            expected = PATTERN_POINTS.get(attrs["text"])
+            if expected is None:
+                raise serializers.ValidationError({"text": "Elige uno de los patrones disponibles."})
+            if len(points) != expected:
+                raise serializers.ValidationError({"points": f"Ese patrón necesita {expected} puntos."})
+            days = [p["time"] for p in points]
+            if any(a >= b for a, b in pairwise(days)):
+                raise serializers.ValidationError(
+                    {"points": "Cada punto del patrón debe ser posterior al anterior."}
+                )
+            attrs["points"] = [{"time": p["time"].isoformat(), "price": str(p["price"])} for p in points]
+            return attrs
         if kind not in ("note", "text"):
             attrs["text"] = ""
         if kind == "brush":
