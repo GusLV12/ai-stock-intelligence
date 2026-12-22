@@ -14,7 +14,7 @@ from modules.instruments.models import Instrument, InstrumentIdentifier
 
 def held_stock_tickers() -> list[str]:
     ids = Instrument.objects.filter(
-        asset_class__in=["STOCK", "ADR"], research_only=False, transactions__isnull=False
+        asset_class__in=["STOCK", "ADR"], research_only=False, transactions__status="CONFIRMED"
     ).distinct()
     return sorted(
         InstrumentIdentifier.objects.filter(kind="TICKER", instrument__in=ids).values_list("value", flat=True)
