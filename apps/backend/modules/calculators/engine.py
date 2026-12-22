@@ -35,6 +35,11 @@ def _years(value: Decimal, name="Años") -> Decimal:
     return value
 
 
+def _check_dividends(dividends: list[Decimal]) -> None:
+    if any(d < 0 for d in dividends):
+        raise CalcError("Los dividendos por acción no pueden ser negativos.")
+
+
 def cagr(initial: Decimal, final: Decimal, years: Decimal) -> dict:
     """CAGR = (Vf/Vi)^(1/n) − 1, SIN aportaciones ni retiros intermedios (plan 7.1)."""
     if initial <= 0 or final <= 0:
@@ -220,6 +225,7 @@ def project(
     if dividends_per_share is not None:
         if years != years.to_integral_value() or len(dividends_per_share) != int(years):
             raise CalcError("Con dividendos, los años deben ser enteros y debe haber un dividendo por año.")
+        _check_dividends(dividends_per_share)
         flows = [(ZERO, -buy_price)]
         flows += [(Decimal(t), d) for t, d in enumerate(dividends_per_share, start=1)]
         flows[-1] = (flows[-1][0], flows[-1][1] + price_future)
@@ -263,6 +269,7 @@ def max_buy_price(
     if dividends_per_share:
         if years != years.to_integral_value() or len(dividends_per_share) != int(years):
             raise CalcError("Con dividendos, los años deben ser enteros y debe haber un dividendo por año.")
+        _check_dividends(dividends_per_share)
         by_return += sum(
             (d / _pow(1 + target_return, Decimal(t)) for t, d in enumerate(dividends_per_share, start=1)),
             ZERO,

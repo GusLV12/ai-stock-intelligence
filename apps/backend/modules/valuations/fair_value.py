@@ -44,6 +44,8 @@ def D(value, field: str) -> Decimal:
         raise ValuationError(f"{field}: número inválido ({value!r}).") from None
     if not d.is_finite():
         raise ValuationError(f"{field}: número inválido ({value!r}).")
+    if out_of_range(d):
+        raise ValuationError(f"{field}: número fuera de rango.")
     return d
 
 
@@ -68,10 +70,18 @@ def parse_dcf(block: dict) -> dict:
     }
 
 
+def out_of_range(d: Decimal) -> bool:
+    """Magnitudes sin sentido económico, que además desbordan el cálculo."""
+    return d != 0 and not -12 <= d.adjusted() <= 18
+
+
 def plain(obj):
     """Decimal -> texto con 6 decimales; fechas -> ISO. Para JSON estable y sin pérdida de precisión de float."""
     if isinstance(obj, Decimal):
-        return format(obj.quantize(Decimal("0.000001")), "f")
+        try:
+            return format(obj.quantize(Decimal("0.000001")), "f")
+        except InvalidOperation:  # no caben 6 decimales en la precisión: notación científica
+            return str(obj)
     if isinstance(obj, dict):
         return {k: plain(v) for k, v in obj.items()}
     if isinstance(obj, list | tuple):

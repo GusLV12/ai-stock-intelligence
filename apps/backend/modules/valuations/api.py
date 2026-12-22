@@ -14,7 +14,7 @@ from .engine import ValuationError
 from .fair_value import MODEL_VERSION, D, asi_fair_value_v1, parse_dcf, plain
 from .models import Valuation
 
-INPUT_ERRORS = (ValuationError, TypeError, ValueError, KeyError, AttributeError)
+INPUT_ERRORS = (ValuationError, TypeError, ValueError, KeyError, AttributeError, ArithmeticError)
 
 
 def _bad(exc: Exception):

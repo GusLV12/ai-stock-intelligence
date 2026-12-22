@@ -8,7 +8,7 @@ import io
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from modules.valuations.fair_value import plain
+from modules.valuations.fair_value import out_of_range, plain
 
 from . import engine
 from .engine import CalcError
@@ -26,6 +26,8 @@ def dec(value, field: str) -> Decimal:
         raise CalcError(f"{field}: número inválido ({value!r}).") from None
     if not d.is_finite():
         raise CalcError(f"{field}: número inválido ({value!r}).")
+    if out_of_range(d):
+        raise CalcError(f"{field}: número fuera de rango.")
     return d
 
 
@@ -42,6 +44,13 @@ def _list(payload: dict, key: str, required=False) -> list | None:
     if not isinstance(v, list) or len(v) > MAX_LIST or (required and not v):
         raise CalcError(f"{key}: debe ser una lista de 1 a {MAX_LIST} elementos.")
     return v
+
+
+def _objects(payload: dict, key: str) -> list[dict]:
+    items = _list(payload, key, required=True)
+    if not all(isinstance(item, dict) for item in items):  # ignorar uno daría un resultado incompleto
+        raise CalcError(f"{key}: cada elemento debe ser un objeto con sus campos.")
+    return items
 
 
 def _date(raw, field: str) -> date:
@@ -101,7 +110,7 @@ def calculate(mode: str, p: dict) -> dict:
             dec(p.get("fx_end"), "fx_end"),
         )
     elif mode == "twr":
-        subs = _list(p, "subperiods", required=True)
+        subs = _objects(p, "subperiods")
         res = engine.twr(
             [
                 {
@@ -110,14 +119,13 @@ def calculate(mode: str, p: dict) -> dict:
                     "flow": dec(s.get("flow", 0), "flow"),
                 }
                 for s in subs
-                if isinstance(s, dict)
             ]
         )
     elif mode == "dividends":
-        divs = _list(p, "dividends", required=True)
+        divs = _objects(p, "dividends")
         res = engine.dividend_total_return(
             dec(p.get("shares"), "shares"), dec(p.get("start_price"), "start_price"), dec(p.get("end_price"), "end_price"),
-            [{"per_share": dec(d.get("per_share"), "per_share"), "reinvest_price": dec(d.get("reinvest_price"), "reinvest_price")} for d in divs if isinstance(d, dict)],
+            [{"per_share": dec(d.get("per_share"), "per_share"), "reinvest_price": dec(d.get("reinvest_price"), "reinvest_price")} for d in divs],
             _opt(p, "withholding", Decimal(0)),
         )  # fmt: skip
     else:

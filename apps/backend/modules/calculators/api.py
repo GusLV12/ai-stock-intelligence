@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 from .engine import CalcError
 from .service import MODES, calculate, target_buy_price, to_csv
 
-INPUT_ERRORS = (CalcError, TypeError, ValueError, KeyError, AttributeError)
+INPUT_ERRORS = (CalcError, TypeError, ValueError, KeyError, AttributeError, ArithmeticError)
 
 
 def _respond(request, compute):

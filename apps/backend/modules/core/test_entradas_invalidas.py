@@ -100,3 +100,25 @@ def test_precio_por_instrumento_invalido(client, value):
 def test_escenarios_con_tipos_inesperados(client, value):
     res = client.post("/api/v1/portfolio/scenarios", {"shocks": value}, format="json")
     assert 400 <= res.status_code < 500
+
+
+@pytest.mark.parametrize("big,small", [("1e999999", "1e-999999"), ("1e18", "1e-12")])
+def test_numeros_desmesurados_no_dan_error_interno(client, big, small):
+    dcf = {"fcff_base": big, "wacc": "0.10", "terminal_growth": "0.02", "years": 5, "net_debt": 0, "diluted_shares": small}  # fmt: skip
+    cases = [
+        ("calculators/cagr", {"mode": "historical", "initial": small, "final": big, "years": 1}),
+        (
+            "calculators/cagr",
+            {"mode": "historical", "initial": small, "final": big, "start_date": "2026-01-01", "end_date": "2026-01-02"},
+        ),
+        ("calculators/target-buy-price", {"future_value": big, "years": 50, "target_return": "-0.4"}),
+        ("valuations/dcf", {**dcf, "growth": "4"}),
+        (
+            "valuations/fair-value/preview",
+            {"instrument_class": "STOCK", "market_price": small, "dcf": {**dcf, "growth": "4"}},
+        ),
+        ("valuations/reverse-dcf", {**dcf, "price": big}),
+    ]  # fmt: skip
+    for path, body in cases:
+        res = client.post(f"/api/v1/{path}", body, format="json")
+        assert res.status_code < 500, (path, res.status_code)

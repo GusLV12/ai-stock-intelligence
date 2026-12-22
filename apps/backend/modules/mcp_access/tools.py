@@ -203,7 +203,7 @@ def tax_year_summary(cred, year: int) -> dict:
     }
 
 
-CALC_ERRORS = (CalcError, TypeError, ValueError, KeyError, AttributeError)
+CALC_ERRORS = (CalcError, TypeError, ValueError, KeyError, AttributeError, ArithmeticError)
 
 
 def calculate_cagr(cred, mode: str, params: dict) -> dict:

@@ -98,7 +98,7 @@ def test_entradas_invalidas_dan_400(client, body, msg):
 
 def test_error_de_formato_no_filtra_detalles(client):
     r = cagr(client, {"mode": "twr", "subperiods": [5]})
-    assert r.status_code == 400 or r.status_code == 200
+    assert r.status_code == 400 and "subperiods" in str(r.json())  # no se ignora lo que no se entiende
     r = cagr(client, {"mode": "historical", "initial": [1], "final": 2, "years": 1})
     assert r.status_code == 400 and "Traceback" not in str(r.json())
 
@@ -127,3 +127,12 @@ def test_csv_neutraliza_formulas(client):
 def test_requiere_autenticacion(db):
     for url in ("cagr", "target-buy-price"):
         assert APIClient().post(f"/api/v1/calculators/{url}", {}, format="json").status_code in (401, 403)
+
+
+def test_dividendos_negativos_o_ilegibles_se_rechazan(client):
+    base = {"buy_price": 10, "fundamental_initial": 1, "growth": 0, "years": 2, "exit_multiple": 10}
+    assert cagr(client, {"mode": "projected", **base, "dividends_per_share": [-5, 1]}).status_code == 400
+    bad = {"mode": "dividends", "shares": 1, "start_price": 1, "end_price": 1, "dividends": ["x"]}
+    assert cagr(client, bad).status_code == 400
+    target = {"future_value": 10, "years": 2, "target_return": "0.1", "dividends_per_share": [-50, 1]}
+    assert client.post("/api/v1/calculators/target-buy-price", target, format="json").status_code == 400
