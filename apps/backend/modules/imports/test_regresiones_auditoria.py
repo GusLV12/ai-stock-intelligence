@@ -75,6 +75,28 @@ def test_a2_lo_que_no_concilia_queda_pendiente_y_se_puede_volver_a_cargar(accoun
     assert again.id != batch.id and [r.status for r in again.rows.all()] == ["DISCREPANCY"]
 
 
+def test_dos_meses_de_un_mismo_periodo_se_suben_juntos_aunque_uno_ya_se_cargara(account):  # noqa: F811
+    aaa, bbb = instrument("AAA"), instrument("BBB")
+    opening(account, aaa, 2)
+    end = datetime(2026, 12, 12, 20, tzinfo=UTC)
+    estimated_buy(account, aaa, "3", end)  # se compró en los dos meses
+    estimated_buy(account, bbb, "4", end)  # solo en noviembre
+    nov = doc("nov", "statement", [stmt("BUY", "AAA", "1", "10", "10", date="2026-11-24"),
+                                   stmt("BUY", "BBB", "4", "10", "40", date="2026-11-24")])  # fmt: skip
+    dic = doc("dic", "statement", [stmt("BUY", "AAA", "2", "11", "22", date="2026-12-03")])
+
+    solo_nov = run(account, [nov])
+    aviso = solo_nov.rows.get(status="DISCREPANCY")
+    assert aviso.normalized["ticker"] == "AAA" and "también los que ya cargaste" in aviso.errors[0]
+    assert confirm_import(solo_nov)["replaced"] == 1
+    assert confirm_import(run(account, [dic], "dic"))["created"] == 0  # diciembre solo no basta
+
+    juntos = confirm_import(run(account, [nov, dic], "dos"))
+    assert (juntos["created"], juntos["replaced"], juntos["skipped_duplicates"]) == (2, 1, 1)
+    assert not Transaction.objects.filter(origin="SNAPSHOT", status="CONFIRMED").exists()
+    assert (get_position(account, aaa).quantity, get_position(account, bbb).quantity) == (5, 4)
+
+
 def test_a4_mismo_dia_y_cantidad_con_distinto_precio_son_dos_operaciones():
     docs = [
         doc("a", "confirmation", [conf("BUY", "AAA", "1", "10")]),

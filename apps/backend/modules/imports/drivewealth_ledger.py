@@ -392,7 +392,8 @@ def _match_periods(pending, estimated, synced, verdict) -> tuple[set[int], set[s
             continue
         message = (
             f"No concilia con lo estimado del periodo que termina el {end.date()} (PDF {_plain(net_pdf)} "
-            f"vs reporte {_plain(net_est)}). Queda pendiente: carga el resto de los PDF."
+            f"vs reporte {_plain(net_est)}). Queda pendiente: sube juntos todos los PDF "
+            "de ese periodo, también los que ya cargaste."
         )
         for e in inside:
             verdict[e["reference"]] = ("DISCREPANCY", message, [])
