@@ -47,9 +47,9 @@ export function fibLevels([start, end]) {
   return FIB_RATIOS.map((ratio) => ({ ratio, price: to - (to - from) * ratio }));
 }
 
-export const DRAWING_NAMES = { horizontal: "Nivel", fib: "Fibonacci", trend: "Tendencia", ray: "Rayo", channel: "Canal" };
+export const DRAWING_NAMES = { horizontal: "Nivel", fib: "Fibonacci", trend: "Tendencia", ray: "Rayo", channel: "Canal", projection: "Proyección", brush: "Pincel" };
 /** Puntos que pide cada dibujo. */
-export const pointsFor = (kind) => ({ horizontal: 1, note: 1, text: 1, channel: 3 }[kind] ?? 2);
+export const pointsFor = (kind) => ({ horizontal: 1, note: 1, text: 1, channel: 3, projection: 3 }[kind] ?? 2);
 
 /**
  * Segmentos de un rayo o de un canal, medidos en velas (como los dibuja el gráfico). El rayo sigue la misma
@@ -66,6 +66,97 @@ export function drawingSegments({ kind, points }, candles) {
   const segment = (from, to, shift = 0) => [from, to].map((i) => ({ time: candles[i].time, value: value(i) + shift }));
   if (kind === "ray") return [segment(a.i, candles.length - 1)];
   return [segment(a.i, b.i), segment(a.i, b.i, c.price - value(c.i))];
+}
+
+/** Fechas de las velas que aún no existen: días hábiles, semanas o fines de mes. No descuenta festivos. */
+function futureTimes(last, count, interval) {
+  const [year, month] = last.split("-").map(Number);
+  const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+  if (interval === "m") return Array.from({ length: count }, (_, i) => iso(Date.UTC(year, month + 1 + i, 0)));
+  const out = [];
+  for (let t = Date.parse(last); out.length < count;) {
+    t += (interval === "w" ? 7 : 1) * 86_400_000;
+    if (interval === "w" || new Date(t).getUTCDay() % 6) out.push(iso(t));
+  }
+  return out;
+}
+
+/**
+ * Movimiento medido: el cambio entre los dos primeros puntos, repetido desde el tercero en las mismas velas.
+ * `ahead` son las velas futuras que ocupa. Es un escenario hipotético, no una predicción.
+ */
+export function projectionPath({ points }, candles, interval = "d") {
+  const snap = snapper(candles);
+  const index = new Map((candles ?? []).map((c, i) => [c.time, i]));
+  const at = points.map((point) => index.get(snap(point.time)));
+  if (at.some((i) => i === undefined) || at[0] === at[1]) return null;
+  const [from, to, start] = points.map((point) => Number(point.price));
+  const bars = at[1] - at[0];
+  const last = candles.length - 1;
+  const ahead = Math.max(0, at[2] + bars - last);
+  const future = futureTimes(candles[last].time, ahead, interval);
+  // Cada vela lleva su punto: sin ellas el gráfico juntaría las fechas que faltan.
+  const path = Array.from({ length: bars + 1 }, (_, n) => {
+    const i = at[2] + n;
+    return { time: i <= last ? candles[i].time : future[i - last - 1], value: start + ((to - from) * n) / bars };
+  });
+  return { move: [{ time: candles[at[0]].time, value: from }, { time: candles[at[1]].time, value: to }], path, bars, ahead };
+}
+
+export function describeProjection(drawing, candles, interval) {
+  const p = projectionPath(drawing, candles, interval);
+  if (!p) return null;
+  const change = p.move[1].value - p.move[0].value;
+  const end = p.path[p.path.length - 1];
+  return `Proyección: repetir el cambio de ${change < 0 ? "−" : "+"}${fmtPrice(Math.abs(change))} en ${p.bars} ${p.bars === 1 ? "vela" : "velas"} desde ${fmtPrice(p.path[0].value)} llevaría a ${fmtPrice(end.value)} hacia el ${fmtDay(end.time)}. Es un escenario hipotético, no una predicción.`;
+}
+
+/** Trazo a mano alzada. Va en su propia capa porque puede volver atrás, algo que una serie del gráfico no admite. */
+export class BrushStroke {
+  constructor(points, color) {
+    this.points = points;
+    this.color = color;
+    this.views = [{ renderer: () => ({ draw: (target) => this.draw(target) }) }];
+  }
+
+  attached({ chart, series, requestUpdate }) {
+    this.chart = chart;
+    this.series = series;
+    this.requestUpdate = requestUpdate;
+  }
+
+  paneViews() { return this.views; }
+
+  add(point) {
+    this.points.push(point);
+    this.requestUpdate?.();
+  }
+
+  draw(target) {
+    const scale = this.chart.timeScale();
+    const at = this.points
+      .map((point) => [scale.timeToCoordinate(point.time), this.series.priceToCoordinate(Number(point.price))])
+      .filter(([x, y]) => x != null && y != null);
+    if (at.length < 2) return;
+    target.useMediaCoordinateSpace(({ context }) => {
+      context.strokeStyle = this.color;
+      context.lineWidth = 2;
+      context.lineJoin = "round";
+      context.lineCap = "round";
+      context.beginPath();
+      context.moveTo(...at[0]);
+      for (const point of at.slice(1)) context.lineTo(...point);
+      context.stroke();
+    });
+  }
+}
+
+export const MAX_BRUSH_POINTS = 300; // el mismo tope que valida el servidor
+/** Un trazo muy largo se aligera de forma pareja y conserva sus extremos. */
+export function thinStroke(points) {
+  if (points.length <= MAX_BRUSH_POINTS) return points;
+  const step = (points.length - 1) / (MAX_BRUSH_POINTS - 1);
+  return Array.from({ length: MAX_BRUSH_POINTS }, (_, i) => points[Math.round(i * step)]);
 }
 
 /** Del primer punto elegido al segundo: cambio de precio, porcentaje, velas y días naturales. */

@@ -43,6 +43,8 @@ class ChartDrawing(models.Model):
             ("fib", "Fibonacci"),
             ("ray", "Rayo"),
             ("channel", "Canal"),
+            ("projection", "Proyección"),
+            ("brush", "Pincel"),
             ("note", "Nota"),
             ("text", "Texto"),
         ],

@@ -241,3 +241,50 @@ test("rayo, canal paralelo e indicadores nuevos se dibujan y se guardan", async 
   }
   expect(errors).toEqual([]);
 });
+
+test("la proyección se rotula como escenario y el pincel guarda el trazo", async ({ page }, testInfo) => {
+  const errors = watchErrors(page);
+  await page.goto("/tecnico");
+  const chart = page.getByRole("img", { name: "Gráfica de precios con indicadores" });
+  await expect(chart).toBeVisible();
+  await page.getByText(/dibujos personales/).click();
+  await page.getByRole("button", { name: "Proyección", exact: true }).click();
+  await chart.click({ position: { x: 150, y: 120 } });
+  await expect(page.getByText("Selecciona el segundo punto en otra fecha.")).toBeVisible();
+  await page.waitForTimeout(600); // el gráfico descarta un segundo clic a menos de 500 ms (doble clic)
+  await chart.click({ position: { x: 300, y: 60 } });
+  await expect(page.getByText("Selecciona desde dónde se repetiría el movimiento.")).toBeVisible();
+  await page.waitForTimeout(600);
+  await chart.click({ position: { x: 500, y: 90 } });
+  await expect(page.getByRole("button", { name: /^Proyección: .+→.+→/ })).toBeVisible();
+  await expect(page.getByText(/^Proyección: repetir el cambio de \+.+escenario hipotético, no una predicción\.$/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Pincel", exact: true }).click();
+  await chart.evaluate((node) => node.scrollIntoView({ block: "start" })); // el ratón no desplaza la página por sí solo
+  const box = await chart.boundingBox();
+  const stroke = async (points) => {
+    await page.mouse.move(box.x + points[0][0], box.y + points[0][1]);
+    await page.mouse.down();
+    for (const [x, y] of points.slice(1)) await page.mouse.move(box.x + x, box.y + y, { steps: 6 });
+    await page.mouse.up();
+  };
+  await stroke([[200, 100]]);
+  await expect(page.getByText("El trazo es muy corto", { exact: false })).toBeVisible();
+  const saved = page.waitForResponse((r) => r.url().includes("/technical/drawings") && r.request().method() === "POST");
+  await stroke([[200, 100], [300, 60], [250, 150]]); // vuelve atrás: el trazo conserva su orden
+  const { points } = await (await saved).json();
+  const times = points.map((p) => p.time);
+  expect(points.length).toBeGreaterThan(5);
+  expect(times).not.toEqual([...times].sort());
+  await expect(page.getByRole("button", { name: /^Pincel: trazo del/ })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("proyeccion.png"), fullPage: true });
+  for (const name of ["Semanales", "Mensuales", "Diarias"]) {
+    await page.getByRole("button", { name }).click();
+    await expect(chart).toBeVisible();
+  }
+  for (let left = 2; left > 0; left -= 1) {
+    await page.getByRole("button", { name: /Eliminar dibujo/ }).first().click();
+    await expect(page.getByRole("button", { name: /Eliminar dibujo/ })).toHaveCount(left - 1);
+  }
+  expect(errors).toEqual([]);
+});

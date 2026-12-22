@@ -134,6 +134,9 @@ class ExplorerView(APIView):
         )
 
 
+MAX_BRUSH_POINTS = 300
+
+
 class PointSerializer(serializers.Serializer):
     time = serializers.DateField()
     price = serializers.DecimalField(max_digits=24, decimal_places=8, min_value=Decimal("0.00000001"))
@@ -158,18 +161,36 @@ class DrawingSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"text": "Escribe el texto."})
         if kind not in ("note", "text"):
             attrs["text"] = ""
-        if len(points) != {"trend": 2, "fib": 2, "ray": 2, "channel": 3}.get(kind, 1):
+        if kind == "brush":
+            if not 2 <= len(points) <= MAX_BRUSH_POINTS:
+                raise serializers.ValidationError(
+                    {"points": f"Un trazo necesita entre 2 y {MAX_BRUSH_POINTS} puntos."}
+                )
+            # a mano alzada: vale volver atrás o quedarse en el mismo día, así que se guarda en el orden del trazo
+            attrs["points"] = [{"time": p["time"].isoformat(), "price": str(p["price"])} for p in points]
+            return attrs
+        if len(points) != {"trend": 2, "fib": 2, "ray": 2, "channel": 3, "projection": 3}.get(kind, 1):
             raise serializers.ValidationError(
                 {
                     "points": "Se necesita un punto para un nivel, una nota o un texto, dos para una línea, un rayo o "
-                    "Fibonacci, y tres para un canal."
+                    "Fibonacci, y tres para un canal o una proyección."
                 }
             )
         if len(points) >= 2 and points[0]["time"] == points[1]["time"]:
             raise serializers.ValidationError({"points": "Los puntos deben tener fechas distintas."})
+        if kind == "projection":
+            start, end = sorted(points[:2], key=lambda p: p["time"])
+            if points[2]["time"] < end["time"]:
+                raise serializers.ValidationError(
+                    {"points": "La proyección empieza en el final del movimiento o después."}
+                )
+            if points[2]["price"] + end["price"] - start["price"] <= 0:
+                raise serializers.ValidationError(
+                    {"points": "Repetir ese movimiento daría un precio de cero o menos."}
+                )
         attrs["points"] = [
             {"time": p["time"].isoformat(), "price": str(p["price"])}
-            # el tercer punto de un canal fija la paralela: no se ordena con los de la línea base
+            # el tercer punto (paralela del canal, arranque de la proyección) va aparte: no se ordena con los de la línea base
             for p in [*sorted(points[:2], key=lambda p: p["time"]), *points[2:]]
         ]
         return attrs

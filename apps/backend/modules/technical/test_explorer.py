@@ -119,3 +119,35 @@ def test_rayo_y_canal_guardan_sus_puntos(world):
     assert [x["time"] for x in canal.json()["points"]] == ["2025-01-01", "2025-02-01", "2025-01-10"]
     assert post("channel", p).status_code == 400
     assert post("channel", [p[0], p[0], third]).status_code == 400
+
+
+def test_proyeccion_y_pincel_validan_sus_puntos(world):
+    user, instruments = world
+    client = client_for(user)
+
+    def post(kind, points):
+        return client.post(
+            "/api/v1/technical/drawings",
+            {"instrument_id": instruments["AAA"].id, "kind": kind, "points": points},
+            format="json",
+        )
+
+    def p(day, price):
+        return {"time": f"2025-{day}", "price": price}
+
+    # los dos del movimiento se ordenan; el arranque queda al final
+    ok = post("projection", [p("02-01", "120"), p("01-01", "100"), p("02-10", "110")])
+    assert ok.status_code == 201, ok.data
+    assert [x["time"] for x in ok.json()["points"]] == ["2025-01-01", "2025-02-01", "2025-02-10"]
+    assert post("projection", [p("01-01", "100"), p("02-01", "120")]).status_code == 400
+    assert post("projection", [p("01-01", "100"), p("02-01", "120"), p("01-20", "110")]).status_code == 400
+    # 50 + (20 - 100) < 0: no hay precio que dibujar
+    assert post("projection", [p("01-01", "100"), p("02-01", "20"), p("02-10", "50")]).status_code == 400
+
+    # el trazo conserva su orden aunque vuelva atrás o repita día
+    stroke = [p("02-01", "120"), p("01-15", "118"), p("01-15", "117")]
+    saved = post("brush", stroke)
+    assert saved.status_code == 201, saved.data
+    assert [x["time"] for x in saved.json()["points"]] == ["2025-02-01", "2025-01-15", "2025-01-15"]
+    assert post("brush", stroke[:1]).status_code == 400
+    assert post("brush", stroke * 101).status_code == 400
