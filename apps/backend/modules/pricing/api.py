@@ -96,7 +96,9 @@ class PricesView(APIView):
             mp, created = record_price(ins, price, MANUAL, when)
         except PricingError as exc:
             raise serializers.ValidationError({"detail": str(exc)}) from exc
-        return Response(_price_data(ins.id, mp), status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+        return Response(
+            _price_data(ins.id, mp), status=status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        )
 
 
 class FxView(APIView):

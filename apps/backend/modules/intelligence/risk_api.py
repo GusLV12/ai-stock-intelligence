@@ -20,7 +20,9 @@ def _series_for(instrument_ids, since):
     """Cierres desde `since`, uniendo las mismas tablas que la pantalla Técnico. Aquí, entre proveedores al día,
     gana el de historial más largo: la ventana no se acorta. Devuelve las series y los proveedores usados."""
     series, providers = {}, set()
-    for ins_id, (bars, provider) in _bulk_bars_for(instrument_ids, MAX_WINDOW, prefer_technical=False).items():
+    for ins_id, (bars, provider) in _bulk_bars_for(
+        instrument_ids, MAX_WINDOW, prefer_technical=False
+    ).items():
         rows = [(bar["date"], bar["close"]) for bar in bars if bar["date"] >= since]
         if rows:
             series[ins_id] = rows
@@ -37,8 +39,14 @@ def risk_report(user, window: int, account_ids=None) -> dict:
     holdings = [h for h in loaded["holdings"] if h.value_base is not None]
     total = sum((h.value_base for h in holdings), Decimal(0))
     if total <= 0:
-        return plain({"evaluable": False, "note": "Sin posiciones valoradas: no hay riesgo que calcular.",
-                      "provenance": loaded["provenance"], "fx": loaded["fx"]})
+        return plain(
+            {
+                "evaluable": False,
+                "note": "Sin posiciones valoradas: no hay riesgo que calcular.",
+                "provenance": loaded["provenance"],
+                "fx": loaded["fx"],
+            }
+        )
     by_instrument = {h.instrument_id: h for h in holdings if h.instrument_id}
     ticker_ids = defaultdict(set)
     for h in holdings:
@@ -54,7 +62,9 @@ def risk_report(user, window: int, account_ids=None) -> dict:
     weights = {ticker: float(value / total) for ticker, value in totals.items()}
     result = risk.analyze(series, weights)
     if ambiguous:
-        result["warnings"].append("Símbolos ambiguos excluidos del riesgo: " + ", ".join(sorted(ambiguous)) + ".")
+        result["warnings"].append(
+            "Símbolos ambiguos excluidos del riesgo: " + ", ".join(sorted(ambiguous)) + "."
+        )
     no_history = sorted(h.ticker for h in holdings if h.asset_class != "CASH" and h.ticker not in series)
     if no_history:
         result["warnings"].append(

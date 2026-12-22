@@ -222,7 +222,12 @@ def test_objetivo_cero_con_ventas_no_deja_residuo(db):
     make("AAA")
     snap = PositionSnapshot.objects.create(account=acc, file_sha256="c" * 64, as_of=NOW)
     SnapshotLine.objects.create(  # el reporte redondea el valor a centavos: 1.23456789 × 10 = 12.3456789
-        snapshot=snap, ticker="AAA", quantity=D("1.23456789"), market_price=D(10), market_value=D("12.34"), raw={}
+        snapshot=snap,
+        ticker="AAA",
+        quantity=D("1.23456789"),
+        market_price=D(10),
+        market_value=D("12.34"),
+        raw={},
     )
     res = propose(load_holdings(user)["holdings"], {"AAA": D(0)}, allow_sells=True)
     assert trades(res)["AAA"]["shares"] == D("1.23456789")

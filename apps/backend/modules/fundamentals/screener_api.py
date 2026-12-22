@@ -106,7 +106,10 @@ class RunDetailView(APIView):
             resp["Content-Disposition"] = f'attachment; filename="screener-{run.id}.csv"'
             return resp
         if fmt == "xlsx":
-            resp = HttpResponse(make_xlsx(xlsx_rows(run.results), "Resultados"), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            resp = HttpResponse(
+                make_xlsx(xlsx_rows(run.results), "Resultados"),
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
             resp["Content-Disposition"] = f'attachment; filename="screener-{run.id}.xlsx"'
             return resp
         if fmt != "json":

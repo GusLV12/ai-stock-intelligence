@@ -108,14 +108,24 @@ def test_vista_previa_no_guarda_y_coincide_con_instantanea(client):
     assert all(saved.json()[key] == value for key, value in preview.json().items())
     assert post(client, "fair-value/preview", {**body, "dcf": {**DCF, "wacc": "0"}}).status_code == 400
     assert Valuation.objects.count() == 1
-    assert APIClient().post("/api/v1/valuations/fair-value/preview", body, format="json").status_code in (401, 403)
+    assert APIClient().post("/api/v1/valuations/fair-value/preview", body, format="json").status_code in (
+        401,
+        403,
+    )
 
 
 def test_precio_registrado_rechaza_moneda_y_observacion_distintas(client):
     ins = Instrument.objects.create(asset_class="STOCK", name="AAA")
     moment = datetime(2026, 11, 13, tzinfo=UTC)
     record_price(ins, D(80), "MANUAL", moment)
-    body = {"instrument": ins.id, "dcf": DCF, "currency": "USD", "expected_price_observed_at": moment.isoformat(), "expected_market_price": "80", "expected_price_provider": "MANUAL"}
+    body = {
+        "instrument": ins.id,
+        "dcf": DCF,
+        "currency": "USD",
+        "expected_price_observed_at": moment.isoformat(),
+        "expected_market_price": "80",
+        "expected_price_provider": "MANUAL",
+    }
     preview = post(client, "fair-value/preview", body)
     assert preview.status_code == 200 and preview.json()["price_source"]["provider"] == "MANUAL"
     assert post(client, "fair-value", {**body, "currency": "MXN"}).status_code == 400

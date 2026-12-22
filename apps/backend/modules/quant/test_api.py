@@ -304,9 +304,13 @@ def test_el_resumen_cuenta_las_mismas_velas_que_usa_el_experimento(ctx):
     ids = list(QuantUniverseMember.objects.values_list("instrument_id", flat=True))
     other = DailyClose.objects.filter(instrument_id=ids[0]).order_by("-date")[:40]
     DailyClose.objects.bulk_create(
-        DailyClose(instrument_id=ids[0], date=r.date, close=r.close, currency=r.currency, provider="OTRO") for r in other
+        DailyClose(instrument_id=ids[0], date=r.date, close=r.close, currency=r.currency, provider="OTRO")
+        for r in other
     )
     DailyClose.objects.filter(instrument_id=ids[1]).order_by("date").last().delete()
     series, tickers = services.load_series(instrument_ids=ids)
-    expected = [{"instrument": i, "ticker": tickers[i], "bars": len(b), "last": b[-1]["date"]} for i, b in sorted(series.items())]
+    expected = [
+        {"instrument": i, "ticker": tickers[i], "bars": len(b), "last": b[-1]["date"]}
+        for i, b in sorted(series.items())
+    ]
     assert services.series_summary(ids) == expected

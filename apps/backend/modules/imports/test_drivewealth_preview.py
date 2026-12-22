@@ -180,4 +180,6 @@ def test_un_dividendo_revertido_se_avisa_y_no_se_suma_como_ingreso():
 """
     data = parse_activity_text([page])
     assert data["rows"] == []
-    assert [w["reason"] for w in data["warnings"]] == ["Dividendo o retención revertidos: captúralos a mano"] * 2
+    assert [w["reason"] for w in data["warnings"]] == [
+        "Dividendo o retención revertidos: captúralos a mano"
+    ] * 2

@@ -15,7 +15,10 @@ def test_una_emisora_nueva_del_reporte_recibe_su_clase():
     assert create_instrument_for("SAP").asset_class == "ADR"
     assert create_instrument_for("VOO").asset_class == "ETF"
     assert create_instrument_for("AAA").asset_class == "STOCK"
-    assert {t: i.asset_class for t, i in ensure_universe(["TSM", "KO"]).items()} == {"TSM": "ADR", "KO": "STOCK"}
+    assert {t: i.asset_class for t, i in ensure_universe(["TSM", "KO"]).items()} == {
+        "TSM": "ADR",
+        "KO": "STOCK",
+    }
     assert asset_class_for(" tsm ") == "ADR" and asset_class_for("ASML") == asset_class_for("NU") == "STOCK"
 
 

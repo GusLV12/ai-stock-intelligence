@@ -187,8 +187,12 @@ def test_api_sin_posiciones_y_autenticacion(world):
 
 def test_las_posiciones_usan_el_precio_posterior_al_reporte_como_el_portafolio(world):
     acc = InvestmentAccount.objects.get(owner=world)
-    snap = PositionSnapshot.objects.create(account=acc, file_sha256="b" * 64, as_of=NOW + timedelta(seconds=1))
-    SnapshotLine.objects.create(snapshot=snap, ticker="AAA", quantity=D(6), market_price=D(100), market_value=D(600), raw={})
+    snap = PositionSnapshot.objects.create(
+        account=acc, file_sha256="b" * 64, as_of=NOW + timedelta(seconds=1)
+    )
+    SnapshotLine.objects.create(
+        snapshot=snap, ticker="AAA", quantity=D(6), market_price=D(100), market_value=D(600), raw={}
+    )
     ins = InstrumentIdentifier.objects.get(kind="TICKER", value="AAA").instrument
     record_price(ins, D(110), "MANUAL", NOW + timedelta(seconds=2))
     aaa = next(h for h in H(world) if h.ticker == "AAA")
@@ -199,7 +203,13 @@ def test_el_tipo_de_cambio_no_cambia_en_pesos_lo_que_ya_esta_en_pesos(world):
     acc = InvestmentAccount.objects.create(owner=world, name="MP", broker="MERCADO_PAGO")
     ins = make("PESO")
     Instrument.objects.filter(pk=ins.pk).update(currency="MXN")
-    record_buy(account=acc, instrument=Instrument.objects.get(pk=ins.pk), quantity=D(10), price=D(100), executed_at=T0)
+    record_buy(
+        account=acc,
+        instrument=Instrument.objects.get(pk=ins.pk),
+        quantity=D(10),
+        price=D(100),
+        executed_at=T0,
+    )
     record_price(Instrument.objects.get(pk=ins.pk), D(100), "MANUAL", NOW)  # 1000 MXN = 50 USD
     res = simulate(H(world), [], fx_pct=D(25), fx_rate=D(20))
     peso = pos(res)["PESO"]

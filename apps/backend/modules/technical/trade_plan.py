@@ -59,8 +59,12 @@ def evaluate(
 
     q = Decimal(1).scaleb(-shares_scale)
     # Las comisiones salen del mismo presupuesto y del mismo capital: se descuentan antes de dimensionar.
-    shares_by_risk = (max(budget - 2 * commission_per_trade, ZERO) / eff_risk_ps).quantize(q, rounding=ROUND_DOWN)
-    shares_by_capital = (max(capital - commission_per_trade, ZERO) / eff_entry).quantize(q, rounding=ROUND_DOWN)
+    shares_by_risk = (max(budget - 2 * commission_per_trade, ZERO) / eff_risk_ps).quantize(
+        q, rounding=ROUND_DOWN
+    )
+    shares_by_capital = (max(capital - commission_per_trade, ZERO) / eff_entry).quantize(
+        q, rounding=ROUND_DOWN
+    )
     shares = min(shares_by_risk, shares_by_capital)
     limited_by = "capital" if shares_by_capital < shares_by_risk else "riesgo"
     position_value = shares * entry

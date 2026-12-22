@@ -213,7 +213,11 @@ def test_plan_entradas_invalidas(kw, msg):
 
 def test_la_comision_reduce_el_tamano_en_lugar_de_bloquear_el_plan():
     r = evaluate(D(100), D(90), D(130), D(10000), commission_per_trade=D(5))
-    assert (r["verdict"], r["shares"], r["risk_total"]) == ("PASS", D(9), D(100))  # 9×10 + 2×5 = 1 % de 10 000
+    assert (r["verdict"], r["shares"], r["risk_total"]) == (
+        "PASS",
+        D(9),
+        D(100),
+    )  # 9×10 + 2×5 = 1 % de 10 000
     caro = evaluate(D(100), D(90), D(130), D(10000), commission_per_trade=D(60))
     assert caro["shares"] == 0 and "size" in caro["blocked_by"]
 

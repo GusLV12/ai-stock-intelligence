@@ -22,13 +22,30 @@ class ImportView(APIView):
     def get(self, request):
         if request.query_params.get("format") != "xlsx":
             raise serializers.ValidationError({"format": "Usa xlsx para descargar la plantilla."})
-        example = {"ticker": "AAA", "fiscal_year": 2025, "period_end": "2025-12-31",
-                   "published_at": "2026-02-20", "currency": "USD", "revenue": 1200,
-                   "gross_profit": 400, "net_income": 100, "cfo": 150, "capex": 30,
-                   "total_assets": 1100, "current_assets": 500, "current_liabilities": 300,
-                   "long_term_debt": 250, "total_debt": 300, "cash": 80, "shares_outstanding": 100, "equity": 500}
+        example = {
+            "ticker": "AAA",
+            "fiscal_year": 2025,
+            "period_end": "2025-12-31",
+            "published_at": "2026-02-20",
+            "currency": "USD",
+            "revenue": 1200,
+            "gross_profit": 400,
+            "net_income": 100,
+            "cfo": 150,
+            "capex": 30,
+            "total_assets": 1100,
+            "current_assets": 500,
+            "current_liabilities": 300,
+            "long_term_debt": 250,
+            "total_debt": 300,
+            "cash": 80,
+            "shares_outstanding": 100,
+            "equity": 500,
+        }
         content = make_xlsx([CSV_COLUMNS, [example.get(col) for col in CSV_COLUMNS]], "Estados financieros")
-        response = HttpResponse(content, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        response = HttpResponse(
+            content, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
         response["Content-Disposition"] = 'attachment; filename="plantilla-estados-financieros.xlsx"'
         return response
 

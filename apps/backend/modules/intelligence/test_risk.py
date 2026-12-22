@@ -215,12 +215,20 @@ def test_riesgo_agrega_pesos_de_cuentas_repetidas(held, monkeypatch):
 
     user, instruments = held
     other = InvestmentAccount.objects.create(owner=user, name="Segunda", broker="GBM_USA")
-    record_buy(account=other, instrument=instruments["AAA"], quantity=D(2), price=D(100), executed_at=datetime(2026, 1, 1, tzinfo=UTC))
+    record_buy(
+        account=other,
+        instrument=instruments["AAA"],
+        quantity=D(2),
+        price=D(100),
+        executed_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
     captured = {}
     monkeypatch.setattr(risk_api, "_series_for", lambda *args: ({}, []))
+
     def analyze(series, weights):
         captured.update(weights)
         return {"assets": {}, "warnings": []}
+
     monkeypatch.setattr(risk_api.risk, "analyze", analyze)
     risk_api.risk_report(user, 365)
     assert captured["AAA"] == pytest.approx(0.6)
@@ -285,7 +293,9 @@ def test_el_riesgo_usa_las_velas_recientes_de_tecnico(held):
     ins = InstrumentIdentifier.objects.get(kind="TICKER", value="AAA").instrument
     today = date.today()
     rows = lambda model, days: model.objects.bulk_create(
-        model(instrument=ins, date=today - timedelta(days=d), close=D(100 + d % 7), currency="USD", provider="P")
+        model(
+            instrument=ins, date=today - timedelta(days=d), close=D(100 + d % 7), currency="USD", provider="P"
+        )
         for d in days
     )
     rows(DailyClose, range(40, 120))
@@ -301,7 +311,13 @@ def test_el_riesgo_no_acorta_la_ventana_por_un_proveedor_con_poco_historial(held
     today = date.today()
     for model, provider, days in ((DailyClose, "LARGO", 200), (TechnicalClose, "CORTO", 40)):
         model.objects.bulk_create(
-            model(instrument=ins, date=today - timedelta(days=d), close=D(100 + d % 7), currency="USD", provider=provider)
+            model(
+                instrument=ins,
+                date=today - timedelta(days=d),
+                close=D(100 + d % 7),
+                currency="USD",
+                provider=provider,
+            )
             for d in range(days)
         )
     data = client_for(held[0]).get("/api/v1/portfolio/risk?window_days=365").json()

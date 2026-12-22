@@ -160,7 +160,9 @@ class DrawingSerializer(serializers.ModelSerializer):
             attrs["text"] = ""
         if len(points) != (2 if kind in ("trend", "fib") else 1):
             raise serializers.ValidationError(
-                {"points": "Se necesita un punto para un nivel, una nota o un texto, o dos para una línea o Fibonacci."}
+                {
+                    "points": "Se necesita un punto para un nivel, una nota o un texto, o dos para una línea o Fibonacci."
+                }
             )
         if len(points) == 2 and points[0]["time"] == points[1]["time"]:
             raise serializers.ValidationError({"points": "Los puntos deben tener fechas distintas."})

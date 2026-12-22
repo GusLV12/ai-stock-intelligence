@@ -237,7 +237,9 @@ def test_una_nota_suelta_en_una_hoja_sin_dimension_no_rompe_la_lectura():
         for name in source.namelist():
             data = source.read(name)
             if name.endswith("sheet1.xml"):
-                note = b'<row r="90"><c r="A90" t="inlineStr"><is><t>Nota al pie</t></is></c></row></sheetData>'
+                note = (
+                    b'<row r="90"><c r="A90" t="inlineStr"><is><t>Nota al pie</t></is></c></row></sheetData>'
+                )
                 data = re.sub(rb"<dimension[^>]*/>", b"", data).replace(b"</sheetData>", note)
             target.writestr(name, data)
     assert len(parse_portfolio_xlsx(out.getvalue())["lines"]) == 2

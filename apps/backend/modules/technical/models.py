@@ -36,7 +36,14 @@ class ChartDrawing(models.Model):
     )
     instrument = models.ForeignKey(Instrument, on_delete=models.CASCADE, related_name="chart_drawings")
     kind = models.CharField(
-        max_length=12, choices=[("horizontal", "Horizontal"), ("trend", "Tendencia"), ("fib", "Fibonacci"), ("note", "Nota"), ("text", "Texto")]
+        max_length=12,
+        choices=[
+            ("horizontal", "Horizontal"),
+            ("trend", "Tendencia"),
+            ("fib", "Fibonacci"),
+            ("note", "Nota"),
+            ("text", "Texto"),
+        ],
     )
     points = models.JSONField()
     text = models.CharField(max_length=280, blank=True)  # solo las notas: lo que pasó ese día
@@ -110,6 +117,12 @@ class PortfolioHistoryRun(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["user"], condition=models.Q(status="running"), name="one_active_technical_refresh"),
-            models.UniqueConstraint(fields=["user", "schedule_date"], condition=models.Q(schedule_date__isnull=False), name="one_scheduled_technical_refresh"),
+            models.UniqueConstraint(
+                fields=["user"], condition=models.Q(status="running"), name="one_active_technical_refresh"
+            ),
+            models.UniqueConstraint(
+                fields=["user", "schedule_date"],
+                condition=models.Q(schedule_date__isnull=False),
+                name="one_scheduled_technical_refresh",
+            ),
         ]

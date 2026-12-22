@@ -28,19 +28,37 @@ class Command(BaseCommand):
             return
         now = timezone.now().astimezone(NY)
         target = now.date() if now.hour >= 18 else now.date() - timedelta(days=1)
-        for user in get_user_model().objects.filter(investment_accounts__transactions__isnull=False).distinct():
+        for user in (
+            get_user_model().objects.filter(investment_accounts__transactions__isnull=False).distinct()
+        ):
             scheduled = PortfolioHistoryRun.objects.filter(user=user, schedule_date=target).first()
-            if scheduled and scheduled.status == "running" and scheduled.updated_at < timezone.now() - timedelta(minutes=30):
-                PortfolioHistoryRun.objects.filter(pk=scheduled.pk, status="running").update(status="interrupted")
+            if (
+                scheduled
+                and scheduled.status == "running"
+                and scheduled.updated_at < timezone.now() - timedelta(minutes=30)
+            ):
+                PortfolioHistoryRun.objects.filter(pk=scheduled.pk, status="running").update(
+                    status="interrupted"
+                )
                 scheduled.refresh_from_db()
-            retry_partial = scheduled and scheduled.status == "partial" and any(
-                row.get("status") == "error" and row.get("attempts", 1) < 3 for row in scheduled.results
-            ) and scheduled.updated_at < timezone.now() - timedelta(minutes=15)
+            retry_partial = (
+                scheduled
+                and scheduled.status == "partial"
+                and any(
+                    row.get("status") == "error" and row.get("attempts", 1) < 3 for row in scheduled.results
+                )
+                and scheduled.updated_at < timezone.now() - timedelta(minutes=15)
+            )
             if scheduled and (scheduled.status == "interrupted" or retry_partial):
                 try:
                     with transaction.atomic():
-                        resumed = PortfolioHistoryRun.objects.filter(pk=scheduled.pk, status=scheduled.status).update(
-                            status="running", finished_at=None, started_at=timezone.now(), updated_at=timezone.now()
+                        resumed = PortfolioHistoryRun.objects.filter(
+                            pk=scheduled.pk, status=scheduled.status
+                        ).update(
+                            status="running",
+                            finished_at=None,
+                            started_at=timezone.now(),
+                            updated_at=timezone.now(),
                         )
                 except IntegrityError:
                     resumed = 0

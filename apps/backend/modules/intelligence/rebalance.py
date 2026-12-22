@@ -48,13 +48,24 @@ def propose(
         if previous is None:
             by_ticker[h.ticker] = h
             continue
-        if (previous.instrument_id != h.instrument_id or previous.currency != h.currency
-                or previous.price != h.price or previous.value_base is None or h.value_base is None):
+        if (
+            previous.instrument_id != h.instrument_id
+            or previous.currency != h.currency
+            or previous.price != h.price
+            or previous.value_base is None
+            or h.value_base is None
+        ):
             raise RebalanceError(f"No se puede unificar {h.ticker}: hay identidades o precios incompatibles.")
-        by_ticker[h.ticker] = replace(previous, quantity=previous.quantity + h.quantity,
-                                      value=previous.value + h.value, value_base=previous.value_base + h.value_base)
+        by_ticker[h.ticker] = replace(
+            previous,
+            quantity=previous.quantity + h.quantity,
+            value=previous.value + h.value,
+            value_base=previous.value_base + h.value_base,
+        )
     if len(by_ticker) < sum(1 for h in holdings if h.asset_class != "CASH"):
-        warnings.append("Las posiciones de una misma emisora se agrupan entre cuentas; las operaciones no se asignan por cuenta.")
+        warnings.append(
+            "Las posiciones de una misma emisora se agrupan entre cuentas; las operaciones no se asignan por cuenta."
+        )
     cash_now = sum(
         (h.value_base for h in holdings if h.asset_class == "CASH" and h.value_base is not None), ZERO
     )
@@ -137,7 +148,9 @@ def propose(
     real_trades = sum(1 for x in trades if x["side"])
     cash_after = cash_now + contribution - spent + received - commission_per_trade * real_trades
     if cash_after < ZERO:
-        raise RebalanceError("Las comisiones superan el efectivo disponible; ajusta la comisión o la aportación.")
+        raise RebalanceError(
+            "Las comisiones superan el efectivo disponible; ajusta la comisión o la aportación."
+        )
     drifts = [abs(x["drift_after_pct"]) for x in trades if x["drift_after_pct"] is not None]
     return {
         "total_before_usd": total_now,

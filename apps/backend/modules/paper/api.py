@@ -137,13 +137,14 @@ class OrdersView(APIView):
         identifiers = list(
             InstrumentIdentifier.objects.filter(
                 kind="TICKER", value__iexact=str(data.get("ticker", "")).strip()
-            )
-            .select_related("instrument")
+            ).select_related("instrument")
         )
         if not identifiers:
             raise serializers.ValidationError({"ticker": "Emisora no encontrada."})
         if len({i.instrument_id for i in identifiers}) > 1:
-            raise serializers.ValidationError({"ticker": "La emisora es ambigua entre mercados; no se puede simular esta orden."})
+            raise serializers.ValidationError(
+                {"ticker": "La emisora es ambigua entre mercados; no se puede simular esta orden."}
+            )
         ident = identifiers[0]
         try:
             o = svc.place_order(

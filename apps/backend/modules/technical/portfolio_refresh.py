@@ -23,35 +23,52 @@ class RefreshCancelled(Exception):
 
 def create_run(user, source="manual", schedule_date=None):
     # Solo se recuperan trabajos que no han actualizado su progreso durante 30 minutos.
-    PortfolioHistoryRun.objects.filter(user=user, status="running", updated_at__lt=timezone.now() - timedelta(minutes=30)).update(
-        status="interrupted", finished_at=timezone.now()
-    )
+    PortfolioHistoryRun.objects.filter(
+        user=user, status="running", updated_at__lt=timezone.now() - timedelta(minutes=30)
+    ).update(status="interrupted", finished_at=timezone.now())
     try:
         with transaction.atomic():
-            return PortfolioHistoryRun.objects.create(user=user, source=source, schedule_date=schedule_date), True
+            return PortfolioHistoryRun.objects.create(
+                user=user, source=source, schedule_date=schedule_date
+            ), True
     except IntegrityError:
         return PortfolioHistoryRun.objects.filter(user=user, status="running").first(), False
 
 
 def _portfolio(user):
-    ids = {holding.instrument_id for holding in load_holdings(user)["holdings"] if holding.instrument_id is not None}
-    return list(Instrument.objects.filter(id__in=ids, asset_class__in=["STOCK", "ETF", "ADR"]).order_by("id").prefetch_related("identifiers"))
+    ids = {
+        holding.instrument_id
+        for holding in load_holdings(user)["holdings"]
+        if holding.instrument_id is not None
+    }
+    return list(
+        Instrument.objects.filter(id__in=ids, asset_class__in=["STOCK", "ETF", "ADR"])
+        .order_by("id")
+        .prefetch_related("identifiers")
+    )
 
 
 def _load_one(provider, ident, run_id=None, lease=None):
     symbol, instrument = ident.value.upper(), ident.instrument
     # Un ticker repetido puede referirse a otra bolsa. Exigir vínculo explícito si hay ambigüedad.
-    matches = InstrumentIdentifier.objects.filter(kind="TICKER", value__iexact=symbol).values("instrument_id").distinct().count()
+    matches = (
+        InstrumentIdentifier.objects.filter(kind="TICKER", value__iexact=symbol)
+        .values("instrument_id")
+        .distinct()
+        .count()
+    )
     identity = MarketIdentity.objects.filter(instrument=instrument, symbol__iexact=symbol).first()
     if matches > 1 and identity is None:
         raise ProviderError("Símbolo ambiguo: confirma primero su identidad de mercado en el buscador.")
     meta = provider._meta(symbol)
     market = _normal_market(meta.get("exchangeName"))
     expected = _normal_market(identity.market if identity else instrument.market)
-    if (str(meta.get("symbol", "")).upper().replace(".", "-") != symbol.replace(".", "-")
-            or str(meta.get("currency", "")).upper() != instrument.currency
-            or (expected not in {"USA (GBM)", "US"} and market != expected)
-            or (expected in {"USA (GBM)", "US"} and market not in US_MARKETS)):
+    if (
+        str(meta.get("symbol", "")).upper().replace(".", "-") != symbol.replace(".", "-")
+        or str(meta.get("currency", "")).upper() != instrument.currency
+        or (expected not in {"USA (GBM)", "US"} and market != expected)
+        or (expected in {"USA (GBM)", "US"} and market not in US_MARKETS)
+    ):
         raise ProviderError("No coincide el símbolo, mercado o moneda del proveedor.")
     data = provider.fetch_history(symbol, "5y")
     if data["currency"] != instrument.currency or not data["bars"]:
@@ -59,7 +76,14 @@ def _load_one(provider, ident, run_id=None, lease=None):
     legacy = DailyClose.objects.filter(instrument=instrument)
     technical = TechnicalClose.objects.filter(instrument=instrument)
     prior_count = max(legacy.count(), technical.count())
-    dates = [x for x in (legacy.order_by("-date").values_list("date", flat=True).first(), technical.order_by("-date").values_list("date", flat=True).first()) if x]
+    dates = [
+        x
+        for x in (
+            legacy.order_by("-date").values_list("date", flat=True).first(),
+            technical.order_by("-date").values_list("date", flat=True).first(),
+        )
+        if x
+    ]
     prior_last = max(dates) if dates else None
     if len(data["bars"]) < min(prior_count, 1000) or (prior_last and data["bars"][-1][0] < prior_last):
         raise ProviderError("Historial insuficiente o anterior al ya guardado; se conserva el existente.")
@@ -71,14 +95,22 @@ def _load_one(provider, ident, run_id=None, lease=None):
             return data
 
     with transaction.atomic():
-        if run_id is not None and not PortfolioHistoryRun.objects.select_for_update().filter(
-            pk=run_id, status="running", started_at=lease
-        ).exists():
+        if (
+            run_id is not None
+            and not PortfolioHistoryRun.objects.select_for_update()
+            .filter(pk=run_id, status="running", started_at=lease)
+            .exists()
+        ):
             raise RefreshCancelled()
         result = refresh_history(Loaded(), "5y", {symbol: instrument}, close_model=TechnicalClose)
     if result["failed"]:
         raise ProviderError("No se pudo guardar el historial técnico.")
-    return {"ticker": symbol, "status": "updated" if symbol in result["saved"] else "unchanged", "last_bar": data["bars"][-1][0].isoformat(), "provider": provider.name}
+    return {
+        "ticker": symbol,
+        "status": "updated" if symbol in result["saved"] else "unchanged",
+        "last_bar": data["bars"][-1][0].isoformat(),
+        "provider": provider.name,
+    }
 
 
 def execute_run(run_id, provider=None):
@@ -89,12 +121,19 @@ def execute_run(run_id, provider=None):
     instruments = _portfolio(run.user)
     current_ids = {str(ins.pk) for ins in instruments}
     current_tickers = {
-        ident.value.upper() for ins in instruments for ident in ins.identifiers.all() if ident.kind == "TICKER"
+        ident.value.upper()
+        for ins in instruments
+        for ident in ins.identifiers.all()
+        if ident.kind == "TICKER"
     }
     results = [
-        item for item in run.results
-        if (str(item["instrument_id"]) in current_ids if item.get("instrument_id")
-            else item.get("ticker", "").upper() in current_tickers)
+        item
+        for item in run.results
+        if (
+            str(item["instrument_id"]) in current_ids
+            if item.get("instrument_id")
+            else item.get("ticker", "").upper() in current_tickers
+        )
     ]
     previous = {str(item.get("instrument_id") or item.get("ticker", "")).upper(): item for item in results}
     lease = run.started_at
@@ -120,6 +159,7 @@ def execute_run(run_id, provider=None):
                     result = _load_one(provider, ident, run.pk, lease)
                 except ProviderRateLimit as exc:
                     import time
+
                     time.sleep(exc.retry_after + 1)
                     result = _load_one(provider, ident, run.pk, lease)
             except RefreshCancelled:

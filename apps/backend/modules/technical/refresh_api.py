@@ -15,24 +15,50 @@ from .portfolio_refresh import create_run
 def serialize(run):
     if run is None:
         return None
-    status = "interrupted" if run.status == "running" and run.updated_at < timezone.now() - timedelta(minutes=30) else run.status
-    return {"id": run.pk, "status": status, "source": run.source, "started_at": run.started_at,
-            "finished_at": run.finished_at, "total": run.total, "results": run.results}
+    status = (
+        "interrupted"
+        if run.status == "running" and run.updated_at < timezone.now() - timedelta(minutes=30)
+        else run.status
+    )
+    return {
+        "id": run.pk,
+        "status": status,
+        "source": run.source,
+        "started_at": run.started_at,
+        "finished_at": run.finished_at,
+        "total": run.total,
+        "results": run.results,
+    }
 
 
 class PortfolioHistoryRefreshView(APIView):
     def get(self, request):
-        return Response(serialize(PortfolioHistoryRun.objects.filter(user=request.user).order_by("-started_at").first()))
+        return Response(
+            serialize(PortfolioHistoryRun.objects.filter(user=request.user).order_by("-started_at").first())
+        )
 
     def post(self, request):
         run, created = create_run(request.user)
         if not created:
-            return Response({"detail": "Ya hay una actualización en curso.", "run": serialize(run)}, status=409)
+            return Response(
+                {"detail": "Ya hay una actualización en curso.", "run": serialize(run)}, status=409
+            )
         try:
             kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
-            subprocess.Popen([sys.executable, str(Path(settings.BASE_DIR) / "manage.py"), "refresh_technical_portfolio", "--run-id", str(run.pk)],
-                             cwd=settings.BASE_DIR, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, **kwargs)  # nosec B603
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    str(Path(settings.BASE_DIR) / "manage.py"),
+                    "refresh_technical_portfolio",
+                    "--run-id",
+                    str(run.pk),
+                ],
+                cwd=settings.BASE_DIR,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                **kwargs,
+            )  # nosec B603
         except OSError:
             run.status = "failed"
             run.finished_at = timezone.now()

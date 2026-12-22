@@ -54,18 +54,24 @@ def _calculate_fair_value(request):
                     {"market_price": "Indica el precio: el instrumento no tiene precios."}
                 )
             if data.get("currency") and str(data["currency"]).upper() != mp.currency.upper():
-                raise serializers.ValidationError({"currency": "La moneda no coincide con el precio registrado."})
+                raise serializers.ValidationError(
+                    {"currency": "La moneda no coincide con el precio registrado."}
+                )
             expected = data.pop("expected_price_observed_at", None)
             expected_price = data.pop("expected_market_price", None)
             expected_provider = data.pop("expected_price_provider", None)
             try:
-                stale = (expected and parse_datetime(str(expected)) != mp.observed_at) or (
-                    expected_price is not None and D(expected_price, "expected_market_price") != mp.price
-                ) or (expected_provider is not None and expected_provider != mp.provider)
+                stale = (
+                    (expected and parse_datetime(str(expected)) != mp.observed_at)
+                    or (expected_price is not None and D(expected_price, "expected_market_price") != mp.price)
+                    or (expected_provider is not None and expected_provider != mp.provider)
+                )
             except (ValuationError, ValueError):
                 stale = True
             if stale:
-                raise serializers.ValidationError({"market_price": "El precio registrado cambió; vuelve a calcular."})
+                raise serializers.ValidationError(
+                    {"market_price": "El precio registrado cambió; vuelve a calcular."}
+                )
             data["market_price"] = str(mp.price)
             data.setdefault("currency", mp.currency)
             price_source = {"provider": mp.provider, "observed_at": mp.observed_at.isoformat()}

@@ -151,4 +151,9 @@ def test_excel_importacion_plantilla_y_validacion_atomica(client, aaa):
     invalid = ["AAA", 2024, date(2024, 12, 31), date(2025, 2, 20), "=1+1"]
     assert client.post(url, {"file": file_for([values, invalid])}, format="multipart").status_code == 400
     assert FinancialYear.objects.count() == 1
-    assert client.post(url, {"file": SimpleUploadedFile("mal.xlsx", b"no es excel")}, format="multipart").status_code == 400
+    assert (
+        client.post(
+            url, {"file": SimpleUploadedFile("mal.xlsx", b"no es excel")}, format="multipart"
+        ).status_code
+        == 400
+    )
