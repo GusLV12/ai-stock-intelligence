@@ -8,6 +8,7 @@ param(
     [switch]$Probar,
     [switch]$Programar,
     [switch]$Quitar,
+    [string]$Mensaje,   # muestra este texto; lo usa respaldar.ps1
     [ValidateRange(5, 1440)][int]$Minutos = 30
 )
 
@@ -34,7 +35,7 @@ if ($Programar) {
 if ($PSVersionTable.PSVersion.Major -ge 6) {
     # Solo Windows PowerShell 5.1 puede mostrar notificaciones del sistema sin instalar nada
     $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $resto = @(if ($Probar) { '-Probar' })
+    $resto = @(if ($Probar) { '-Probar' }; if ($Mensaje) { '-Mensaje', $Mensaje })
     & $shell -NoProfile -ExecutionPolicy RemoteSigned -File $PSCommandPath @resto
     exit $LASTEXITCODE
 }
@@ -57,6 +58,11 @@ function Show-Aviso([string]$Titulo, [string]$Texto) {
 
 if ($Probar) {
     Show-Aviso 'AI Stock Intelligence' 'Asi se veran tus alertas. No es una alerta real.'
+    return
+}
+
+if ($Mensaje) {
+    Show-Aviso 'AI Stock Intelligence' $Mensaje
     return
 }
 

@@ -32,7 +32,9 @@ No viajan por git (`db.sqlite3`, `imports/`, PDF y XLSX están ignorados). Para 
 ### Respaldo en esta PC
 `.\respaldar.ps1 -NuevaClave` muestra una clave (guárdala en tu gestor de contraseñas; sin ella el respaldo no se abre).
 Después, `.\respaldar.ps1` pide la clave, crea un respaldo cifrado en `Escritorio\backups` y comprueba que se restaura.
-No hay tarea programada: habría que dejar la clave guardada en la PC.
+Con `BACKUP_KEY` en las variables de tu usuario de Windows no la pide, y `.\respaldar.ps1 -Programar` crea uno cada domingo a las 12:00
+(`-Quitar` lo desactiva; avisa si falla y no borra ninguno). Esa clave queda legible para quien use tu sesión: protege el archivo
+fuera de la PC, no dentro de ella.
 
 ## 5. Skills de diseño
 El dashboard se ajustó con estas skills de Claude Code. Para seguir con el mismo criterio en otra PC, instálalas en global:
