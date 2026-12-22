@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.technical.quotes import latest_quote
+from modules.technical.split_view import split_ratio
 from modules.valuations.fair_value import plain
 from modules.valuations.models import Valuation
 
@@ -99,8 +100,9 @@ def _day(moment) -> date:
     return timezone.localtime(moment).date() if isinstance(moment, datetime) else moment
 
 
-def _valuation_for(user, instrument, price, as_of: date | None):
-    """Última valoración del usuario (hasta `as_of`, si se indica); el margen se recalcula con el precio dado."""
+def _valuation_for(user, instrument, price, as_of: date | None, price_day: date | None = None):
+    """Última valoración del usuario (hasta `as_of`, si se indica); el margen se recalcula con el precio dado.
+    Si hubo un split entre la valoración y ese precio, el valor por acción se lleva a la base del precio."""
     qs = Valuation.objects.filter(user=user, instrument=instrument)
     if as_of:
         qs = qs.filter(created_at__date__lte=as_of)
@@ -116,6 +118,8 @@ def _valuation_for(user, instrument, price, as_of: date | None):
             "note": "La valoración no dio valor central.",
         }
     central = Decimal(central)
+    if price_day:
+        central /= split_ratio(instrument.id, _day(v.created_at), price_day)
     margin = None if price is None or central <= 0 else (central - price) / central
     return {
         "id": v.id,
@@ -211,7 +215,7 @@ def _evaluate_instrument(user, instrument, f, today):
     quote = _price_for(instrument, f["as_of"])
     price = quote[0] if quote else None
     price_age = (today - _day(quote[2])).days if quote else None
-    valuation = _valuation_for(user, instrument, price, f["as_of"])
+    valuation = _valuation_for(user, instrument, price, f["as_of"], _day(quote[2]) if quote else None)
     margin = valuation["margin_of_safety"] if valuation else None
     fcf = cur.free_cash_flow
     debt_ratio = _ratio(
