@@ -335,6 +335,8 @@ details[open]::details-content { opacity: 1; }
 .notice { margin: 0; padding: 11px 14px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--card); font-size: var(--fs-sm); color: var(--muted); }
 .notice.warn { background: var(--warn-bg); color: var(--warn-fg); border-color: transparent; }
 .empty p { color: var(--muted); margin: 0; max-width: 68ch; }
+.empty h1 { margin: 0 0 6px; }
+.empty > details { margin-top: 14px; }
 .empty > button, .empty > .actions, .empty > .row-actions { margin-top: 14px; }
 .pending-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: var(--fs-sm); }
 
