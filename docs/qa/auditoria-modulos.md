@@ -69,6 +69,9 @@ Enviar `[]` produce `AttributeError: 'list' object has no attribute 'get'` en: `
 
 - Exactitud financiera de valuations, calculators, fundamentals, intelligence y technical contra el Plan Maestro (solo sus pruebas).
 - Quant: ausencia de anticipación, purga, selección por validación e inmutabilidad de hashes (solo sus pruebas).
+  Comparado el 21 de diciembre de 2026 con datos ficticios: LightGBM contra un cálculo escrito desde cero (mismos árboles y
+  puntajes, diferencia menor de 1e-9; queda en `quant/test_worker_exactitud.py`) y Qlib contra pandas (12 de sus 158 factores,
+  etiqueta, normalización y puntajes, diferencia menor de 1e-6). Los otros 146 factores de Qlib no se recalcularon.
 - Paper: `replay` e inmutabilidad más allá de sus pruebas.
 - Respaldo y restauración con los modelos nuevos (efectivo, splits, reversas).
 - Recorrido manual de las pantallas con datos reales.
