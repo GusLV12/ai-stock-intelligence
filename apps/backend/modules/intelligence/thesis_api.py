@@ -1,5 +1,5 @@
-from decimal import Decimal
-
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 from modules.core.requests import as_id
 from modules.instruments.models import Instrument
 from modules.technical.quotes import latest_quote
+from modules.technical.split_view import split_ratio
 from modules.valuations.fair_value import plain
 from modules.valuations.models import Valuation
 
@@ -34,9 +35,17 @@ def _price_for(instrument):
     return mp.price, {"provider": mp.provider, "observed_at": mp.observed_at.isoformat()}
 
 
-def _follow_data(f: ThesisFollowUp, base_price) -> dict:
-    change = None
+def _price_day(item):
+    """Día del precio guardado con la tesis o el seguimiento."""
+    seen = parse_datetime(str((item.price_source or {}).get("observed_at") or ""))
+    return timezone.localtime(seen or item.created_at).date()
+
+
+def _follow_data(f: ThesisFollowUp, thesis: InvestmentThesis) -> dict:
+    change, base_price = None, thesis.price
     if base_price and f.price is not None and base_price > 0:
+        if thesis.instrument_id:  # un split entre las dos fechas no es una caída
+            base_price /= split_ratio(thesis.instrument_id, _price_day(thesis), _price_day(f))
         change = (f.price - base_price) / base_price
     return {"id": f.id, "status": f.status, "note": f.note, "price": f.price, "price_source": f.price_source,
             "change_since_thesis": change, "created_at": f.created_at}  # fmt: skip
@@ -111,7 +120,7 @@ class ThesisDetailView(APIView):
                     "price_source": t.price_source,
                     "valuation_id": t.valuation_id,
                     "sources": t.sources,
-                    "follow_ups": [_follow_data(f, t.price) for f in t.follow_ups.all()],
+                    "follow_ups": [_follow_data(f, t) for f in t.follow_ups.all()],
                 }
             )
         )
@@ -130,5 +139,4 @@ class FollowUpView(APIView):
         f = ThesisFollowUp.objects.create(
             thesis=t, status=st, note=_text(data, "note", 3000), price=price, price_source=source
         )
-        base: Decimal | None = t.price
-        return Response(plain(_follow_data(f, base)), status=status.HTTP_201_CREATED)
+        return Response(plain(_follow_data(f, t)), status=status.HTTP_201_CREATED)
