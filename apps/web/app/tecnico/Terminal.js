@@ -493,6 +493,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
         {f.stale && "El historial está desactualizado: actualízalo antes de usar estas cifras. "}
         {!d.has_ohlc && "Faltan máximos, mínimos o volumen: se dibuja una línea y no hay ATR ni volumen relativo. Vuelve a ejecutar refresh_price_history."}
       </p>}
+      {f.split_adjusted_until && <p className="notice" role="note">Hubo un split: los precios hasta el {fmtDay(f.split_adjusted_until)} se muestran en la base actual. El cierre guardado no cambia.</p>}
       <ChartHead ticker={ticker} currency={currency} data={d} />
       <div className="chart-controls">
         <div className="segmented" role="group" aria-label="Periodo de cada vela">
@@ -823,11 +824,11 @@ function Alerts({ symbols }) {
               <tbody>
                 {list.map((a) => {
                   const t = a.triggered_detail;
-                  const detail = !a.triggered_at ? "" : t.price ? `${money(t.price)} (${providerLabel(t.provider)}, hace ${fmtAge(t.age_hours)}${t.stale ? ", dato viejo" : ""})` : t.rule;
+                  const detail = !a.triggered_at ? "" : t.price ? `${money(t.price)} (${providerLabel(t.provider)}, hace ${fmtAge(t.age_hours)}${t.stale ? ", dato viejo" : ""})${t.split_ratio ? `. Umbral ajustado por un split a ${money(t.threshold)}` : ""}${t.possible_split_since ? `. Difiere mucho del cierre del ${fmtDay(t.possible_split_since)}: revisa si hubo un split` : ""}` : t.rule;
                   return (
                     <tr key={a.id}>
                       <th scope="row">{a.ticker}</th>
-                      <td>{a.kind === "SIGNAL" ? `Señal: ${SIGNALS[a.signal_id] ?? a.signal_id}` : `Precio ${a.kind === "PRICE_ABOVE" ? "≥" : "≤"} ${money(a.threshold)}`}{a.note && <small className="src">{a.note}</small>}{detail && <small className="src col-narrow">{detail}</small>}</td>
+                      <td>{a.kind === "SIGNAL" ? `Señal: ${SIGNALS[a.signal_id] ?? a.signal_id}` : `Precio ${a.kind === "PRICE_ABOVE" ? "≥" : "≤"} ${money(a.threshold)}`}{a.current_threshold !== a.threshold && <small className="src">Tras un split equivale a {money(a.current_threshold)}</small>}{a.note && <small className="src">{a.note}</small>}{detail && <small className="src col-narrow">{detail}</small>}</td>
                       <td><span className={`badge ${a.triggered_at ? "is-on" : ""}`}>{a.triggered_at ? "Disparada" : a.active ? "Activa" : "Cancelada"}</span></td>
                       <td className="col-wide">{detail}</td>
                       <td className="row-action">{a.active && <button type="button" className="quiet" aria-label={`Cancelar alerta de ${a.ticker}`} onClick={() => cancel(a.id)}>Cancelar</button>}</td>

@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from modules.instruments.models import InstrumentIdentifier
 from modules.valuations.fair_value import plain
 
-from .alerts import MAX_ACTIVE_PER_USER, SIGNAL_IDS, evaluate
+from .alerts import MAX_ACTIVE_PER_USER, SIGNAL_IDS, current_threshold, evaluate
 from .api import _find_instrument
 from .models import PriceAlert
 
@@ -22,7 +22,8 @@ def _data(a: PriceAlert) -> dict:
         ),
         a.instrument.name,
     )
-    return {"id": a.id, "ticker": ticker, "kind": a.kind, "threshold": a.threshold, "signal_id": a.signal_id, "note": a.note,
+    now = current_threshold(a)[0] if a.active and a.threshold is not None else a.threshold
+    return {"id": a.id, "current_threshold": now, "ticker": ticker, "kind": a.kind, "threshold": a.threshold, "signal_id": a.signal_id, "note": a.note,
             "active": a.active, "created_at": a.created_at, "triggered_at": a.triggered_at, "triggered_detail": a.triggered_detail}  # fmt: skip
 
 

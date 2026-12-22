@@ -6,6 +6,7 @@ from .api import _bars_for
 from .models import PriceAlert
 from .quotes import latest_quote
 from .signals import SignalError, analyze
+from .split_view import split_ratio, unexplained_jump
 
 MAX_ACTIVE_PER_USER = 100
 SIGNAL_IDS = {
@@ -20,8 +21,19 @@ SIGNAL_IDS = {
 }
 
 
+def _text(value) -> str:
+    return format(round(value, 6).normalize(), "f")
+
+
 def _bars(instrument_id):
     return _bars_for(instrument_id, 300)[0]
+
+
+def current_threshold(alert: PriceAlert, until=None):
+    """(umbral en la base de precio actual, proporción del split). El umbral guardado no se modifica."""
+    created = timezone.localtime(alert.created_at).date()
+    ratio = split_ratio(alert.instrument_id, created, until or timezone.localdate())
+    return alert.threshold / ratio, ratio
 
 
 def _check(alert: PriceAlert) -> dict | None:
@@ -31,16 +43,19 @@ def _check(alert: PriceAlert) -> dict | None:
         mp = latest_quote(alert.instrument)
         if mp is None:
             return None
-        hit = (
-            mp.price >= alert.threshold
-            if alert.kind == PriceAlert.Kind.PRICE_ABOVE
-            else mp.price <= alert.threshold
-        )
+        threshold, ratio = current_threshold(alert, mp.day)
+        hit = mp.price >= threshold if alert.kind == PriceAlert.Kind.PRICE_ABOVE else mp.price <= threshold
         if not hit:
             return None
         age = round((now - mp.observed_at).total_seconds() / 3600, 1)
+        extra = {}
+        if ratio != 1:
+            extra = {"split_ratio": _text(ratio), "original_threshold": _text(alert.threshold)}
+        elif last := unexplained_jump(alert.instrument_id, mp.price, mp.kind):
+            # Se dispara igual: callarla sería peor si la caída es real.
+            extra = {"possible_split_since": last.isoformat()}
         return {"price": format(mp.price.normalize(), "f"), "provider": mp.provider, "observed_at": mp.observed_at.isoformat(),
-                "age_hours": age, "threshold": format(alert.threshold.normalize(), "f"), "stale": age > 72}  # fmt: skip
+                "age_hours": age, "threshold": _text(threshold), "stale": age > 72, **extra}  # fmt: skip
     bars = _bars(alert.instrument_id)
     if len(bars) < 2:
         return None
@@ -85,6 +100,10 @@ def describe(alert: PriceAlert) -> tuple[str, str]:
         side = "sobre" if alert.kind == PriceAlert.Kind.PRICE_ABOVE else "bajo"
         title = f"{name} en {d['price']}"
         text = f"Está {side} tu alerta de {d['threshold']}. Precio de hace {d['age_hours']:.0f} h ({d['provider']})."
+        if "split_ratio" in d:
+            text += f" Umbral ajustado por un split (antes {d['original_threshold']})."
+        if "possible_split_since" in d:
+            text += f" Difiere mucho del cierre del {d['possible_split_since']}: revisa si hubo un split."
         if d["stale"]:
             text = "DATO VIEJO. " + text
     if alert.note:
