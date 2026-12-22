@@ -70,7 +70,9 @@ def _documented(account, currency: str) -> dict:
         for ident, (rows, _) in bars.items()
     }
     splits = list(StockSplit.objects.filter(account=account, status=confirmed))
-    if any(_day(s.effective_at) > start for s in splits):
+    if any(_day(s.effective_at) > start for s in splits) or any(
+        "split_factor" in b and b["date"] >= start for rows, _ in bars.values() for b in rows
+    ):
         # Los cierres ya guardados no se reescriben tras un split: la serie mezclaría dos bases de precio.
         return {"reason": "No evaluable: hubo un split y los cierres guardados pueden no estar ajustados."}
     days = sorted({start, end} | {d for dates, _ in closes.values() for d in dates if start < d <= end})

@@ -17,6 +17,7 @@ from . import indicators as ind
 from . import trade_plan
 from .models import TechnicalClose
 from .signals import DEFAULTS, SignalError, analyze
+from .split_view import split_factors
 
 MAX_DAYS, DEFAULT_DAYS = 5000, 300
 STALE_DAYS = 4  # un fin de semana largo ya es normal; más que eso se marca
@@ -45,19 +46,29 @@ def _pick_provider(by_provider, preferred=()):
     return max([p for p in recent if p in preferred] or recent, key=lambda p: len(enough[p]))
 
 
-def _bar(r):
-    f = lambda v: None if v is None else float(v)
-    return {
+def _bar(r, factor=1.0):
+    f = lambda v: None if v is None else float(v) * factor
+    bar = {
         "date": r.date,
         "open": f(r.open),
         "high": f(r.high),
         "low": f(r.low),
-        "close": float(r.close),
+        "close": float(r.close) * factor,
         "volume": r.volume,
     }
+    if factor != 1.0:  # vela anterior a un split: se declara el factor aplicado
+        bar["volume"] = None if r.volume is None else round(r.volume / factor)
+        bar["split_factor"] = factor
+    return bar
 
 
-_BAR_FIELDS = ("instrument_id", "provider", "date", "open", "high", "low", "close", "volume")
+def _bars_of(rows):
+    ordered = [rows[d] for d in sorted(rows)]
+    factors = split_factors([(float(r.close), r.adj_close and float(r.adj_close)) for r in ordered])
+    return [_bar(r, k) for r, k in zip(ordered, factors, strict=True)]
+
+
+_BAR_FIELDS = ("instrument_id", "provider", "date", "open", "high", "low", "close", "volume", "adj_close")
 
 
 def _bulk_bars_for(instrument_ids, days, prefer_technical=True):
@@ -96,10 +107,7 @@ def _bulk_bars_for(instrument_ids, days, prefer_technical=True):
                 if r.provider == provider and r.date >= first:
                     rows[r.instrument_id][r.date] = r
     return {
-        ident: ([_bar(rows[ident][d]) for d in sorted(rows[ident])], chosen[ident][0])
-        if ident in chosen
-        else ([], None)
-        for ident in ids
+        ident: (_bars_of(rows[ident]), chosen[ident][0]) if ident in chosen else ([], None) for ident in ids
     }
 
 
@@ -110,7 +118,9 @@ def _bars_for(instrument_id, days):
 def _freshness(bars, provider):
     last = bars[-1]["date"]
     age = (timezone.now().date() - last).days
+    before_split = [b["date"] for b in bars if "split_factor" in b]
     return {
+        "split_adjusted_until": before_split[-1] if before_split else None,
         "provider": provider,
         "last_bar": last,
         "age_days": age,
