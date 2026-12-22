@@ -16,6 +16,9 @@ el código. Tu portafolio, lotes y capa fiscal reales nunca se tocan.
   peor que el límite.
 * Tope por emisora (35 % del valor de la cuenta por defecto) y moneda igual a la de la cuenta (USD).
 * Utilidad realizada con **FIFO** y comisiones incluidas. Todo con `Decimal`.
+* **Splits**: al reconstruir la cuenta multiplican los títulos y dividen su costo; las órdenes guardadas no cambian. Se reconocen con
+  los cierres guardados, así que hay que actualizar el historial después del split. Si el precio difiere mucho del último cierre, la
+  orden nueva se rechaza y la limitada espera.
 * El estado se reconstruye siempre desde las órdenes ejecutadas (única fuente de verdad). Las órdenes decididas y el diario son
   **inmutables**; las cuentas no se borran.
 * Cada ejecución guarda precio de referencia, procedencia y **discrepancia (deslizamiento adverso en pb)**: así se ve cuánto se

@@ -6,14 +6,18 @@ Reglas del simulador (todas explícitas, para que un resultado simulado no se co
   más comisión. El precio de referencia trae proveedor y antigüedad; si es más viejo que el límite, la orden se rechaza.
 - Una orden limitada se evalúa con precios posteriores; con cierres diarios no se pueden ver toques intradía, así que
   es una aproximación optimista de cuándo habría ejecutado y se declara.
+- Un split multiplica los títulos y divide su costo; el valor no cambia. Las órdenes guardadas no se modifican: se aplica
+  al reconstruir la cuenta, antes de la primera orden decidida con un precio de la base nueva.
 - La utilidad realizada usa FIFO (primeras entradas, primeras salidas) y descuenta comisiones.
 Nada de este módulo toca el libro contable real ni envía órdenes a ningún broker."""
 
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_UP, Decimal
+from datetime import date
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 BPS = Decimal(10_000)
 PRICE_Q = Decimal("0.0001")
+QTY_Q = Decimal("0.000001")
 MAX_QTY = Decimal(1000000000)
 
 
@@ -77,6 +81,16 @@ class Fill:
     price: Decimal
     fee: Decimal
     at: object  # datetime u orden cronológico; se usa solo para ordenar
+    day: date | None = (
+        None  # día del precio con que se decidió: dice si ya estaba en la base nueva de un split
+    )
+
+
+@dataclass(frozen=True)
+class Split:
+    instrument: int
+    day: date  # primer día en la base nueva
+    ratio: Decimal  # 2 en un 2:1; 0.1 en un inverso 1:10
 
 
 @dataclass
@@ -136,11 +150,36 @@ def apply_fill(state: State, f: Fill) -> None:
     state.fees += f.fee
 
 
-def replay(initial_cash: Decimal, fills: list[Fill]) -> State:
+def apply_split(state: State, split: Split) -> None:
+    """Conserva el costo de cada lote. La fracción menor que una millonésima de título se descarta."""
+    lots = []
+    for quantity, price, fee in state.lots.get(split.instrument, []):
+        after = (quantity * split.ratio).quantize(QTY_Q, rounding=ROUND_DOWN)
+        if after > 0:
+            lots.append([after, price * quantity / after, fee * quantity / after])
+    state.lots[split.instrument] = lots
+
+
+def settle_splits(state: State, pending: list[Split], instrument: int, until: date) -> list[Split]:
+    """Aplica los splits de la emisora con fecha <= `until` y devuelve los que quedan."""
+    rest = []
+    for s in pending:
+        if s.instrument == instrument and s.day <= until:
+            apply_split(state, s)
+        else:
+            rest.append(s)
+    return rest
+
+
+def replay(initial_cash: Decimal, fills: list[Fill], splits: list[Split] = ()) -> State:
     """Reconstruye la cuenta desde cero con los fills en orden cronológico (única fuente de verdad)."""
-    state = State(cash=initial_cash)
+    state, pending = State(cash=initial_cash), sorted(splits, key=lambda s: s.day)
     for f in sorted(fills, key=lambda x: (x.at, x.order_id)):
+        if f.day is not None:
+            pending = settle_splits(state, pending, f.instrument, f.day)
         apply_fill(state, f)
+    for s in pending:
+        apply_split(state, s)
     return state
 
 

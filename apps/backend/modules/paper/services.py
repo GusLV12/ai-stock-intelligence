@@ -5,7 +5,7 @@ Todo el estado de la cuenta se reconstruye con `engine.replay` a partir de las �
 verdad). Este módulo no importa nada del libro contable real ni de ningún cliente de broker."""
 
 import math
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import ROUND_DOWN, Decimal
 
 from django.db import transaction
@@ -14,6 +14,7 @@ from django.utils import timezone
 from modules.pricing.history_models import DailyClose
 from modules.technical.models import TechnicalClose
 from modules.technical.quotes import latest_quote
+from modules.technical.split_view import split_events, split_ratio, unexplained_jump
 
 from . import engine
 from .engine import PaperError, Rules
@@ -41,16 +42,35 @@ def reference_price(instrument, now: datetime) -> tuple[Decimal, dict] | None:
 
 
 # ------------------------------------------------------------------------------------------------------------ cuenta
+def _price_day(source: dict, fallback: datetime) -> date:
+    seen = (source or {}).get("observed_at")
+    return timezone.localtime(datetime.fromisoformat(seen) if seen else fallback).date()
+
+
+def _fill(o: PaperOrder) -> engine.Fill:
+    day = _price_day(o.reference_source, o.decided_at)
+    return engine.Fill(o.id, o.instrument_id, o.side, o.quantity, o.fill_price, o.fee, o.decided_at, day)
+
+
 def fills_of(account: PaperAccount) -> list[engine.Fill]:
     rows = account.orders.filter(status=PaperOrder.Status.FILLED).order_by("decided_at", "id")
-    return [
-        engine.Fill(o.id, o.instrument_id, o.side, o.quantity, o.fill_price, o.fee, o.decided_at)
-        for o in rows
+    return [_fill(o) for o in rows]
+
+
+def splits_of(fills: list[engine.Fill]) -> list[engine.Split]:
+    """Splits de lo operado, según los cierres guardados, desde el precio con que se decidió la primera orden."""
+    first: dict = {}
+    for f in fills:
+        first[f.instrument] = min(first.get(f.instrument, f.day), f.day)
+    found = [
+        engine.Split(i, day, ratio) for i, since in first.items() for day, ratio in split_events(i, since)
     ]
+    return sorted(found, key=lambda s: s.day)
 
 
 def account_state(account: PaperAccount) -> engine.State:
-    return engine.replay(account.initial_cash, fills_of(account))
+    fills = fills_of(account)
+    return engine.replay(account.initial_cash, fills, splits_of(fills))
 
 
 def _marks(state: engine.State, now: datetime) -> dict:
@@ -105,26 +125,43 @@ def _try_fill(order: PaperOrder, now: datetime, creating: bool) -> PaperOrder:
     if src["age_days"] > rules.max_price_age_days:
         msg = f"Precio desactualizado ({src['age_days']:.1f} días; máximo {rules.max_price_age_days})."
         return _reject(order, msg, now, ref) if creating else order
-    limit = order.limit_price
+    if last := unexplained_jump(order.instrument_id, price, src["kind"]):
+        msg = f"El precio difiere mucho del cierre del {last:%d/%m/%Y}: puede haber un split. Actualiza el historial en Técnico."
+        return _reject(order, msg, now, ref) if creating else order
+    limit, quantity, price_day = order.limit_price, order.quantity, _price_day(src, now)
+    base_day = order.source.get("price_day")  # día del precio que se veía al colocar la orden pendiente
+    since = date.fromisoformat(base_day) if base_day else timezone.localtime(order.created_at).date()
+    ratio = Decimal(1) if creating else split_ratio(order.instrument_id, since, price_day)
+    if ratio != 1:
+        quantity = (quantity * ratio).quantize(
+            Decimal(1).scaleb(-order.instrument.quantity_scale), ROUND_DOWN
+        )
+        limit = None if limit is None else limit / ratio
+        if quantity <= 0:
+            return _reject(order, "Tras un split la cantidad quedó en cero.", now, ref)
     if order.order_type == PaperOrder.Type.LIMIT:
         marketable = price <= limit if order.side == "BUY" else price >= limit
         if not marketable:
+            if creating:
+                order.source = {**order.source, "price_day": price_day.isoformat()}
+                order.save()
             return order  # sigue pendiente
     fp = engine.fill_price(price, order.side, rules.slippage_bps)
     if limit is not None:  # nunca peor que el límite del operador
         fp = min(fp, limit) if order.side == "BUY" else max(fp, limit)
-    fee = engine.commission(order.quantity * fp, rules)
+    fee = engine.commission(quantity * fp, rules)
     state = account_state(account)
     try:
         if order.side == "BUY":
-            engine.validate_buy(
-                state, order.instrument_id, order.quantity, fp, fee, _marks(state, now), rules
-            )
+            engine.validate_buy(state, order.instrument_id, quantity, fp, fee, _marks(state, now), rules)
         else:
-            engine.validate_sell(state, order.instrument_id, order.quantity)
+            engine.validate_sell(state, order.instrument_id, quantity)
     except PaperError as exc:
         return _reject(order, str(exc), now, ref)
     adverse = (fp - price) / price * BPS if order.side == "BUY" else (price - fp) / price * BPS
+    if ratio != 1:  # se ejecuta en la base nueva y queda escrito lo que se había pedido
+        order.reason = f"Ajustada por un split: pediste {order.quantity.normalize():f} títulos a {order.limit_price.normalize():f}."
+        order.quantity, order.limit_price = quantity, limit
     order.status, order.decided_at = PaperOrder.Status.FILLED, now
     order.reference_price, order.reference_source = price, src
     order.fill_price, order.fee, order.adverse_slippage_bps = fp, fee, adverse.quantize(Decimal("0.0001"))
@@ -244,15 +281,20 @@ def equity_curve(account: PaperAccount) -> list[dict]:
         for r in model.objects.filter(instrument_id__in=insts, date__gte=first).order_by("provider", "date"):
             closes[r.instrument_id][r.date] = r.close
     dates = sorted({d for c in closes.values() for d in c} | {o.decided_at.date() for o in orders})
-    state, pending, last = engine.State(cash=account.initial_cash), list(orders), {}
+    state, pending, last = engine.State(cash=account.initial_cash), [_fill(o) for o in orders], {}
+    splits = splits_of(pending)
     for d in dates:
-        while pending and pending[0].decided_at.date() <= d:
-            o = pending.pop(0)
-            engine.apply_fill(
-                state,
-                engine.Fill(o.id, o.instrument_id, o.side, o.quantity, o.fill_price, o.fee, o.decided_at),
-            )
-            last.setdefault(o.instrument_id, o.fill_price)
+        while pending and pending[0].at.date() <= d:
+            f = pending.pop(0)
+            splits = engine.settle_splits(state, splits, f.instrument, f.day)
+            engine.apply_fill(state, f)
+            last.setdefault(f.instrument, f.price)
+        # Un split espera si aún falta una orden decidida con un precio anterior a él, igual que en `replay`.
+        for s in [s for s in splits if s.day <= d]:
+            if not any(f.instrument == s.instrument and f.day < s.day for f in pending):
+                splits.remove(s)
+                engine.apply_split(state, s)
+                last[s.instrument] /= s.ratio
         for i in insts:
             if d in closes[i]:
                 last[i] = closes[i][d]
