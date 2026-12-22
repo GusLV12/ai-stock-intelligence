@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, apiDownloadGet, apiUpload, ApiError, numText as num, pctToDecimal as pct } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
+import ResultGuide from "../lib/ResultGuide";
 import "./screener.css";
 
 const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toFixed(1)}%`);
@@ -26,6 +27,18 @@ const FILTER_LABELS = {
 function Rating({ rating }) {
   return <span className={rating.label === "No evaluable" ? "muted" : undefined} title={rating.basis}>{rating.label}</span>;
 }
+
+// Los cortes son los de _ratings en modules/fundamentals/screener.py: si cambian allá, cambian aquí.
+const RESULT_ITEMS = [
+  ["Cobertura", "Cuántas acciones y ADR de tu catálogo tienen estados financieros, y cuáles quedaron sin evaluar."],
+  ["F-Score", "Cuántos de los 9 criterios contables de Piotroski cumple. Más alto es mejor."],
+  ["Valoración", "Atractiva con un margen de seguridad de 25 % o más, neutral entre 0 y 25 %, y cara si el precio supera tu valor estimado."],
+  ["Calidad", "Sale del F-Score: alta desde 7, media de 4 a 6 y baja por debajo de 4."],
+  ["Crecimiento", "Ventas del último año: alto si suben más de 10 %, moderado hasta 10 % y negativo si bajan."],
+  ["Riesgo", "Alto si la deuda pasa de 60 % de los activos o el activo circulante no cubre el pasivo circulante; medio si la deuda pasa de 40 %."],
+  ["Datos", "Buena, parcial o pobre, según lo completos y recientes que sean los estados y el precio."],
+  ["Por qué", "El filtro que no cumple o el dato que le falta a cada empresa, con el ejercicio y la fuente que se usaron."],
+];
 
 /** Primeras emisoras de una lista; la tabla de abajo las tiene todas. */
 const firstFew = (list, max = 6) => (list.length > max ? `${list.slice(0, max).join(", ")} y ${list.length - max} más` : list.join(", "));
@@ -165,7 +178,12 @@ export default function Screener() {
 
       <div className="screener-main">
       {state.status === "error" && <p role="alert" className="error">{state.message}</p>}
-      {state.status === "idle" && <section className="card screener-initial"><h2>Resultados del screener</h2><p className="muted">Configura los filtros y ejecuta una corrida para ver el universo, la cobertura y las empresas evaluadas.</p></section>}
+      {state.status === "idle" && (
+        <ResultGuide title="Resultados del screener" lead="Ejecuta una corrida, con o sin filtros. Así se lee lo que verás:" items={RESULT_ITEMS}
+          note="Lo que no se puede calcular dice «No evaluable». No se muestran resultados de ejemplo.">
+          <p className="small">Para tener la valoración, guarda antes una en <Link href="/fair-value">Fair Value</Link>.</p>
+        </ResultGuide>
+      )}
       {state.status === "loading" && <section className="card screener-initial" role="status">Evaluando emisoras y guardando la corrida…</section>}
 
       {data && (

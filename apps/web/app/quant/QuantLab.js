@@ -10,6 +10,7 @@ import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
 import Icon from "../lib/Icon";
 import Loading from "../lib/Loading";
+import ResultGuide from "../lib/ResultGuide";
 
 const pct = (v, d = 1) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)} %`);
 const num = (v) => (typeof v !== "number" ? "—" : Number.isInteger(v) ? String(v) : v.toFixed(3));
@@ -32,6 +33,16 @@ const MODEL_HELP = {
   lightgbm: "Modelo de árboles que aprende de los factores.",
   qlib_lgbm: "Usa Alpha158 y LightGBM en Qlib; tarda varios minutos.",
 };
+
+// Mismo orden en que aparecen al abrir un experimento.
+const RESULT_ITEMS = [
+  ["Veredicto", "«Merece seguimiento», «No promovido» o «Datos insuficientes», con cada criterio, su valor y su umbral."],
+  ["Simulación", "La estrategia frente al universo en partes iguales y a comprar y mantener, neta de costos y con base 100."],
+  ["Capacidad por modelo", "Qué tan bien ordenó cada modelo a las emisoras, junto a las referencias simples que incluyas."],
+  ["Bloques", "Las fechas con las que se entrenó, se validó y se probó, para ver si la señal se repite."],
+  ["Ranking más reciente", "Las emisoras con mayor puntaje del modelo candidato. No es una señal de compra."],
+  ["Reproducibilidad", "Las huellas de los datos y del resultado, y un botón para volver a correrlo y compararlo."],
+];
 
 function useGuard() {
   const router = useRouter();
@@ -294,7 +305,7 @@ export default function QuantLab() {
         </section>
         <section className="quant-results" aria-label="Resultado del experimento">
           <div className="quant-section-heading"><div><h2>Resultado del experimento</h2></div><span className="muted small">Fuera de muestra</span></div>
-          {selected ? <MotionPanel key={selected}><Detail id={selected} onVerified={() => setReload((n) => n + 1)} /></MotionPanel> : <div className="card quant-empty"><h2>Sin experimento seleccionado</h2><p className="muted">Al ejecutar o seleccionar un experimento podrás revisar sus métricas, la simulación y su reproducibilidad.</p><p className="muted small">No se muestran resultados de ejemplo.</p></div>}
+          {selected ? <MotionPanel key={selected}><Detail id={selected} onVerified={() => setReload((n) => n + 1)} /></MotionPanel> : <ResultGuide title="Sin experimento seleccionado" lead="Corre un experimento o elige uno guardado. Aquí verás, en este orden:" items={RESULT_ITEMS} note="No se muestran resultados de ejemplo." />}
         </section>
         <aside className="quant-aside">
           <section className="card quant-experiments" aria-label="Experimentos"><h2>Experimentos</h2><p className="muted small">Selecciona uno para ver su resultado.</p>

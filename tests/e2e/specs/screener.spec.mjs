@@ -9,9 +9,11 @@ test("Screener: lee estados con origen SEC, calcula el F-Score y declara la fuen
   await expect(page.getByText(/informes de la SEC de tus acciones/)).toBeVisible();
   await expect(page.getByLabel(/Datos hasta la fecha/)).toHaveAttribute("type", "date");
 
+  await expect(page.getByText("No se muestran resultados de ejemplo.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Ejecutar y guardar" }).click();
   const fila = page.getByRole("row", { name: /^AAA Aprobada/ });
   await expect(fila).toBeVisible();
+  await expect(page.getByText("No se muestran resultados de ejemplo.", { exact: false })).toHaveCount(0);
   await expect(fila).toContainText("FY2024 v1 · SEC");
   await expect(fila).toContainText("Parcial"); // estados de 2024 frente a la fecha actual: desactualizados (> 15 meses)
   await expect(page.getByText(/no es una recomendación de compra/).first()).toBeVisible();

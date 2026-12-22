@@ -10,6 +10,7 @@ test("Quant Lab declara datos insuficientes en vez de inventar resultados", asyn
   await expect(page.getByRole("heading", { name: "Nuevo experimento" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Experimentos" })).toBeVisible();
   await expect(page.getByText("Sin experimento seleccionado")).toBeVisible();
+  await expect(page.getByText("No se muestran resultados de ejemplo.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Correr experimento" })).toBeVisible();
   await page.getByText("Ver guía completa").click();
   await expect(page.getByText("Comprueba cuántas emisoras hay y la fecha del último cierre", { exact: false })).toBeVisible();
