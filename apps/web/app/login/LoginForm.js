@@ -9,6 +9,7 @@ export default function LoginForm() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [askCode, setAskCode] = useState(false); // la contraseña es correcta y la cuenta usa segundo factor
 
   async function onSubmit(e) {
     e.preventDefault();
@@ -16,10 +17,15 @@ export default function LoginForm() {
     setBusy(true);
     const form = new FormData(e.currentTarget);
     try {
-      await api("/api/v1/auth/login", {
+      const result = await api("/api/v1/auth/login", {
         method: "POST",
-        body: { username: form.get("username"), password: form.get("password") },
+        body: { username: form.get("username"), password: form.get("password"), code: form.get("code") ?? undefined },
       });
+      if (result.second_factor_required) {
+        setAskCode(true);
+        setBusy(false);
+        return;
+      }
       router.replace("/");
     } catch (err) {
       setError(err.message);
@@ -39,6 +45,13 @@ export default function LoginForm() {
         Contraseña
         <input name="password" type="password" autoComplete="current-password" required />
       </label>
+      {askCode && (
+        <label>
+          Código de tu app de autenticación
+          <input name="code" autoComplete="one-time-code" maxLength={64} required autoFocus aria-describedby="code-help" />
+          <small id="code-help" className="muted">También sirve un código de recuperación.</small>
+        </label>
+      )}
       {error && (
         <p role="alert" className="error">
           {error}

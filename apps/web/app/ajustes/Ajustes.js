@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, ApiError, fmtDate, fmtDateTime } from "../lib/api";
 import Loading from "../lib/Loading";
+import SecondFactor from "./SecondFactor";
 
 const STATES = { active: ["Activa", "is-on"], revoked: ["Revocada", "is-fail"], expired: ["Vencida", "is-off"] };
 const TOGGLES = new Set(["YAHOO_FALLBACK", "MARKET_AUTO_REFRESH"]);
@@ -131,6 +132,6 @@ export default function Ajustes() {
   return <main className="wrap"><header className="top"><div><h1>Ajustes</h1><p className="muted">Configuración, sesiones y accesos de solo lectura.</p></div></header>
     {error && <p className="error" role="alert">{error}</p>}
     {!state.settings && !error && <Loading rows={[240, 100, 200]} />}
-    {state.settings && <><Configuration data={state.settings} /><Sessions data={state.settings} onChange={load} /><McpKeys data={state.mcp} accounts={state.accounts} onChange={load} /></>}
+    {state.settings && <><Configuration data={state.settings} /><Sessions data={state.settings} onChange={load} /><SecondFactor data={state.settings.second_factor} onChange={load} /><McpKeys data={state.mcp} accounts={state.accounts} onChange={load} /></>}
   </main>;
 }

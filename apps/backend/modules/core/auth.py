@@ -10,6 +10,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
+from . import second_factor
+
 
 class LoginThrottle(AnonRateThrottle):
     scope = "login"
@@ -43,6 +45,15 @@ class LoginView(APIView):
         if user is None or not user.is_active:
             # Mensaje único: no revela si el usuario existe.
             raise serializers.ValidationError({"detail": "Usuario o contraseña incorrectos."})
+        factor = second_factor.enabled_factor(user)
+        if factor:
+            code = str(request.data.get("code") or "")
+            if not code:
+                return Response({"second_factor_required": True}, status=202)  # aún sin sesión
+            try:
+                second_factor.verify(factor, code)
+            except second_factor.SecondFactorError as exc:
+                raise serializers.ValidationError({"detail": str(exc)}) from None
         login(request, user)
         return Response(_user_data(user))
 

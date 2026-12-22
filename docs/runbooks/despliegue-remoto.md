@@ -116,4 +116,19 @@ descargar modelos). Sin ese permiso explícito el cliente se niega.
 * Los secretos viven en un archivo `.env.prod` en el servidor, no en un gestor de secretos; protege el archivo (`chmod 600`) y el servidor.
 * Sin fail2ban/WAF, sin rotación de claves automática, sin métricas ni alertas, sin análisis de imágenes (Trivy/Grype), sin fijar
   las imágenes por digest. Todo eso es razonable antes de exponer datos reales a internet.
-* El modelo de amenazas asume un único usuario dueño del sistema: no hay roles, 2FA ni bloqueo por intentos más allá del límite de 5/min en el login.
+* El modelo de amenazas asume un único usuario dueño del sistema: no hay roles. El segundo factor es opcional (Ajustes → Segundo factor);
+  actívalo antes de exponer la app a internet. Tras 5 códigos incorrectos se bloquea 15 minutos. La contraseña solo tiene el límite de 5/min.
+
+## Si pierdes el teléfono del segundo factor
+
+1. Entra con uno de los códigos de recuperación que guardaste al activarlo; cada uno sirve una vez.
+2. Si tampoco los tienes, quítalo desde el equipo donde corre la app. La contraseña sigue siendo necesaria:
+
+```bash
+cd apps/backend
+.venv/Scripts/python manage.py disable_second_factor <usuario>
+```
+
+La clave del segundo factor se guarda cifrada con `DJANGO_SECRET_KEY`. Si cambias esa variable o restauras un respaldo en un equipo
+con otra distinta, los códigos de la app dejan de valer: usa los de recuperación o el comando y vuelve a activarlo.
+El panel `/admin` no pide el código: si el segundo factor está activo, exige haber entrado antes por la app.

@@ -12,6 +12,8 @@ from rest_framework.views import APIView
 
 from modules.assistant.ollama import OllamaClient, OllamaError
 
+from .second_factor import enabled_factor
+
 
 class SensitiveThrottle(UserRateThrottle):
     """Acciones que piden la contraseña: límite propio para que no sirvan para adivinarla."""
@@ -57,6 +59,7 @@ def user_sessions(user) -> list[Session]:
 
 class SettingsView(APIView):
     def get(self, request):
+        factor = enabled_factor(request.user)
         return Response(
             {
                 "username": request.user.get_username(),
@@ -64,6 +67,10 @@ class SettingsView(APIView):
                 "database": connection.vendor,
                 "presentation_currency": "MXN",
                 "session_hours": settings.SESSION_COOKIE_AGE // 3600,
+                "second_factor": {
+                    "enabled": factor is not None,
+                    "recovery_left": factor.recovery_codes.count() if factor else 0,
+                },
                 "other_sessions": sum(
                     s.session_key != request.session.session_key for s in user_sessions(request.user)
                 ),

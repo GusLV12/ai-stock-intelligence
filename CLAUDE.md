@@ -88,7 +88,7 @@ Etapas 0–12 con trabajo entregado. Pendiente:
 - Contenedores y respaldo/restauración en PostgreSQL 17 verificados con Docker real (ver runbook despliegue-remoto); faltan perfiles `mcp`/`inference`, dominio real (Let's Encrypt) e IdP real.
 - RD-Agent(Q) no adoptado (qwen3:1.7b NO_APTO; reintentar con 4b/8b en la ROG de 24 GB).
 - Sin datos licenciados: look-through de ETFs, consenso de analistas, sesgo de supervivencia.
-- Modelo de un solo usuario (sin roles ni 2FA).
+- Modelo de un solo usuario (sin roles). Segundo factor TOTP opcional en Ajustes (`core/second_factor.py`; salida de emergencia: `disable_second_factor <usuario>`).
 
 Resultados reales del Quant Lab (80 emisoras, 5 años): sin señal, `NO_PROMOVIDO`; el paper trading sirve para ver flujo y fricción, no para validar estrategias.
 

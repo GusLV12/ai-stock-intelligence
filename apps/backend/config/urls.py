@@ -8,6 +8,11 @@ from modules.assistant.api import ChatView
 from modules.assistant.documents_api import DocumentDetailView, DocumentsView
 from modules.calculators.api import CagrView, TargetBuyPriceView
 from modules.core import observability
+from modules.core.second_factor_api import (
+    ConfirmSecondFactorView,
+    DisableSecondFactorView,
+    StartSecondFactorView,
+)
 from modules.core.settings_api import CloseOtherSessionsView, SettingsView
 from modules.fundamentals.api import ImportView as FundamentalsImportView
 from modules.fundamentals.api import InstrumentFinancialsView
@@ -91,6 +96,9 @@ urlpatterns = [
     path("api/v1/ready", observability.ready, name="ready"),
     path("api/v1/", include("modules.core.urls")),
     path("api/v1/settings", SettingsView.as_view(), name="settings"),
+    path("api/v1/settings/second-factor/start", StartSecondFactorView.as_view()),
+    path("api/v1/settings/second-factor/confirm", ConfirmSecondFactorView.as_view()),
+    path("api/v1/settings/second-factor/disable", DisableSecondFactorView.as_view()),
     path(
         "api/v1/settings/close-other-sessions",
         CloseOtherSessionsView.as_view(),
