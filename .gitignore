@@ -82,3 +82,6 @@ skills-lock.json
 # Impeccable: solo se versiona la configuracion (telemetria apagada); el resto son capturas y cache
 **/.impeccable/*
 !/.impeccable/config.json
+
+# Instrucciones locales de otras herramientas
+/codex-plan.toml
