@@ -1,4 +1,6 @@
 import io
+import re
+import zipfile
 from datetime import UTC, datetime
 from decimal import Decimal as D
 
@@ -227,3 +229,15 @@ def test_las_filas_que_no_son_acciones_se_guardan_y_se_avisan(account):
     assert snap.lines.count() == 2
     assert snap.omitted == ["ZZZ · Call · 2026-12-18"]
     assert report_dashboard(account.owner)["report"]["omitted"] == snap.omitted
+
+
+def test_una_nota_suelta_en_una_hoja_sin_dimension_no_rompe_la_lectura():
+    source, out = zipfile.ZipFile(io.BytesIO(make_xlsx(ROWS))), io.BytesIO()
+    with zipfile.ZipFile(out, "w") as target:
+        for name in source.namelist():
+            data = source.read(name)
+            if name.endswith("sheet1.xml"):
+                note = b'<row r="90"><c r="A90" t="inlineStr"><is><t>Nota al pie</t></is></c></row></sheetData>'
+                data = re.sub(rb"<dimension[^>]*/>", b"", data).replace(b"</sheetData>", note)
+            target.writestr(name, data)
+    assert len(parse_portfolio_xlsx(out.getvalue())["lines"]) == 2

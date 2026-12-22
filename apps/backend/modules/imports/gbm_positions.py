@@ -83,6 +83,10 @@ def parse_portfolio_xlsx(content: bytes) -> dict:
     if None in (col["ticker"], col["avg"], col["price"], col["value"]):
         raise ImportError_("Formato no reconocido: faltan columnas de costo, precio o valor de mercado.")
 
+    # Sin la dimensión de la hoja, openpyxl entrega filas más cortas que el encabezado.
+    width = max(len(header), 3)
+    rows = [r + (None,) * (width - len(r)) for r in rows]
+
     lines, cash, omitted = [], None, []
     section = "equities"
     for r in rows[header_idx + 1 :]:
