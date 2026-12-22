@@ -10,11 +10,11 @@ from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.dashboard import report_dashboard
 from modules.portfolio.fiscal import sales_for_year
-from modules.portfolio.services import get_position, record_buy, record_sell
+from modules.portfolio.services import record_buy, record_sell
 
 from .gbm_positions import as_of_from_filename, money, parse_portfolio_xlsx
 from .services import ImportError_
-from .snapshots import apply_opening_balances, import_snapshot, reconcile
+from .snapshots import import_snapshot, reconcile
 
 HEADER = ["Emisora/Fondo", "Títulos", "Costo promedio", "Precio mercado", "PPP", "Valor mercado",
           "P / M", "% Var. Hist.", "% Var. Dia.", "Imp X Cto", "% Cartera"]  # fmt: skip
@@ -161,32 +161,6 @@ def test_snapshot_sin_historial_da_falta_en_libro_y_no_crea_movimientos(account)
         import_snapshot(account, content, as_of=AS_OF)
 
 
-def test_saldo_de_apertura_crea_lotes_y_concilia_ok(account):
-    snap = import_snapshot(account, make_xlsx(ROWS), as_of=AS_OF)
-    result = apply_opening_balances(snap)
-    assert sorted(result["created"]) == ["AAA", "BBB"] and result["skipped"] == []
-    ins = Instrument.objects.get(name="AAA")
-    assert ins.quantity_scale == 8
-    pos = get_position(account, ins)
-    assert (pos.quantity, pos.average_cost) == (D("0.74298378"), D(100))
-    assert {r["status"] for r in reconcile(snap)} == {"ok"}
-    with pytest.raises(ImportError_, match="ya fue aplicado"):
-        apply_opening_balances(snap)
-
-
-def test_apertura_no_suma_sobre_posicion_existente(account):
-    ins = Instrument.objects.create(asset_class="STOCK", name="AAA", quantity_scale=8)
-    InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value="AAA")
-    record_buy(account=account, instrument=ins, quantity=D(1), price=D(90), executed_at=AS_OF)
-    snap = import_snapshot(account, make_xlsx(ROWS), as_of=AS_OF)
-    result = apply_opening_balances(snap)
-    assert result["created"] == ["BBB"]
-    assert result["skipped"][0]["ticker"] == "AAA"
-    assert get_position(account, ins).quantity == D(1)  # intacta
-    rec = {r["ticker"]: r for r in reconcile(snap)}
-    assert rec["AAA"]["status"] == "diferencia"
-
-
 def test_conciliacion_detecta_posicion_que_el_reporte_no_trae(account):
     ins = Instrument.objects.create(asset_class="STOCK", name="ZZZ", quantity_scale=8)
     InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value="ZZZ")
@@ -196,9 +170,10 @@ def test_conciliacion_detecta_posicion_que_el_reporte_no_trae(account):
 
 
 def test_venta_sobre_lote_de_apertura_queda_marcada_en_el_centro_fiscal(account):
-    snap = import_snapshot(account, make_xlsx(ROWS), as_of=AS_OF)
-    apply_opening_balances(snap)
-    ins = Instrument.objects.get(name="BBB")
+    ins = Instrument.objects.create(asset_class="STOCK", name="BBB", quantity_scale=8)
+    record_buy(
+        account=account, instrument=ins, quantity=D(4), price=D("20.5"), executed_at=AS_OF, origin="OPENING"
+    )
     record_sell(account=account, instrument=ins, quantity=D("1.5"), price=D(25),
                 executed_at=datetime(2026, 12, 1, tzinfo=UTC))  # fmt: skip
     sale = sales_for_year(account.owner, 2026)[0]

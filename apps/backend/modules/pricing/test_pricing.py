@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 
 from modules.accounts.models import InvestmentAccount
 from modules.imports.models import PositionSnapshot, SnapshotLine
-from modules.imports.snapshots import apply_opening_balances, import_snapshot
+from modules.imports.snapshots import create_instrument_for, import_snapshot, ingest_prices
 from modules.imports.test_snapshots import AS_OF, ROWS, make_xlsx
 from modules.instruments.models import Instrument
 
@@ -56,7 +56,9 @@ def test_precios_del_reporte_se_registran_con_procedencia(db):
     acc = InvestmentAccount.objects.create(owner=user, name="GBM", broker="GBM_USA")
     snap = import_snapshot(acc, make_xlsx(ROWS), as_of=AS_OF)
     assert MarketPrice.objects.count() == 0  # las emisoras aún no existen
-    apply_opening_balances(snap)
+    for ticker in ("AAA", "BBB"):
+        create_instrument_for(ticker)
+    ingest_prices(snap)
     prices = {p.instrument.name: p for p in MarketPrice.objects.select_related("instrument")}
     assert prices["AAA"].price == D(110) and prices["AAA"].provider == "GBM_REPORT"
     assert prices["AAA"].observed_at == AS_OF

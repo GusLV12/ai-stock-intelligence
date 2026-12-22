@@ -1,17 +1,16 @@
-"""Snapshots de posiciones del broker: importación, conciliación y saldo de apertura explícito."""
+"""Snapshots de posiciones del broker: importación, conciliación y precios del reporte."""
 
 from datetime import datetime
 from decimal import Decimal
 
 from django.db import IntegrityError
 from django.db import transaction as db_transaction
-from django.utils import timezone
 
 from modules.accounts.models import InvestmentAccount
 from modules.instruments.known import asset_class_for
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.models import TaxLot
-from modules.portfolio.services import get_position, leave_research, record_buy
+from modules.portfolio.services import get_position, leave_research
 from modules.pricing.models import MarketPrice
 from modules.pricing.services import record_price
 
@@ -190,37 +189,3 @@ def reconcile(snapshot: PositionSnapshot) -> list[dict]:
             }
         )  # fmt: skip
     return out
-
-
-@db_transaction.atomic
-def apply_opening_balances(snapshot: PositionSnapshot) -> dict:
-    """Crea lotes de apertura con el costo promedio reportado. SOLO para emisoras sin posición en el
-    libro (nunca suma sobre historial existente). El lote queda con origen OPENING: la fecha de
-    adquisición real se desconoce y el costo es el promedio redondeado a centavos."""
-    snapshot = PositionSnapshot.objects.select_for_update().get(pk=snapshot.pk)
-    if snapshot.opening_applied_at:
-        raise ImportError_("El saldo de apertura de este reporte ya fue aplicado.")
-    created, skipped = [], []
-    for line in snapshot.lines.all():
-        ins = _find_instrument(line.ticker)
-        if ins is not None and get_position(snapshot.account, ins).quantity > 0:
-            skipped.append({"ticker": line.ticker, "reason": "ya tiene posición en el libro"})
-            continue
-        if line.average_cost is None or line.quantity <= 0:
-            skipped.append({"ticker": line.ticker, "reason": "sin costo promedio o cantidad cero"})
-            continue
-        if ins is None:
-            ins = create_instrument_for(line.ticker)
-        elif ins.quantity_scale < GBM_QUANTITY_SCALE:
-            ins.quantity_scale = GBM_QUANTITY_SCALE
-            ins.save(update_fields=["quantity_scale"])
-        record_buy(
-            account=snapshot.account, instrument=ins, quantity=line.quantity, price=line.average_cost,
-            executed_at=snapshot.as_of, origin="OPENING",
-            broker_reference=f"OPENING-{snapshot.id}-{line.ticker}",
-        )  # fmt: skip
-        created.append(line.ticker)
-    snapshot.opening_applied_at = timezone.now()
-    snapshot.save(update_fields=["opening_applied_at"])
-    ingest_prices(snapshot)  # ahora existen las emisoras nuevas
-    return {"created": created, "skipped": skipped}
