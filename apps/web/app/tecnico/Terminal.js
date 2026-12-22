@@ -593,6 +593,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
         </details>
         {ownDrawings.length > 0 && <ul className="technical-drawing-list">{ownDrawings.map((drawing) => <li key={drawing.id}>
           <button type="button" className="ghost" aria-pressed={selectedDrawing === drawing.id} onClick={() => setSelectedDrawing(drawing.id)}>{drawing.kind === "note" ? `Nota del ${fmtDay(drawing.points[0].time)}: ${drawing.text}` : drawing.kind === "text" ? `Texto del ${fmtDay(drawing.points[0].time)} en ${money(drawing.points[0].price)}: ${drawing.text}` : drawing.kind === "pattern" ? `Patrón ${PATTERNS[drawing.text]?.name ?? drawing.text}: del ${fmtDay(drawing.points[0].time)} al ${fmtDay(drawing.points[drawing.points.length - 1].time)}` : drawing.kind === "brush" ? `Pincel: trazo del ${fmtDay(drawing.points[0].time)} al ${fmtDay(drawing.points[drawing.points.length - 1].time)}` : `${DRAWING_NAMES[drawing.kind]}: ${drawing.points.map((p) => `${p.time} · ${money(p.price)}`).join(" → ")}`}</button>
+          {drawing.split_ratio && <small className="src">Precios ajustados por un split posterior</small>}
           <button type="button" className="ghost" aria-label={`Eliminar dibujo ${drawing.id}`} onClick={() => removeDrawing(drawing.id)}>Eliminar</button>
         </li>)}</ul>}
       </details>

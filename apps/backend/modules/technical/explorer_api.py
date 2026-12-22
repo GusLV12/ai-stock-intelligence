@@ -1,10 +1,12 @@
 """Exploración de cierres guardados y anotaciones personales del gráfico."""
 
 import math
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from itertools import pairwise
 
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -13,7 +15,9 @@ from modules.instruments.models import Instrument, InstrumentIdentifier
 
 from . import indicators as ind
 from .api import DEFAULT_DAYS, _bulk_bars_for, _freshness, _held_instrument_ids
+from .chart_events import _n
 from .models import ChartDrawing
+from .split_view import split_events
 
 
 class FilterSerializer(serializers.Serializer):
@@ -212,15 +216,30 @@ class DrawingSerializer(serializers.ModelSerializer):
         return attrs
 
 
+def _in_current_base(drawings: list[dict], instrument_id: int) -> list[dict]:
+    """Lleva a la base actual los precios de lo trazado antes de un split, como las velas. Lo guardado no cambia."""
+    if not drawings:
+        return drawings
+    days = [timezone.localtime(parse_datetime(d["created_at"])).date() for d in drawings]
+    events = split_events(instrument_id, min(days))
+    for drawing, created in zip(drawings, days, strict=True):
+        ratio = math.prod((r for day, r in events if day > created), start=Decimal(1))
+        if ratio != 1:
+            drawing["split_ratio"] = _n(ratio)
+            for point in drawing["points"]:
+                price = Decimal(point["price"]) / ratio
+                point["price"] = _n(price.quantize(Decimal("1e-8"), rounding=ROUND_HALF_EVEN))
+    return drawings
+
+
 class DrawingsView(APIView):
     def get(self, request):
         instrument_id = request.query_params.get("instrument_id", "")
         if not instrument_id.isdigit():
             raise serializers.ValidationError({"instrument_id": "Indica un instrumento."})
+        drawings = ChartDrawing.objects.filter(user=request.user, instrument_id=instrument_id)
         return Response(
-            DrawingSerializer(
-                ChartDrawing.objects.filter(user=request.user, instrument_id=instrument_id), many=True
-            ).data
+            _in_current_base(list(DrawingSerializer(drawings, many=True).data), int(instrument_id))
         )
 
     def post(self, request):
