@@ -33,8 +33,8 @@ No es asesoría financiera: las cifras son contables y reproducibles. Los datos 
 
 **Conciliación y sincronización**
 - RF-20. La conciliación compara cantidad y costo promedio contra el libro y clasifica: coincide, diferencia, falta en el libro, falta en el reporte.
-- RF-21. El plan de sincronización no escribe nada: lista una compra por aumento y una venta por disminución (o ausencia).
-- RF-22. Aplicar el plan deja las cantidades del libro iguales al reporte en todas las emisoras.
+- RF-21. Cargar o comparar un reporte no escribe nada en el libro: solo muestra las diferencias.
+- RF-22. Ajustar el libro al reporte exige haber revisado el plan y confirmarlo; al hacerlo, las cantidades quedan iguales al reporte.
 - RF-23. Los movimientos inferidos se marcan como estimados (origen del reporte) y llevan la fecha del reporte.
 - RF-24. Un reporte se aplica una sola vez; aplicarlo otra vez se rechaza.
 - RF-25. Un reporte anterior a movimientos ya registrados no se puede aplicar.
@@ -97,13 +97,11 @@ Pasos = llamadas HTTP o acciones de pantalla equivalentes. «Esperado» es lo ú
 | BB-12 | RF-12 | Subir bytes que no son XLSX y un XLSX sin encabezado GBM | 400 con mensaje; reportes = 1 |
 | BB-13 | RF-13 | Subir un XLSX con nombre sin fecha y sin `as_of`; y con `as_of` sin zona | 400 ambas veces |
 | BB-14 | RF-20 | Pedir la conciliación del reporte 1 | las 3 emisoras «falta en el libro» |
-| BB-15 | RF-21 | Pedir el plan del reporte 1 | 3 compras estimadas (AAA 2.5 @100, BBB 4 @20.5, CCC 1.23456789 @50); 3 emisoras nuevas; 0 movimientos escritos |
+| BB-15 | RF-21 | Pedir la comparación del reporte 1 | 3 emisoras «falta en el libro»; 0 movimientos escritos |
 | BB-16 | RF-22 | Aplicar sin haber revisado el plan y pedir la apertura automática | 400 y 404 (la ruta se retiró); 0 movimientos |
-| BB-17 | RF-24 | Aplicar otra vez | 400; movimientos siguen en 3 |
-| BB-18 | RF-25 | Cargar un reporte con fecha anterior (2026-03-01) y pedir su plan | 400 «movimientos posteriores» |
-| BB-19 | RF-21, RF-22 | Cargar reporte 2, pedir plan, aplicar | plan: AAA compra 1 @135; BBB venta 2.5 @19; CCC venta 1.23456789; DDD compra 2 @30; al aplicar, cantidades del libro = reporte 2 y conciliación sin diferencias de cantidad |
-| BB-20 | RF-31 | Revisar el historial de ventas tras BB-19 | BBB: costo FIFO = 2.5·20.5 = 51.25; ingreso 47.50; resultado −3.75. CCC: ingreso 1.23456789·55 = 67.90 (redondeo a 10 decimales), costo 61.7283945, resultado ≈ +6.17 |
-| BB-21 | RF-10, RF-27 | Cargar reporte 3 con AAA 3.50000001 | plan vacío (diferencia dentro de tolerancia) |
+| BB-19 | RF-21 | Cargar el reporte 2 (AAA sube, BBB baja, CCC desaparece, DDD aparece) | 201; 0 movimientos escritos |
+| BB-20 | RF-31 | Pedir las diferencias pendientes tras el reporte 2 | todas «pendiente de revisión» |
+| BB-21 | RF-31 | Pedir el historial de ventas | 0 ventas: las fotografías no las crean |
 | BB-30 | RF-30 | Compra manual válida; venta de más; precio −1; cantidad 0; comisión −1 | 201 solo la primera; el resto 400; libro sin cambios |
 | BB-31 | RF-31, RF-32 | Compra 2 @100 (comisión 1), compra 2 @120, venta 3 @150 (comisión 3) | costo lote 1 = 201 (100.5 por título), lote 2 = 240; consume 2 del lote 1 + 1 del lote 2; costo = 201 + 120 = 321; ingreso neto = 450 − 3 = 447; resultado = 126 |
 | BB-32 | RF-33 | Compra con fecha anterior a la venta de BB-31 | 400 «ventas posteriores» |
