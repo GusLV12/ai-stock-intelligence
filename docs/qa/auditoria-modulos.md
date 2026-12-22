@@ -16,6 +16,39 @@ F1 a F4 están corregidos (`modules/core/requests.py`, `technical/liquidity_api.
 `modules/core/test_entradas_invalidas.py`). La misma sonda sobre las 88 rutas pasó de 23 problemas a **0**. Las tablas de abajo
 describen lo encontrado antes de corregir. Los riesgos por lectura y lo no verificado siguen abiertos.
 
+## Actualización del 22 de diciembre de 2026: riesgos por lectura
+
+| Riesgo | Resultado |
+|---|---|
+| pricing: `market/prices` y emisoras de investigación (lectura y precio manual) | Ya corregido antes; se confirmó en el código |
+| technical: velas elegidas por número de filas | Ya corregido antes (`_pick_provider` mira primero la frescura) |
+| fundamentals: la ingesta SEC incluía operaciones revertidas | Corregido: solo cuentan las confirmadas |
+| instruments: alta sin control de duplicados | Reproducido y corregido: se rechaza el mismo símbolo en el mismo mercado; antes un identificador repetido daba 500 |
+| assistant, mcp_access: sin dividendos ni depósitos | Ya corregido antes (`ledger_cash_flows`) |
+| calculators: sin comparador ni exportación | Sigue abierto; es una función nueva, no un fallo |
+
+Encontrados en esta revisión:
+
+- **Split y cierres guardados.** Los cierres anteriores a un split quedan en la base vieja, así que gráfico, indicadores, señales y
+  riesgo verían una caída falsa. `technical/split_view.py` los ajusta al leer, sin modificar lo guardado, y la pantalla lo avisa.
+  Ninguna de las series guardadas tenía hoy ese caso.
+- **Beneficio de diversificar.** Comparaba ventanas distintas y podía salir negativo (se reprodujo -17 %).
+- **ROE** con capital anterior negativo: salía desmesurado (200 % en vez de 10 %).
+- **DCF y DDM** recortaban los años con decimales sin avisar (5.7 se calculaba como 5).
+
+- **Alertas de precio tras un split**: el umbral se convierte a la base nueva al evaluar; el guardado no cambia. Si el precio salta y el
+  historial aún no lo explica, la alerta se dispara y avisa de que puede ser un split.
+- **Paper trading tras un split**: los títulos y su costo se convierten al reconstruir la cuenta; las órdenes guardadas no cambian. Una
+  limitada pendiente se convierte al ejecutarse y lo deja escrito. Con un salto sin explicar no se ejecuta nada.
+
+Límites: un split solo se reconoce si hay cierres guardados de antes y de después, descargados después del split. Los dibujos
+personales de Técnico conservan los precios con que se trazaron.
+
+Exactitud: 29 series y cifras se compararon con un cálculo aparte en numpy y pandas sobre datos ficticios, sin diferencias mayores de
+1e-8 (medias, RSI, MACD, ATR, Bollinger, estocástico, ADX, OBV, volumen relativo, DCF directo e inverso, DDM, EV/EBITDA, CAGR, TIR,
+TWR, tipo de cambio, dividendos, precio máximo, volatilidad, caída máxima y correlación). No se compararon Piotroski, el screener,
+los niveles clave, el rebalanceo ni los escenarios.
+
 ## Resumen
 
 | Módulo | Estado | Lo principal |
@@ -67,7 +100,8 @@ Enviar `[]` produce `AttributeError: 'list' object has no attribute 'get'` en: `
 
 ## No verificado
 
-- Exactitud financiera de valuations, calculators, fundamentals, intelligence y technical contra el Plan Maestro (solo sus pruebas).
+- Exactitud financiera de Piotroski, screener, niveles clave, rebalanceo y escenarios (solo sus pruebas); lo demás se comparó el 22 de
+  diciembre.
 - Quant: ausencia de anticipación, purga, selección por validación e inmutabilidad de hashes (solo sus pruebas).
   Comparado el 21 de diciembre de 2026 con datos ficticios: LightGBM contra un cálculo escrito desde cero (mismos árboles y
   puntajes, diferencia menor de 1e-9; queda en `quant/test_worker_exactitud.py`) y Qlib contra pandas (12 de sus 158 factores,
