@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, numText as num, pctToDecimal as pct, plural } from "../lib/api";
+import { api, ApiError, numText as num, pctToDecimal as pct, plural, providerLabel } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./fair-value.css";
 
@@ -55,6 +55,9 @@ function buildPayload(f) {
 }
 
 const fmt = (v, d = 2) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const MULTIPLES = { pe: "P/E", p_fcf: "P/FCF", p_s: "P/S", p_b: "P/B" };
+const METHODS = { dcf: "Flujo de caja descontado (DCF)", ddm: "Dividendos descontados (DDM)" };
+const methodName = (method) => METHODS[method] ?? (method.startsWith("relative:") ? `Múltiplo ${MULTIPLES[method.slice(9)] ?? method.slice(9)}` : method);
 const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toFixed(1)}%`);
 
 function Result({ r, saved }) {
@@ -102,7 +105,7 @@ function Result({ r, saved }) {
           <tbody>
             {r.methods.map((m) => (
               <tr key={m.method}>
-                <th scope="row">{m.method}</th>
+                <th scope="row">{methodName(m.method)}</th>
                 <td className="num">{m.applicable ? fmt(m.value_per_share) : "—"}</td>
                 <td>{m.applicable ? "Aplica" : <span className="muted">{m.reason}</span>}</td>
               </tr>
@@ -254,7 +257,7 @@ export default function FairValueLab({ multiples }) {
         <aside className="fv-source"><h3>Acción seleccionada</h3>
           {!selected ? <p className="muted">Ninguna. Puedes usar captura manual.</p> : <><strong>{selected.name}</strong><p className="muted">{selected.market || "Mercado no indicado"} · {selected.currency}</p>
             {local?.loading ? <p role="status">Consultando datos locales…</p> : <><p>Precio: {local?.price ? `${local.price.price} ${local.price.currency}` : "No disponible"}</p>
-              {local?.price && <p className="muted small">Fuente: {local.price.provider} · {new Date(local.price.observed_at).toLocaleString("es-MX")} · {local.price.age_hours} h</p>}
+              {local?.price && <p className="muted small">Fuente: {providerLabel(local.price.provider)} · {new Date(local.price.observed_at).toLocaleString("es-MX")} · {local.price.age_hours} h</p>}
               <p>Estados financieros: {local?.financials?.length ? plural(local.financials.length, "registro", "registros") : "No disponibles"}</p>
               {local?.financials?.slice(0, 3).map((f) => <p className="muted small" key={`${f.fiscal_year}-${f.version}`}>Ejercicio {f.fiscal_year}, versión {f.version} · {f.currency} · {f.source} · cierre {f.period_end} · publicado {f.published_at || "sin fecha"}</p>)}
               {local?.financials?.[0] && <details><summary>Consultar datos del último estado</summary><p className="muted small">Fuente: {local.financials[0].source} · {local.financials[0].currency}. Son datos de referencia; no se copian automáticamente a los supuestos.</p><dl>{[["Ingresos", "revenue"], ["Flujo operativo", "cfo"], ["Inversión de capital", "capex"], ["Flujo libre (CFO − CAPEX)", "free_cash_flow"], ["Deuda total", "total_debt"], ["Efectivo", "cash"], ["Acciones", "shares_outstanding"]].map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{local.financials[0][key] ?? "No disponible"}</dd></div>)}</dl>{local.financials[0].currency !== selected.currency && <p className="notice warn">La moneda del estado financiero difiere de la del instrumento; verifica los datos antes de usarlos.</p>}</details>}
