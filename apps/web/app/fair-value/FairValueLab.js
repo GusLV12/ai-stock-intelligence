@@ -3,11 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, pctToDecimal as pct, plural } from "../lib/api";
+import { api, ApiError, numText as num, pctToDecimal as pct, plural } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./fair-value.css";
 
-const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
 const list = (v) => String(v ?? "").split(/[,\s]+/).filter(Boolean).map((x) => x.replace(",", "."));
 
 const EXAMPLE = {

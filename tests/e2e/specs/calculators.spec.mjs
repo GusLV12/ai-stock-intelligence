@@ -26,3 +26,18 @@ test("se comparan casos y se exportan con sus supuestos", async ({ page }) => {
   await expect(panel.getByRole("row", { name: /Caso 1/ })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("la coma de miles no cambia la cifra y la coma decimal se entiende", async ({ page }) => {
+  await page.goto("/calculadoras");
+  await page.getByLabel("Valor inicial").fill("100");
+  await page.getByLabel("Valor final").fill("10,000");
+  await page.getByLabel("Años").fill("2");
+  const sent = page.waitForRequest((r) => r.url().endsWith("/calculators/cagr") && r.method() === "POST");
+  await page.getByRole("button", { name: "Calcular" }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ initial: "100", final: "10000", years: "2" });
+  await expect(page.getByRole("region", { name: "Resultado" })).toContainText("900.00%");
+  await page.getByLabel("Años").fill("2,5");
+  const again = page.waitForRequest((r) => r.url().endsWith("/calculators/cagr") && r.method() === "POST");
+  await page.getByRole("button", { name: "Calcular" }).click();
+  expect((await again).postDataJSON().years).toBe("2.5");
+});

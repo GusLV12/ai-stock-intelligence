@@ -3,11 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, apiDownloadGet, apiUpload, ApiError, pctToDecimal as pct } from "../lib/api";
+import { api, apiDownloadGet, apiUpload, ApiError, numText as num, pctToDecimal as pct } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./screener.css";
 
-const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
 const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toFixed(1)}%`);
 const fmtNum = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { maximumFractionDigits: 2 }));
 

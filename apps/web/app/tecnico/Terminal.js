@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaSeries, BarSeries, CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, LineSeries } from "lightweight-charts";
-import { api, ApiError, fmtAge, fmtDateTime, fmtDay, fmtPrice, fmtQty, plural, providerLabel } from "../lib/api";
+import { api, ApiError, fmtAge, fmtDateTime, fmtDay, fmtPrice, fmtQty, numText as num, plural, providerLabel } from "../lib/api";
 import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
@@ -14,7 +14,6 @@ import SymbolSearch from "./SymbolSearch";
 import Loading from "../lib/Loading";
 
 const TABS = [["daily", "Diario"], ["intraday", "Intradía"], ["plan", "Plan"], ["alerts", "Alertas"], ["liquidity", "Liquidez"]];
-const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
 const money = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { maximumFractionDigits: 4 }));
 // Mismos nombres que devuelve el análisis (modules/technical/signals.py).
 const SIGNALS = {

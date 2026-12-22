@@ -169,7 +169,7 @@ export default function GbmImport({ onImported }) {
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </label>
-        <label>Archivo XLSX <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required /></label>
+        <label>Archivo XLSX <input type="file" accept=".xlsx" disabled={busy} onChange={(e) => setFile(e.target.files?.[0] ?? null)} required /></label>
         <label>Fecha del reporte <span className="muted">(solo si el nombre no la incluye)</span>
           <input type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
@@ -207,7 +207,7 @@ export default function GbmImport({ onImported }) {
         <h3>Anexar compras, ventas y dividendos de tus PDF</h3>
         <p className="muted small">Carga tus estados de cuenta y confirmaciones de DriveWealth. Primero se revisan; nada llega al libro hasta que lo anexes. Lo anterior al saldo de apertura ya está incluido en tus cantidades y no se vuelve a sumar; los dividendos y depósitos sí se anexan.</p>
         <form className="portfolio-import-form" onSubmit={reviewPdf}>
-          <label>Archivos PDF<input type="file" accept="application/pdf,.pdf" multiple onChange={(e) => { setPdfFiles(Array.from(e.target.files ?? [])); setPdf(null); setPdfResult(null); }} required /></label>
+          <label>Archivos PDF<input type="file" accept="application/pdf,.pdf" multiple disabled={busy} onChange={(e) => { setPdfFiles(Array.from(e.target.files ?? [])); setPdf(null); setPdfResult(null); }} required /></label>
           <button type="submit" disabled={busy || !account || !pdfFiles.length}>{busy ? "Revisando…" : "Revisar PDF"}</button>
         </form>
         {!account && pdfFiles.length > 0 && <p className="muted small">Selecciona una cuenta GBM arriba para revisar los PDF.</p>}

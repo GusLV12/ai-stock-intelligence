@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, plural } from "../lib/api";
+import { api, ApiError, numText as num, plural } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./inteligencia.css";
 import Loading from "../lib/Loading";
@@ -29,7 +29,6 @@ const ASSET_CLASSES = { STOCK: "Acciones", ADR: "ADR", ETF: "ETF", CRYPTO: "Crip
 // Se decide por la clase y no por el símbolo: existe una emisora que cotiza como CASH.
 const holdingName = (p) => (p.asset_class === "CASH" ? "Efectivo" : p.display_name ?? p.ticker);
 
-const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
 const pct = (v, d = 1) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)}%`);
 const pctRaw = (v, d = 2) => (v == null ? "—" : `${Number(v).toFixed(d)}%`);
 const usd = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { style: "currency", currency: "USD" }));

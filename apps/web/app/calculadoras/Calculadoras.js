@@ -3,10 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, apiDownload, ApiError, pctToDecimal as pct } from "../lib/api";
+import { api, apiDownload, ApiError, numText as num, pctToDecimal as pct } from "../lib/api";
 import Comparar from "./Comparar";
 
-const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
 const list = (v) => String(v ?? "").split(/[,\s]+/).filter(Boolean).map((x) => x.replace(",", "."));
 const pctOut = (v) => (v == null ? "—" : `${(Number(v) * 100).toFixed(2)}%`);
 const money = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -167,7 +166,7 @@ export default function Calculadoras() {
 
       <div className="row-actions" role="tablist" aria-label="Calculadora">
         {Object.entries(MODES).map(([key, m]) => (
-          <button key={key} role="tab" aria-selected={mode === key} className={mode === key ? "" : "ghost"}
+          <button key={key} role="tab" disabled={state.status === "loading"} aria-selected={mode === key} className={mode === key ? "" : "ghost"}
             onClick={() => { setMode(key); setState({ status: "idle" }); }}>{m.label}</button>
         ))}
       </div>

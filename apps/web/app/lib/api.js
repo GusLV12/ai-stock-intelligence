@@ -129,9 +129,19 @@ export function signClass(value) {
   return n > 0 ? "pos" : n < 0 ? "neg" : "";
 }
 
+/**
+ * Número escrito por una persona, como texto para el servidor. En México la coma separa miles: "10,000" es diez mil.
+ * Una coma que no puede separar miles se toma como decimal ("7,5" -> "7.5", "0,125" -> "0.125"). Vacío: undefined.
+ */
+export function numText(value) {
+  const t = String(value ?? "").trim();
+  if (t === "") return undefined;
+  return /^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(t) ? t.replaceAll(",", "") : t.replace(",", ".");
+}
+
 // "7.5" -> "0.075" sin pasar por números de punto flotante (evita 0.07099999…).
 export function pctToDecimal(text) {
-  const t = String(text ?? "").trim().replace(",", ".");
+  const t = numText(text) ?? "";
   if (!/^-?\d+(\.\d+)?$/.test(t)) return t; // que el backend valide lo que no sea número
   const neg = t.startsWith("-");
   const [int, frac = ""] = t.replace("-", "").split(".");

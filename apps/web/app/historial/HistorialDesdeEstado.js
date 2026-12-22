@@ -53,11 +53,11 @@ export default function HistorialDesdeEstado() {
         <p className="muted">Toma las posiciones del primer estado y anexa las compras, ventas, dividendos y depósitos reales de tus PDF. Los saldos de apertura anteriores quedan revertidos, no se borran. Antes de guardar se hace un respaldo.</p>
       </div></header>
       <form className="sales-filters" onSubmit={(e) => { e.preventDefault(); send(false); }}>
-        <label>Cuenta GBM <select value={account} onChange={(e) => { setAccount(e.target.value); setPreview(null); setDone(null); }} required>
+        <label>Cuenta GBM <select value={account} disabled={busy} onChange={(e) => { setAccount(e.target.value); setPreview(null); setDone(null); }} required>
           <option value="">Selecciona una cuenta</option>
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select></label>
-        <label>Estados y confirmaciones (PDF) <input type="file" accept="application/pdf,.pdf" multiple required
+        <label>Estados y confirmaciones (PDF) <input type="file" accept="application/pdf,.pdf" multiple required disabled={busy}
           onChange={(e) => { setFiles(Array.from(e.target.files ?? [])); setPreview(null); setDone(null); }} /></label>
         <button type="submit" disabled={busy || !account || !files.length}>{busy && !preview ? "Revisando…" : "Revisar sin guardar"}</button>
       </form>
