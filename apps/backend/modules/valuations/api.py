@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from modules.core.requests import as_id
 from modules.instruments.models import Instrument
-from modules.pricing.services import latest_price
+from modules.technical.quotes import latest_quote
 
 from . import engine
 from .engine import ValuationError
@@ -48,7 +48,7 @@ def _calculate_fair_value(request):
         if data.get("currency") and str(data["currency"]).upper() != instrument.currency.upper():
             raise serializers.ValidationError({"currency": "La moneda no coincide con la del instrumento."})
         if data.get("market_price") is None:
-            mp = latest_price(instrument)
+            mp = latest_quote(instrument)
             if mp is None:
                 raise serializers.ValidationError(
                     {"market_price": "Indica el precio: el instrumento no tiene precios."}

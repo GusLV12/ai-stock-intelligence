@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from modules.core.requests import as_id
 from modules.instruments.models import Instrument
-from modules.pricing.services import latest_price
+from modules.technical.quotes import latest_quote
 from modules.valuations.fair_value import plain
 from modules.valuations.models import Valuation
 
@@ -28,7 +28,7 @@ def _text(data, key, max_len, required=True):
 
 
 def _price_for(instrument):
-    mp = latest_price(instrument) if instrument else None
+    mp = latest_quote(instrument) if instrument else None
     if mp is None:
         return None, {}
     return mp.price, {"provider": mp.provider, "observed_at": mp.observed_at.isoformat()}

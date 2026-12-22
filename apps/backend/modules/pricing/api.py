@@ -11,11 +11,12 @@ from rest_framework.views import APIView
 
 from modules.core.requests import as_id
 from modules.instruments.models import Instrument
+from modules.technical.quotes import Quote, latest_quote
 
 from .models import FxRate, MarketPrice
 from .providers import BanxicoFixProvider, ProviderError, TwelveDataProvider, YahooProvider, reserve_provider
 from .refresh import refresh_fx, refresh_prices
-from .services import PricingError, latest_fx, latest_price, record_fx, record_price
+from .services import PricingError, latest_fx, record_fx, record_price
 
 MANUAL = "MANUAL"  # por API solo se aceptan observaciones manuales: la procedencia no se falsifica
 FX_MIN_INTERVAL = timedelta(minutes=5)
@@ -26,10 +27,10 @@ def _auto_refresh() -> bool:
     return os.getenv("MARKET_AUTO_REFRESH", "1") != "0"
 
 
-def _price_data(mp: MarketPrice):
+def _price_data(instrument_id: int, mp: MarketPrice | Quote):
     return {
-        "instrument": mp.instrument_id,
-        "price": str(mp.price.normalize()),
+        "instrument": instrument_id,
+        "price": format(mp.price.normalize(), "f"),
         "currency": mp.currency,
         "provider": mp.provider,
         "observed_at": mp.observed_at,
@@ -40,7 +41,7 @@ def _price_data(mp: MarketPrice):
 def _fx_data(fx: FxRate):
     return {
         "pair": f"{fx.base}/{fx.quote}",
-        "rate": str(fx.rate.normalize()),
+        "rate": format(fx.rate.normalize(), "f"),
         "provider": fx.provider,
         "observed_at": fx.observed_at,
         "age_hours": round((timezone.now() - fx.observed_at).total_seconds() / 3600, 1),
@@ -73,14 +74,14 @@ class PricesView(APIView):
     def get(self, request):
         if inst_id := as_id(request.query_params.get("instrument"), "instrument"):
             ins = Instrument.objects.filter(pk=inst_id, research_only=False).first()
-            mp = latest_price(ins) if ins else None
+            mp = latest_quote(ins) if ins else None
             if mp is None:
                 raise NotFound("Sin precio registrado para ese instrumento.")
-            return Response(_price_data(mp))
+            return Response(_price_data(ins.id, mp))
         out = [
-            _price_data(mp)
+            _price_data(ins.id, mp)
             for ins in Instrument.objects.filter(research_only=False).order_by("id")
-            if (mp := latest_price(ins)) is not None
+            if (mp := latest_quote(ins)) is not None
         ]
         return Response(out)
 
@@ -95,7 +96,7 @@ class PricesView(APIView):
             mp, created = record_price(ins, price, MANUAL, when)
         except PricingError as exc:
             raise serializers.ValidationError({"detail": str(exc)}) from exc
-        return Response(_price_data(mp), status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+        return Response(_price_data(ins.id, mp), status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
 class FxView(APIView):

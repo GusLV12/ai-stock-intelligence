@@ -2,10 +2,9 @@
 
 from django.utils import timezone
 
-from modules.pricing.services import latest_price
-
 from .api import _bars_for
 from .models import PriceAlert
+from .quotes import latest_quote
 from .signals import SignalError, analyze
 
 MAX_ACTIVE_PER_USER = 100
@@ -29,7 +28,7 @@ def _check(alert: PriceAlert) -> dict | None:
     """Devuelve el detalle del disparo o None si todavía no se cumple (o no se puede evaluar)."""
     now = timezone.now()
     if alert.kind in (PriceAlert.Kind.PRICE_ABOVE, PriceAlert.Kind.PRICE_BELOW):
-        mp = latest_price(alert.instrument)
+        mp = latest_quote(alert.instrument)
         if mp is None:
             return None
         hit = (

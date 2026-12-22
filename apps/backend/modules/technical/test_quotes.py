@@ -6,12 +6,14 @@ from decimal import Decimal as D
 import pytest
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from modules.accounts.models import InvestmentAccount
 from modules.fundamentals import multiples_api
 from modules.fundamentals.multiples import price_of
 from modules.fundamentals.screener import _price_for
 from modules.instruments.models import Instrument, InstrumentIdentifier
+from modules.intelligence import thesis_api
 from modules.paper import services as paper
 from modules.portfolio.services import record_buy
 from modules.pricing.history_models import DailyClose
@@ -79,3 +81,40 @@ def test_dos_emisoras_en_cartera_con_el_mismo_simbolo_no_rompen_los_multiplos(in
     for one in (ins, twin):
         record_buy(account=account, instrument=one, quantity=D(1), price=D(1), executed_at=FRIDAY)
     assert [ticker for ticker, _ in multiples_api._held(user)] == ["AAA", "AAA"]
+
+
+@pytest.fixture
+def client(ins):
+    record_price(ins, D(90), "YAHOO_UNOFFICIAL", FRIDAY)
+    close(TechnicalClose, ins, date(2026, 3, 9), 100)
+    c = APIClient()
+    c.force_authenticate(get_user_model().objects.create_user("ana", password="x"))
+    return c
+
+
+def test_fair_value_calcula_con_el_mismo_precio_que_muestra(client, ins):
+    shown = client.get(f"/api/v1/market/prices?instrument={ins.id}").json()
+    assert (shown["price"], shown["provider"], shown["instrument"]) == ("100", "P", ins.id)  # nunca «1E+2»
+    dcf = {"fcff_base": 100, "growth": 0, "years": 5, "wacc": "0.10", "terminal_growth": 0, "net_debt": 0, "diluted_shares": 10}  # fmt: skip
+    body = {
+        "instrument": ins.id,
+        "dcf": dcf,
+        "expected_price_observed_at": shown["observed_at"],
+        "expected_market_price": shown["price"],
+        "expected_price_provider": shown["provider"],
+    }
+    r = client.post("/api/v1/valuations/fair-value/preview", body, format="json")
+    assert r.status_code == 200, r.content
+    assert D(r.json()["market_price"]) == 100 and r.json()["price_source"]["provider"] == "P"
+
+
+def test_la_tesis_guarda_el_cierre_mas_reciente(client, ins):
+    price, source = thesis_api._price_for(ins)
+    assert price == 100 and source["provider"] == "P"
+
+
+def test_la_alerta_de_precio_mira_el_cierre_mas_reciente(client, ins):
+    body = {"instrument_id": ins.id, "ticker": "AAA", "kind": "PRICE_ABOVE", "threshold": "95"}
+    assert client.post("/api/v1/technical/alerts", body, format="json").status_code == 201
+    (fired,) = client.post("/api/v1/technical/alerts/evaluate").json()["triggered"]
+    assert fired["triggered_detail"]["price"] == "100" and fired["triggered_detail"]["provider"] == "P"
