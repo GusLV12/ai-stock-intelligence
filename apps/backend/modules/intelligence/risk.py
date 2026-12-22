@@ -96,13 +96,13 @@ def analyze(series: dict[str, list[tuple[date, float]]], weights: dict[str, floa
         "warnings": ["Métricas históricas del pasado reciente: no son una predicción de riesgo futuro."],
     }
     if weights:
-        out["portfolio"] = _portfolio(rets, per_asset, weights, out["warnings"])
+        out["portfolio"] = _portfolio(rets, weights, out["warnings"])
     if skipped:
         out["warnings"].append("Emisoras sin historial suficiente: " + ", ".join(sorted(skipped)) + ".")
     return out
 
 
-def _portfolio(rets, per_asset, weights, warnings):
+def _portfolio(rets, weights, warnings):
     """Volatilidad del portafolio con los pesos dados sobre las fechas comunes de todas las series con historial."""
     covered = {t: w for t, w in weights.items() if t in rets and w > 0}
     total_risky = sum(w for t, w in weights.items() if t != "CASH" and w > 0)
@@ -121,7 +121,9 @@ def _portfolio(rets, per_asset, weights, warnings):
         warnings.append(
             f"Las posiciones con historial cubren {cov_ratio:.0%} del valor invertido: la volatilidad del portafolio es parcial."
         )
-    weighted_avg_vol = sum(w * per_asset[t]["annualized_volatility"] for t, w in covered.items())
+    # Con las mismas fechas que el portafolio: con ventanas distintas la comparación podía salir negativa.
+    annual = math.sqrt(TRADING_DAYS)
+    weighted_avg_vol = sum(w * _stdev([rets[t][d] for d in common]) * annual for t, w in covered.items())
     vol = _stdev(daily) * math.sqrt(TRADING_DAYS)
     return {
         "annualized_volatility": vol,
