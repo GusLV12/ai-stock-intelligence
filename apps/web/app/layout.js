@@ -1,7 +1,7 @@
 import "./globals.css";
 import Shell from "./Shell";
 import { MotionProvider } from "./lib/Motion";
-import { THEME_SCRIPT } from "./lib/themeScript";
+import { BAR_COLORS, THEME_SCRIPT } from "./lib/themeScript";
 
 export const metadata = {
   title: "AI Stock Intelligence",
@@ -11,8 +11,8 @@ export const metadata = {
 
 export const viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0b0c12" },
-    { media: "(prefers-color-scheme: light)", color: "#f4f5f9" },
+    { media: "(prefers-color-scheme: dark)", color: BAR_COLORS.dark },
+    { media: "(prefers-color-scheme: light)", color: BAR_COLORS.light },
   ],
 };
 

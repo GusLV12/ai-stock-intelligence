@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { THEME_KEY as KEY } from "./themeScript";
+import { BAR_COLORS, THEME_KEY as KEY } from "./themeScript";
 
 /** Preferencia de apariencia: "system" sigue al dispositivo; las otras dos se guardan en este navegador. */
 const EVENT = "asi-theme-change";
@@ -31,9 +31,21 @@ export function setThemePreference(value) {
   } else applyTheme(value);
 }
 
+/** Con un tema elegido a mano, la barra del teléfono lo sigue: gana la primera etiqueta theme-color del documento. */
+function paintBar(value) {
+  document.getElementById("theme-bar")?.remove();
+  if (value === "system") return;
+  const bar = document.createElement("meta");
+  bar.id = "theme-bar";
+  bar.name = "theme-color";
+  bar.content = BAR_COLORS[value];
+  document.head.prepend(bar);
+}
+
 function applyTheme(value) {
   if (value === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = value;
+  paintBar(value);
   try {
     if (value === "system") localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, value);

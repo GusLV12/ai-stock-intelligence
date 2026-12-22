@@ -33,3 +33,17 @@ test("si una pantalla falla se avisa en español y se puede reintentar", async (
   await page.getByRole("button", { name: "Reintentar" }).click();
   await expect(page.getByRole("heading", { name: "Nuevo experimento" })).toBeVisible();
 });
+
+test("la barra del teléfono sigue el tema elegido, también al recargar", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/calculadoras");
+  const bar = () => page.evaluate(() => document.querySelector('meta[name="theme-color"]').content);
+  await page.getByRole("button", { name: "Tema: automático" }).click();
+  await page.getByRole("button", { name: "Tema: claro" }).click();
+  await expect(page.getByRole("button", { name: "Tema: oscuro" })).toBeVisible();
+  await expect.poll(bar).toBe("#0b0c12");
+  await page.reload();
+  await expect.poll(bar).toBe("#0b0c12");
+  await page.getByRole("button", { name: "Tema: oscuro" }).click();
+  await expect(page.locator("#theme-bar")).toHaveCount(0);
+});
