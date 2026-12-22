@@ -317,3 +317,15 @@ def test_vende_una_emisora_cuyo_nombre_no_es_su_simbolo(account):
     apply_snapshot_sync(s)
     assert get_position(account, ins).quantity == 0
     assert Instrument.objects.count() == 2  # no se crea otra emisora con el nombre como símbolo
+
+
+def test_un_split_inverso_no_se_registra_como_venta(account):
+    ins = instrument("AAA")
+    record_buy(
+        account=account, instrument=ins, quantity=D(20), price=D(10), executed_at=D1 - timedelta(days=5)
+    )
+    (move,) = plan_snapshot_sync(snap(account, [row("AAA", 2, "$100.00")], D1))["moves"]
+    assert move["action"] == "SELL" and "split inverso" in move["blocked"]
+    # una venta de verdad conserva el costo por título, así que el costo total baja
+    (move,) = plan_snapshot_sync(snap(account, [row("AAA", 2, "$10.00")], D2))["moves"]
+    assert move["blocked"] is None

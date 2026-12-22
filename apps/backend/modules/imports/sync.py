@@ -77,7 +77,9 @@ def plan_snapshot_sync(snapshot: PositionSnapshot) -> dict:
             moves.append(move)
         else:
             price, how = _estimate_sell_price(ins, pos, line.market_price)
-            moves.append(_move(line.ticker, "SELL", -diff, price, how, ledger_q, line.quantity, False))
+            move = _move(line.ticker, "SELL", -diff, price, how, ledger_q, line.quantity, False)
+            move["blocked"] = _reverse_split_reason(line, pos)
+            moves.append(move)
     # Emisoras con posición en el libro que el reporte ya no trae: se vendieron completas.
     from modules.portfolio.models import TaxLot
 
@@ -140,6 +142,18 @@ def _blocked_reason(line, pos, diff: Decimal) -> str | None:
     if reported_cost - pos.cost_basis <= 0:
         return "El costo reportado no alcanza a explicar los títulos nuevos: revisa la emisora."
     return None
+
+
+def _reverse_split_reason(line, pos) -> str | None:
+    """Menos títulos con el mismo costo total: una venta parcial habría bajado también el costo."""
+    if line.average_cost is None or line.quantity <= 0 or pos.quantity < line.quantity * Decimal("1.5"):
+        return None
+    if abs(line.quantity * line.average_cost - pos.cost_basis) > pos.cost_basis / 100:
+        return None
+    return (
+        f"Posible split inverso (1 título por cada {pos.quantity / line.quantity:.2f} con el mismo costo total): "
+        "no se registra como venta."
+    )
 
 
 def _estimate_buy_price(line, pos, diff: Decimal) -> tuple[Decimal, str]:
