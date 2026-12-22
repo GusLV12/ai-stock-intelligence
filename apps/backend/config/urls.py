@@ -7,6 +7,7 @@ from modules.accounts.api import AccountViewSet
 from modules.assistant.api import ChatView
 from modules.calculators.api import CagrView, TargetBuyPriceView
 from modules.core import observability
+from modules.core.settings_api import CloseOtherSessionsView, SettingsView
 from modules.fundamentals.api import ImportView as FundamentalsImportView
 from modules.fundamentals.api import InstrumentFinancialsView
 from modules.fundamentals.multiples_api import MultiplesRefreshView, MultiplesView
@@ -35,6 +36,7 @@ from modules.intelligence.risk_api import RiskView
 from modules.intelligence.sheet_api import SheetView
 from modules.intelligence.shocks_api import PresetsView, ScenarioView
 from modules.intelligence.thesis_api import FollowUpView, ThesesView, ThesisDetailView
+from modules.mcp_access.api import McpKeysView, RevokeMcpKeyView
 from modules.paper import api as paper_api
 from modules.portfolio.api import (
     AverageCostView,
@@ -87,6 +89,14 @@ urlpatterns = [
     *([path(f"{settings.ADMIN_URL}/", admin.site.urls)] if settings.ADMIN_URL else []),
     path("api/v1/ready", observability.ready, name="ready"),
     path("api/v1/", include("modules.core.urls")),
+    path("api/v1/settings", SettingsView.as_view(), name="settings"),
+    path(
+        "api/v1/settings/close-other-sessions",
+        CloseOtherSessionsView.as_view(),
+        name="settings-close-sessions",
+    ),
+    path("api/v1/settings/mcp-keys", McpKeysView.as_view(), name="settings-mcp-keys"),
+    path("api/v1/settings/mcp-keys/<int:pk>/revoke", RevokeMcpKeyView.as_view(), name="settings-mcp-revoke"),
     path("api/v1/portfolio/transactions", TransactionsView.as_view(), name="transactions"),
     path("api/v1/portfolio/movements", MovementsView.as_view(), name="movements"),
     path("api/v1/portfolio/movements/new", MovementCreateView.as_view(), name="movement-create"),

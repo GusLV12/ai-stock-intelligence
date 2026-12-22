@@ -73,6 +73,13 @@ const ICONS = {
     </>
   ),
   asistente: <path d="M4 5h16v11H9l-5 4z" />,
+  ajustes: (
+    <>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </>
+  ),
 };
 
 /* Grupos separados por una línea fina: resumen, análisis, laboratorio y herramientas. */
@@ -96,6 +103,7 @@ const GROUPS = [
   [
     ["/calculadoras", "Calculadoras", "calculadoras"],
     ["/asistente", "Asistente", "asistente"],
+    ["/ajustes", "Ajustes", "ajustes"],
   ],
 ];
 

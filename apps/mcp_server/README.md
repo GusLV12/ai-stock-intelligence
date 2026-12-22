@@ -24,6 +24,8 @@ Para una cuenta GBM autorizada con un reporte, el resumen y las posiciones usan 
 
 ## Crear, ver y revocar una clave
 
+Desde la app: «Ajustes» → «Claves MCP» (pide tu contraseña y muestra la clave una sola vez). Por comandos:
+
 ```bash
 cd apps/backend
 .venv/Scripts/python manage.py create_mcp_key --user guslv --name "Claude Code" --scopes portfolio:read --accounts "GBM Trading USA" --days 90

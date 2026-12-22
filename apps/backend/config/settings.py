@@ -131,6 +131,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "login": "5/min",
+        "sensitive": "5/min",
         "assistant": "10/min",
         "intraday": "6/min",
         "quant": "6/min",
