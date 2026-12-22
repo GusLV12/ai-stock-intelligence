@@ -26,7 +26,7 @@ Django 6 + DRF (`apps/backend`), Next.js 16 JS (`apps/web`, lee `apps/web/AGENTS
 | `valuations` | DCF, sensibilidad, DDM, múltiplos, Reverse DCF, ASI Fair Value |
 | `calculators` | CAGR, FX, TWR, dividendos, precio máximo de compra |
 | `fundamentals` | `FinancialYear` versionado, Piotroski, screener con corridas inmutables |
-| `intelligence` | Exposición, rebalanceo teórico, shocks, riesgo histórico, diario de tesis |
+| `intelligence` | Exposición, composición de fondos (archivo de la emisora que sube el usuario), rebalanceo teórico, shocks, riesgo histórico, diario de tesis |
 | `technical` | Indicadores, señales auditables, plan con motor de riesgo, alertas, liquidez (ADV, tamaño vs volumen, spread estimado) |
 | `quant` | Quant Lab: factores sin anticipación, walk-forward, backtest con costos, promoción con corrección por intentos, `QuantExperiment` inmutable |
 | `paper` | Paper trading (cuenta virtual); **no puede importar red/brokers/portfolio/imports** (hay prueba que lo verifica) |
@@ -89,11 +89,11 @@ Etapas 0–12 con trabajo entregado. Pendiente:
 - Pruebas en vivo con Twelve Data/Banxico (claves del usuario).
 - Contenedores y respaldo/restauración en PostgreSQL 17 verificados con Docker real (ver runbook despliegue-remoto); faltan perfiles `mcp`/`inference`, dominio real (Let's Encrypt) e IdP real.
 - RD-Agent(Q) no adoptado (qwen3:1.7b NO_APTO; reintentar con 4b/8b en la ROG de 24 GB).
-- Sin datos licenciados: look-through de ETFs, consenso de analistas, sesgo de supervivencia.
+- Sin datos licenciados: consenso de analistas, sesgo de supervivencia.
 - Modelo de un solo usuario (sin roles). Segundo factor TOTP opcional en Ajustes (`core/second_factor.py`; salida de emergencia: `disable_second_factor <usuario>`).
 
 Resultados reales del Quant Lab (80 emisoras, 5 años): sin señal, `NO_PROMOVIDO`; el paper trading sirve para ver flujo y fricción, no para validar estrategias.
 
 ## Documentación
 
-`docs/runbooks/` (asistente-local, quant-lab, paper-trading, despliegue-remoto), `docs/adr/`, `docs/financial-methodology/` (incluye `liquidez.md`), `apps/mcp_server/README.md`, `workers/qlib/README.md`.
+`docs/runbooks/` (asistente-local, quant-lab, paper-trading, despliegue-remoto), `docs/adr/`, `docs/financial-methodology/` (incluye `liquidez.md` y `composicion-fondos.md`), `apps/mcp_server/README.md`, `workers/qlib/README.md`.

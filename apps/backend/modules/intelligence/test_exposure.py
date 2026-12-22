@@ -75,7 +75,7 @@ def test_agrupaciones_por_clase_sector_moneda_y_broker(world):
         d["by_currency"]["USD"]["weight"] == "1.000000" and d["by_broker"]["GBM_USA"]["weight"] == "1.000000"
     )
     assert d["etf_look_through"]["available"] is False and d["etf_look_through"]["etf_positions"] == ["GLD"]
-    assert "licencia" in d["etf_look_through"]["note"]
+    assert "archivo de composición" in d["etf_look_through"]["note"]
 
 
 def test_exposicion_agrega_cuentas_y_muestra_fuentes(world):

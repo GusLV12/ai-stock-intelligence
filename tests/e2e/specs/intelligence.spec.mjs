@@ -54,3 +54,31 @@ test("un shock a medias se avisa y la tesis se guarda con su emisora y en españ
   await page.getByPlaceholder("Seguimiento").press("Enter");
   await expect(page.getByText("Abierta: Sigue igual")).toBeVisible();
 });
+
+test("la composición de un fondo se carga y se suma a lo que se tiene directamente", async ({ page }) => {
+  // La base ficticia no tiene fondos: se simula la respuesta para ver la sección y el envío del archivo.
+  const fund = { ticker: "FND", instrument_id: 9, weight: "0.200000", loaded: false };
+  let saved = false;
+  await page.route("**/api/v1/portfolio/exposure", async (route) => {
+    const data = await (await route.fetch()).json();
+    data.etf_look_through = saved
+      ? { available: true, note: null, etf_positions: ["FND"], overlap: ["AAA"], overlap_weight: "0.021000", unidentified: "0.049000", company_count: 1,
+          funds: [{ ...fund, loaded: true, as_of: "2026-11-30", age_days: 22, stale: false, filename: "fondo.csv", companies: 3, identified: "0.755000" }],
+          companies: [{ ticker: "AAA", name: "Alfa Inc", direct: "0.600000", indirect: "0.021000", total: "0.621000", funds: ["FND"] }] }
+      : { available: false, note: "Los fondos se muestran sin desglosar.", etf_positions: ["FND"], funds: [fund] };
+    await route.fulfill({ json: data });
+  });
+  await page.route("**/api/v1/portfolio/fund-compositions", async (route) => {
+    expect(route.request().headers()["x-csrftoken"]).toBeTruthy();
+    saved = true;
+    await route.fulfill({ status: 201, json: { id: 1, created: true, companies: 3, total_weight: "0.79" } });
+  });
+  await page.goto("/inteligencia");
+  await page.getByText("Cargar la composición de un fondo").click();
+  await page.getByLabel("Fecha de los datos").fill("2026-11-30");
+  await page.getByLabel("Archivo (CSV o Excel)").setInputFiles({ name: "fondo.csv", mimeType: "text/csv", buffer: Buffer.from("Ticker,Weight (%)\nAAA,10.5\n") });
+  await page.getByRole("button", { name: "Cargar composición" }).click();
+  await expect(page.getByText("Composición guardada: 3 empresas.")).toBeVisible();
+  await expect(page.getByRole("row", { name: /AAA/ }).filter({ hasText: "62.10%" })).toBeVisible();
+  await expect(page.getByText("tus fondos añaden 2.10% a esas posiciones", { exact: false })).toBeVisible();
+});

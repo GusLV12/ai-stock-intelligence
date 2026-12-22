@@ -7,6 +7,7 @@ import { api, ApiError, fmtDate, numText as num, plural, providerLabel } from ".
 import { MotionPanel } from "../lib/Motion";
 import "./inteligencia.css";
 import Loading from "../lib/Loading";
+import FundComposition from "./FundComposition";
 
 const TABS = [
   ["exposure", "Exposición"],
@@ -197,7 +198,8 @@ function Exposure() {
         <WeightTable title="Por tipo de sector" column="Sector" groups={d.by_sector_kind} labels={SECTOR_KINDS} chart note="Distribución de activos invertidos; excluye efectivo." />
         <WeightTable title="Por moneda" column="Moneda" groups={d.by_currency} chart />
       </div>
-      <Notes items={[...(d.warnings ?? []), d.etf_look_through?.note, d.disclaimer]} />
+      <FundComposition data={d.etf_look_through} guard={guard} onSaved={() => fetchExposure().then((r) => r && setState(r))} />
+      <Notes items={[...(d.warnings ?? []), d.disclaimer]} />
       <Provenance data={d} />
 
       <section className="card intel-policy-guide" aria-labelledby="intel-policy-guide-title">

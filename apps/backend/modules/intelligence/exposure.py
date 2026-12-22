@@ -1,17 +1,16 @@
 """Exposición y concentración del portafolio (plan 8.3). Función pura sobre las posiciones valoradas."""
 
 from collections import defaultdict
+from datetime import date
 from decimal import Decimal
+
+from .look_through import look_through
 
 ZERO = Decimal(0)
 ONE = Decimal(1)
 HUNDRED = Decimal(100)
 
 OBJECTIVES = ("growth", "dividends", "mixed")
-ETF_NOTE = (
-    "Look-through de ETFs no disponible: requiere los componentes (holdings) actualizados de cada emisora, "
-    "que pueden requerir licencia. Los ETFs se muestran como exposición opaca."
-)
 
 
 def _weights(rows, key):
@@ -26,8 +25,8 @@ def _weights(rows, key):
     }
 
 
-def analyze(holdings: list, policy: dict | None = None) -> dict:
-    """`holdings`: objetos Holding. Solo cuentan los valorados y convertibles a USD; el resto se informa."""
+def analyze(holdings: list, policy: dict | None = None, compositions: dict | None = None) -> dict:
+    """`holdings`: objetos Holding. `compositions`: {instrument_id: FundComposition}. Solo cuentan los valorados y convertibles a USD; el resto se informa."""
     valued = [h for h in holdings if h.value_base is not None]
     excluded = [h.ticker for h in holdings if h.value_base is None]
     total = sum((h.value_base for h in valued), ZERO)
@@ -77,11 +76,7 @@ def analyze(holdings: list, policy: dict | None = None) -> dict:
             "top5_weight": sum(ws[:5], ZERO),
             "position_count": len(risky),
         },
-        "etf_look_through": {
-            "available": False,
-            "note": ETF_NOTE,
-            "etf_positions": [p["ticker"] for p in pos_weights if p["asset_class"] == "ETF"],
-        },
+        "etf_look_through": look_through(pos_weights, compositions or {}, date.today()),
         "excluded": excluded,
         "reconciliation": {"sum_of_weights": sum(ws, ZERO), "total_value_usd": total},
         "breaches": [],

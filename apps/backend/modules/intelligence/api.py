@@ -8,6 +8,7 @@ from modules.portfolio.dashboard import build_dashboard
 from modules.valuations.fair_value import plain
 
 from . import exposure
+from .fund_api import latest_compositions
 from .holdings import load_holdings
 from .models import PortfolioPolicy, active_policy
 
@@ -94,7 +95,7 @@ class ExposureView(APIView):
         policy_data = _policy_dict(policy) if policy else None
         if cash_missing and policy_data:
             policy_data["min_cash_pct"] = None
-        result = exposure.analyze(loaded["holdings"], policy_data)
+        result = exposure.analyze(loaded["holdings"], policy_data, latest_compositions(request.user))
         from_report = any(h.position_source == "GBM_REPORT" for h in loaded["holdings"])
         if result["evaluable"] and from_report:
             result["reconciliation"].update(
