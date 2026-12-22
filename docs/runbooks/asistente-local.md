@@ -9,6 +9,13 @@ que no aparezca en los resultados de las herramientas se marca como no verificad
 Las preguntas y los datos que devuelven las herramientas se envían al servidor de Ollama. Por defecto solo se
 acepta uno en esta misma máquina (`localhost`); apuntar a otro equipo exige `OLLAMA_ALLOW_REMOTE=true`.
 
+## Documentos
+
+En «Documentos para consultar» puedes cargar PDF con texto o TXT (10 MB, 400 páginas, 20 documentos). La app guarda solo
+su texto y busca por palabras, con equivalencias fijas del español al inglés; no entiende sinónimos fuera de esa lista ni
+lee escaneos. La cita (documento, página y fragmento) la pone el sistema. Que haya cita no garantiza que el modelo la
+haya resumido bien: compara con el fragmento.
+
 ## Instalación (requiere tu aprobación: descarga de software y de un modelo)
 
 1. Instala Ollama desde su sitio oficial (https://ollama.com/download) y deja el servicio iniciado.

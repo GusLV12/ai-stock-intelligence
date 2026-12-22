@@ -5,6 +5,7 @@ from rest_framework.routers import SimpleRouter
 
 from modules.accounts.api import AccountViewSet
 from modules.assistant.api import ChatView
+from modules.assistant.documents_api import DocumentDetailView, DocumentsView
 from modules.calculators.api import CagrView, TargetBuyPriceView
 from modules.core import observability
 from modules.core.settings_api import CloseOtherSessionsView, SettingsView
@@ -188,6 +189,8 @@ urlpatterns = [
     path("api/v1/valuations/dcf", DcfView.as_view(), name="valuation-dcf"),
     path("api/v1/valuations/reverse-dcf", ReverseDcfView.as_view(), name="valuation-reverse-dcf"),
     path("api/v1/valuations/<int:pk>", FairValueDetailView.as_view(), name="valuation-detail"),
+    path("api/v1/assistant/documents", DocumentsView.as_view(), name="assistant-documents"),
+    path("api/v1/assistant/documents/<int:pk>", DocumentDetailView.as_view(), name="assistant-document"),
     path("api/v1/assistant/chat", ChatView.as_view(), name="assistant-chat"),
     path("api/v1/market/prices", PricesView.as_view(), name="market-prices"),
     path("api/v1/market/prices/refresh", PriceRefreshView.as_view(), name="market-prices-refresh"),

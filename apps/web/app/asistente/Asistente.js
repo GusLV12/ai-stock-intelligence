@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { api, ApiError, fmtAge, providerLabel } from "../lib/api";
+import Documentos from "./Documentos";
 
 const EXAMPLES = ["¿Cuánto vale mi portafolio?", "¿Cuáles son mis 3 posiciones más grandes?", "¿Qué compré en los últimos 90 días?"];
 
-const TOOLS = { portfolio_summary: "resumen del portafolio", list_positions: "posiciones", get_transactions: "compras y ventas" };
+const TOOLS = { portfolio_summary: "resumen del portafolio", list_positions: "posiciones", get_transactions: "compras y ventas", search_documents: "tus documentos" };
 const toolLabel = (name) => TOOLS[name] ?? name;
 
 export default function Asistente() {
@@ -63,6 +64,8 @@ export default function Asistente() {
         No es asesoría de inversión. Revisa siempre la fuente y la fecha de los precios: no son tiempo real.
       </p>
 
+      <Documentos />
+
       <section className="chat" aria-label="Conversación" aria-live="polite">
         {messages.length === 0 && (
           <div className="card empty">
@@ -84,6 +87,14 @@ export default function Asistente() {
                   <p className="notice warn" role="alert">
                     Cifras no verificadas con tus datos: {m.meta.unverified_numbers.join(", ")}. No las tomes como válidas.
                   </p>
+                )}
+                {m.meta.sources.flatMap((s) => s.passages ?? []).length > 0 && (
+                  <details>
+                    <summary>Fragmentos consultados</summary>
+                    {m.meta.sources.flatMap((s) => s.passages ?? []).map((p, k) => (
+                      <blockquote key={k}><p>{p.text}</p><cite>{p.document}, página {p.page}</cite></blockquote>
+                    ))}
+                  </details>
                 )}
                 <small className="src">
                   {m.meta.tool_calls.length > 0

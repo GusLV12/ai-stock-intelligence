@@ -8,6 +8,8 @@ from modules.accounts.models import InvestmentAccount
 from modules.mcp_access import tools
 from modules.mcp_access.services import McpError
 
+from .documents import search
+
 MAX_RESULT_CHARS = 12_000
 
 TOOL_SPECS = [
@@ -53,12 +55,35 @@ TOOL_SPECS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_documents",
+            "description": (
+                "Busca en los documentos que el usuario cargó (informes, reportes, PDF) y devuelve fragmentos "
+                "textuales con documento y página. Úsala si pregunta qué dice un documento o informe."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "Palabras clave de la pregunta"}},
+                "required": ["query"],
+            },
+        },
+    },
 ]
+
+
+def search_documents(cred, query: str = "") -> dict:
+    passages = search(cred.owner, str(query)[:500])
+    note = None if passages else "Ningún fragmento de los documentos cargados coincide con la pregunta."
+    return {"passages": passages, "note": note}
+
 
 _FUNCS = {
     "portfolio_summary": (tools.portfolio_summary, set()),
     "list_positions": (tools.list_positions, set()),
     "get_transactions": (tools.get_transactions, {"start", "end", "limit"}),
+    "search_documents": (search_documents, {"query"}),
 }
 
 

@@ -25,3 +25,29 @@ class AssistantLog(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-id"]
+
+
+class Document(models.Model):
+    """Documento que el usuario cargó para consultarlo. Se guarda su texto y su huella, no el archivo."""
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="assistant_documents"
+    )
+    name = models.CharField(max_length=200)
+    sha256 = models.CharField(max_length=64)
+    pages = models.PositiveIntegerField()
+    pages_without_text = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [models.UniqueConstraint(fields=["owner", "sha256"], name="uniq_document_per_owner")]
+
+
+class DocumentPassage(models.Model):
+    document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="passages")
+    page = models.PositiveIntegerField()
+    text = models.TextField()
+
+    class Meta:
+        ordering = ["id"]
