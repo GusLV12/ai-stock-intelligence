@@ -63,6 +63,8 @@ export default function ValueHistory({ currency }) {
   if (!data?.available || data.currency !== currency) return null;
   const { documented: doc, reports } = data;
   if (!doc.points && !reports.length) return null;
+  const last = reports[reports.length - 1];
+  const single = !doc.points && reports.length === 1; // un punto no es una evolución: se da la cifra, sin gráfico
   return (
     <section className="card value-history" aria-labelledby="value-history-title">
       <div>
@@ -70,7 +72,7 @@ export default function ValueHistory({ currency }) {
         <p className="muted small">
           {doc.points
             ? `Del ${fmtDay(doc.from)} al ${fmtDay(doc.to)}, calculado con tu libro y los cierres diarios. Después solo hay los totales de tus reportes de GBM. `
-            : `${doc.reason} Se muestran los totales de tus reportes de GBM. `}
+            : `${doc.reason} ${single ? "Con otro reporte de GBM también se podrá dibujar. " : "Se muestran los totales de tus reportes de GBM. "}`}
           En {currency}, sin efectivo.
         </p>
       </div>
@@ -81,11 +83,12 @@ export default function ValueHistory({ currency }) {
           <div><dt className="muted small">Resultado del periodo</dt><dd className={signClass(doc.gain)}>{fmtSigned(doc.gain)}</dd><dd className="muted small">incluye {fmtNumber(doc.income)} de dividendos netos</dd></div>
         </dl>
       )}
-      <Chart documented={doc} reports={reports} />
+      {single && <dl><div><dt className="muted small">Único reporte de GBM</dt><dd>{fmtNumber(last.value)}</dd><dd className="muted small">al {fmtDay(last.date)}</dd></div></dl>}
+      {!single && <><Chart documented={doc} reports={reports} />
       <p className="muted small">
         {doc.points && `Valor: de ${fmtNumber(doc.start_value)} a ${fmtNumber(doc.end_value)}. Aportado: el valor inicial más lo comprado (${fmtNumber(doc.bought)}) menos lo vendido (${fmtNumber(doc.sold)}). `}
-        {reports.length > 0 && `Último reporte de GBM: ${fmtNumber(reports[reports.length - 1].value)} el ${fmtDay(reports[reports.length - 1].date)}.`}
-      </p>
+        {last && `Último reporte de GBM: ${fmtNumber(last.value)} el ${fmtDay(last.date)}.`}
+      </p></>}
     </section>
   );
 }

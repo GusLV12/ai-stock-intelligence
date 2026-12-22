@@ -6,7 +6,8 @@ test("Screener: lee estados con origen SEC, calcula el F-Score y declara la fuen
   await login(page);
   await page.goto("/screener");
   await expect(page.getByRole("heading", { name: "Screener", exact: true })).toBeVisible();
-  await expect(page.getByText(/ingest_sec_financials/)).toBeVisible();
+  await expect(page.getByText(/informes de la SEC de tus acciones/)).toBeVisible();
+  await expect(page.getByLabel(/Datos hasta la fecha/)).toHaveAttribute("type", "date");
 
   await page.getByRole("button", { name: "Ejecutar y guardar" }).click();
   const fila = page.getByRole("row", { name: /^AAA Aprobada/ });

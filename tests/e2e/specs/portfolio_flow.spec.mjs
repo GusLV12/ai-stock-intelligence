@@ -65,8 +65,8 @@ test("los PDF se revisan, se filtran por estado y se anexan al libro", async ({ 
   await page.getByLabel("Mostrar").selectOption("COVERED");
   await expect(page.getByRole("rowheader", { name: "BBB" })).toBeVisible();
   await expect(page.getByText("Ya incluida en el saldo de apertura")).toBeVisible();
-  await page.getByRole("button", { name: "Anexar 2 evento(s) al libro" }).click();
-  await expect(page.getByText(/Anexado: 1 operación\(es\), 1 dividendo/)).toBeVisible();
+  await page.getByRole("button", { name: "Anexar 2 eventos al libro" }).click();
+  await expect(page.getByText(/Anexado: 1 operación y 1 movimiento de efectivo/)).toBeVisible();
   expect(confirmed).toBe(true);
   expect(errors.filter((e) => !e.includes("40"))).toEqual([]);
 });

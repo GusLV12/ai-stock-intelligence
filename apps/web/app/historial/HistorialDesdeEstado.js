@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, apiUpload } from "../lib/api";
+import { api, ApiError, apiUpload, plural } from "../lib/api";
 
 const PATH = "/api/v1/imports/statement-history";
 
@@ -65,7 +65,7 @@ export default function HistorialDesdeEstado() {
       {done && <p role="status" className="notice">Libro actualizado. {done.backup && <>Respaldo previo: {done.backup}. </>}Revísalo en <Link href="/movimientos">Movimientos</Link>.</p>}
       {result && <section className="sales-table-section" aria-label="Resultado">
         <h2>{done ? "Lo que se guardó" : "Lo que se guardaría"}</h2>
-        <p role="status">Del {result.from} al {result.to}: {result.openings.length} posiciones iniciales, {result.trades} compras y ventas, {result.cash_events} movimientos de efectivo. Quedan {result.positions} posiciones, iguales a tu último estado. {result.replaced_openings} saldo(s) de apertura anterior(es) se revierten.</p>
+        <p role="status">Del {result.from} al {result.to}: {result.openings.length} posiciones iniciales, {result.trades} compras y ventas, {result.cash_events} movimientos de efectivo. Quedan {result.positions} posiciones, iguales a tu último estado. {plural(result.replaced_openings, "saldo de apertura anterior se revierte", "saldos de apertura anteriores se revierten")}.</p>
         {result.unreadable.length > 0 && <p className="muted small">Sin operaciones legibles: {result.unreadable.join(", ")}.</p>}
         <div className="tablewrap"><table><caption className="sr">Posiciones iniciales</caption>
           <thead><tr><th>Emisora</th><th className="num">Títulos al inicio</th><th className="num">Costo total (USD)</th><th>De dónde sale el costo</th></tr></thead>

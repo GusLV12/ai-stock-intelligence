@@ -9,6 +9,8 @@
 .screener-file { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .screener-upload:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
 .screener-filters fieldset { display: flex; flex-direction: column; padding: 0; border: 0; gap: 14px; }
+/* Aquí el fieldset es una columna: alinear al final, como en los demás formularios, mandaría las casillas a la derecha. */
+.form.screener-filters fieldset:not(:has(small, .muted)) { align-items: stretch; }
 .screener-filters legend { padding: 0; margin-bottom: 14px; font-size: 1.05rem; }
 .screener-filters .field input { width: 100%; }
 .screener-filters button[type="submit"] { width: 100%; align-self: stretch; }

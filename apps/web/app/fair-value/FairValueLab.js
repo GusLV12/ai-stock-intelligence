@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, pctToDecimal as pct } from "../lib/api";
+import { api, ApiError, pctToDecimal as pct, plural } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./fair-value.css";
 
@@ -18,11 +18,11 @@ const EXAMPLE = {
   rel_method: "pe", rel_metric: "8", rel_multiples: "10, 12, 14",
 };
 
-function Field({ label, name, defaults, hint }) {
+function Field({ label, name, defaults, hint, type = "text" }) {
   return (
     <label className="field">
       <span>{label}</span>
-      <input name={name} defaultValue={defaults[name] ?? ""} autoComplete="off" />
+      <input type={type} name={name} defaultValue={defaults[name] ?? ""} autoComplete="off" />
       {hint && <small className="muted">{hint}</small>}
     </label>
   );
@@ -256,7 +256,7 @@ export default function FairValueLab({ multiples }) {
           {!selected ? <p className="muted">Ninguna. Puedes usar captura manual.</p> : <><strong>{selected.name}</strong><p className="muted">{selected.market || "Mercado no indicado"} · {selected.currency}</p>
             {local?.loading ? <p role="status">Consultando datos locales…</p> : <><p>Precio: {local?.price ? `${local.price.price} ${local.price.currency}` : "No disponible"}</p>
               {local?.price && <p className="muted small">Fuente: {local.price.provider} · {new Date(local.price.observed_at).toLocaleString("es-MX")} · {local.price.age_hours} h</p>}
-              <p>Estados financieros: {local?.financials?.length ? `${local.financials.length} registro(s)` : "No disponibles"}</p>
+              <p>Estados financieros: {local?.financials?.length ? plural(local.financials.length, "registro", "registros") : "No disponibles"}</p>
               {local?.financials?.slice(0, 3).map((f) => <p className="muted small" key={`${f.fiscal_year}-${f.version}`}>Ejercicio {f.fiscal_year}, versión {f.version} · {f.currency} · {f.source} · cierre {f.period_end} · publicado {f.published_at || "sin fecha"}</p>)}
               {local?.financials?.[0] && <details><summary>Consultar datos del último estado</summary><p className="muted small">Fuente: {local.financials[0].source} · {local.financials[0].currency}. Son datos de referencia; no se copian automáticamente a los supuestos.</p><dl>{[["Ingresos", "revenue"], ["Flujo operativo", "cfo"], ["Inversión de capital", "capex"], ["Flujo libre (CFO − CAPEX)", "free_cash_flow"], ["Deuda total", "total_debt"], ["Efectivo", "cash"], ["Acciones", "shares_outstanding"]].map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{local.financials[0][key] ?? "No disponible"}</dd></div>)}</dl>{local.financials[0].currency !== selected.currency && <p className="notice warn">La moneda del estado financiero difiere de la del instrumento; verifica los datos antes de usarlos.</p>}</details>}
               {(local?.priceError || local?.financialError) && <p role="alert" className="notice warn">No se pudieron consultar todos los datos: {local.priceError || local.financialError}</p>}
@@ -281,7 +281,7 @@ export default function FairValueLab({ multiples }) {
           <Field label={priceMode === "registered" ? "Precio registrado (editar para captura manual)" : "Precio de mercado manual"} name="market_price" defaults={defaults} />
           {selected && local?.price && <label className="field"><span>Procedencia del precio</span><select value={priceMode} onChange={(e) => { setPriceMode(e.target.value); if (e.target.value === "registered") e.target.form.elements.market_price.value = local.price.price; }}><option value="registered">Último precio registrado</option><option value="manual">Captura manual</option></select></label>}
           <Field label="Moneda" name="currency" defaults={defaults} />
-          <Field label="Fecha de estados financieros (AAAA-MM-DD)" name="financials_as_of" defaults={defaults} />
+          <Field label="Fecha de estados financieros" type="date" name="financials_as_of" defaults={defaults} />
           <Field label="Etiqueta (opcional)" name="label" defaults={defaults} />
         </fieldset>
 

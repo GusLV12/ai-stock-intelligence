@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, apiDownloadGet, apiUpload, ApiError, fmtDateTime, fmtQty } from "./lib/api";
+import { api, apiDownloadGet, apiUpload, ApiError, fmtDateTime, fmtQty, plural } from "./lib/api";
 import { MotionPanel } from "./lib/Motion";
 import SyncPanel from "./SyncPanel";
 
@@ -211,11 +211,11 @@ export default function GbmImport({ onImported }) {
           <button type="submit" disabled={busy || !account || !pdfFiles.length}>{busy ? "Revisando…" : "Revisar PDF"}</button>
         </form>
         {!account && pdfFiles.length > 0 && <p className="muted small">Selecciona una cuenta GBM arriba para revisar los PDF.</p>}
-        {pdfResult?.discrepancies > 0 && <p role="status" className="notice warn">{pdfResult.discrepancies} operación(es) quedaron sin anexar porque requieren revisión. Vuelve a cargar los PDF cuando tengas los que faltan.</p>}
-        {pdfResult && <p role="status" className="notice">Anexado: {pdfResult.created} operación(es), {pdfResult.cash_events} dividendo(s), retención(es) o depósito(s){pdfResult.replaced ? `, ${pdfResult.replaced} movimiento(s) estimado(s) reemplazado(s)` : ""}; {pdfResult.covered} cubierta(s) por la apertura y {pdfResult.skipped_duplicates} duplicada(s) omitida(s). Revísalo en <Link href="/movimientos">Movimientos</Link>.</p>}
+        {pdfResult?.discrepancies > 0 && <p role="status" className="notice warn">{plural(pdfResult.discrepancies, "operación quedó sin anexar porque requiere", "operaciones quedaron sin anexar porque requieren")} revisión. Vuelve a cargar los PDF cuando tengas los que faltan.</p>}
+        {pdfResult && <p role="status" className="notice">Anexado: {plural(pdfResult.created, "operación", "operaciones")} y {plural(pdfResult.cash_events, "movimiento", "movimientos")} de efectivo (dividendos, retenciones o depósitos){pdfResult.replaced ? `; ${plural(pdfResult.replaced, "movimiento estimado reemplazado", "movimientos estimados reemplazados")}` : ""}. Sin anexar: {plural(pdfResult.covered, "cubierta", "cubiertas")} por la apertura y {plural(pdfResult.skipped_duplicates, "duplicada", "duplicadas")}. Revísalo en <Link href="/movimientos">Movimientos</Link>.</p>}
         {pdf && <div role="status">
           <h4>Documentos</h4>
-          <ul className="small">{pdf.documents.map((doc, i) => <li key={`${doc.sha256}-${i}`}>{doc.name}: {doc.error ? `no se pudo leer (${doc.error})` : doc.duplicate_of ? "idéntico a otro de la selección" : `${doc.type === "confirmation" ? "confirmación" : "estado de cuenta"}, ${doc.rows} fila(s), ${doc.warnings} sin interpretar`}</li>)}</ul>
+          <ul className="small">{pdf.documents.map((doc, i) => <li key={`${doc.sha256}-${i}`}>{doc.name}: {doc.error ? `no se pudo leer (${doc.error})` : doc.duplicate_of ? "idéntico a otro de la selección" : `${doc.type === "confirmation" ? "confirmación" : "estado de cuenta"}, ${plural(doc.rows, "fila", "filas")}, ${doc.warnings} sin interpretar`}</li>)}</ul>
           <p>{Object.entries(pdf.summary).map(([key, count]) => `${STATUS_LABELS[key] ?? key}: ${count}`).join(" · ")}</p>
           <label>Mostrar
             <select value={pdfFilter} onChange={(e) => setPdfFilter(e.target.value)}>
@@ -237,7 +237,7 @@ export default function GbmImport({ onImported }) {
           </table></div>}
           {pdfRows.length > MAX_ROWS && <p className="muted small">Mostrando las primeras {MAX_ROWS} de {pdfRows.length} filas.</p>}
           <p className="muted small">La comisión de los estados se deriva del importe (el estado ya la incluye); la de las confirmaciones viene desglosada. El FIX es diario y no es el tipo de cambio fiscal.</p>
-          <button type="button" disabled={busy || !toAttach} onClick={confirmPdf}>{busy ? "Anexando…" : toAttach ? `Anexar ${toAttach} evento(s) al libro` : "No hay nada nuevo que anexar"}</button>
+          <button type="button" disabled={busy || !toAttach} onClick={confirmPdf}>{busy ? "Anexando…" : toAttach ? `Anexar ${plural(toAttach, "evento", "eventos")} al libro` : "No hay nada nuevo que anexar"}</button>
         </div>}
       </section>
       <div className="portfolio-export"><div><h3>Exportar movimientos</h3><p className="muted small">CSV para volver a importar o JSON para consulta. No sustituyen un respaldo completo.</p></div>

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaSeries, BarSeries, CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, LineSeries } from "lightweight-charts";
-import { api, ApiError, fmtAge, fmtDateTime, fmtDay, fmtPrice, fmtQty, providerLabel } from "../lib/api";
+import { api, ApiError, fmtAge, fmtDateTime, fmtDay, fmtPrice, fmtQty, plural, providerLabel } from "../lib/api";
 import { chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
@@ -627,7 +627,7 @@ function Alerts({ symbols }) {
   async function evaluate() {
     try {
       const r = await api("/api/v1/technical/alerts/evaluate", { method: "POST", body: {} });
-      setMsg(r.triggered.length ? `${r.triggered.length} alerta(s) disparada(s).` : "Ninguna se ha cumplido con los datos guardados.");
+      setMsg(r.triggered.length ? `${plural(r.triggered.length, "alerta disparada", "alertas disparadas")}.` : "Ninguna se ha cumplido con los datos guardados.");
       reload();
     } catch (err) {
       if (!guard(err)) setMsg(err.message);

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, fmtDateTime, fmtMoney, fmtQty } from "./lib/api";
+import { api, fmtDateTime, fmtMoney, fmtQty, plural } from "./lib/api";
 
 const ACTIONS = { BUY: "Compra", SELL: "Venta" };
 
@@ -41,7 +41,7 @@ export default function SyncPanel({ account, version, onApplied }) {
     <h3>Ajustar el libro al reporte</h3>
     {plan?.snapshot && <p className="muted small">Último reporte: {fmtDateTime(plan.as_of)}</p>}
     {error && <p role="alert" className="notice warn">{error}</p>}
-    {done && <p role="status" className="notice">Se registraron {done.created} movimiento(s) estimado(s). {done.backup ? `Copia previa de la base: ${done.backup}.` : "No se hizo copia automática de la base."} Revísalos en <Link href="/movimientos">Movimientos</Link>.</p>}
+    {done && <p role="status" className="notice">{Number(done.created) === 1 ? "Se registró" : "Se registraron"} {plural(done.created, "movimiento estimado", "movimientos estimados")}. {done.backup ? `Copia previa de la base: ${done.backup}.` : "No se hizo copia automática de la base."} Revísalos en <Link href="/movimientos">Movimientos</Link>.</p>}
     {plan?.matches && <p>Las cantidades del libro coinciden con el reporte.</p>}
     {plan?.reason && <p className="notice warn">No se puede aplicar: {plan.reason}</p>}
     {moves.length > 0 && <>
@@ -52,7 +52,7 @@ export default function SyncPanel({ account, version, onApplied }) {
       </table></div>
       {applicable > 0 && <>
         <label className="check"><input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /> Entiendo que la fecha y el precio son estimados</label>
-        <button type="button" disabled={busy || !accepted} onClick={apply}>{busy ? "Aplicando…" : `Aplicar ${applicable} movimiento(s) al libro`}</button>
+        <button type="button" disabled={busy || !accepted} onClick={apply}>{busy ? "Aplicando…" : `Aplicar ${plural(applicable, "movimiento", "movimientos")} al libro`}</button>
       </>}
     </>}
   </section>;

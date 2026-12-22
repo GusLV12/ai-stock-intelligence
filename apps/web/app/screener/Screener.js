@@ -124,7 +124,7 @@ export default function Screener() {
       <div className="screener-sidebar card">
       <section className="screener-data stack" aria-label="Datos financieros">
         <h2>Datos financieros</h2>
-        <p className="muted">Carga estados financieros anuales en CSV o Excel (.xlsx) con las columnas de la plantilla. El XLSX de posiciones de GBM no contiene estos estados. También puedes obtener datos de la SEC con ingest_sec_financials (ver docs/runbooks/sec-edgar.md). Los datos faltantes no se convierten en cero.</p>
+        <p className="muted">Carga estados financieros anuales en CSV o Excel (.xlsx) con las columnas de la plantilla. El XLSX de posiciones de GBM no contiene estos estados. También puedes traer los informes de la SEC de tus acciones desde <Link href="/fair-value">Fair Value</Link>. Los datos faltantes no se convierten en cero.</p>
         <div className="row-actions">
           <label className="btn screener-upload">
             Subir CSV o Excel
@@ -148,8 +148,8 @@ export default function Screener() {
             <small className="muted">Usa tu última valoración guardada y el precio actual</small></label>
           <label className="field"><span>Deuda sobre activos máxima (%)</span><input name="max_debt_to_assets" placeholder="50" /></label>
           <label className="field"><span>Crecimiento de ventas mínimo (%)</span><input name="min_revenue_growth" placeholder="5" /></label>
-          <label className="field"><span>Datos hasta la fecha (AAAA-MM-DD)</span><input name="as_of" placeholder="hoy" />
-            <small className="muted">Solo usa lo que ya era público ese día</small></label>
+          <label className="field"><span>Datos hasta la fecha</span><input type="date" name="as_of" />
+            <small className="muted">Solo usa lo que ya era público ese día; vacío, usa hoy</small></label>
         </fieldset>
         <fieldset>
           <legend>Opciones</legend>

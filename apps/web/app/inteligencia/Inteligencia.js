@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, plural } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./inteligencia.css";
 import Loading from "../lib/Loading";
@@ -25,6 +25,9 @@ const GUIDE = [
 ];
 const CHART_COLORS = [1, 2, 3, 4, 5, 6, 7].map((n) => `var(--cat-${n})`).concat("var(--cat-rest)");
 const SECTOR_KINDS = { non_financial: "No financiero", bank: "Banco / financiero", unclassified: "Sin clasificar" };
+const ASSET_CLASSES = { STOCK: "Acciones", ADR: "ADR", ETF: "ETF", CRYPTO: "Cripto", CASH: "Efectivo", UNKNOWN: "Sin clasificar" };
+// Se decide por la clase y no por el símbolo: existe una emisora que cotiza como CASH.
+const holdingName = (p) => (p.asset_class === "CASH" ? "Efectivo" : p.display_name ?? p.ticker);
 
 const num = (v) => (String(v ?? "").trim() === "" ? undefined : String(v).trim().replace(",", "."));
 const pct = (v, d = 1) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)}%`);
@@ -87,7 +90,7 @@ function Provenance({ data }) {
   const stalePrices = prices.filter((p) => p.age_hours != null && p.age_hours > 48);
   return <div className="intel-provenance-wrap">
     {missingCash.length > 0 && <p className="notice warn" role="note">Efectivo incompleto: {missingCash.map((c) => c.account).join(", ")} sin saldo reportado. Los totales pueden ser parciales.</p>}
-    {stalePrices.length > 0 && <p className="notice warn" role="note">Hay {stalePrices.length} precio(s) con más de 48 horas. Revisa sus fechas antes de interpretar el análisis.</p>}
+    {stalePrices.length > 0 && <p className="notice warn" role="note">Hay {plural(stalePrices.length, "precio", "precios")} con más de 48 horas. Revisa la fecha antes de interpretar el análisis.</p>}
     <details className="card intel-provenance"><summary>Fuentes y antigüedad de los datos</summary>
     <p className="muted small">Precios observados, no tiempo real. El efectivo procede del último reporte disponible y no incorpora movimientos posteriores.</p>
     {prices.length > 0 && <ul>{prices.map((p, i) => <li key={`${p.ticker}-${p.account}-${i}`}>{p.ticker} · {p.account}: {p.provider || "sin precio"}{p.age_hours != null ? ` · hace ${p.age_hours} h` : ""}</li>)}</ul>}
@@ -96,7 +99,7 @@ function Provenance({ data }) {
     </details></div>;
 }
 
-function WeightTable({ title, groups, chart = false, note, compact = false, labels = {} }) {
+function WeightTable({ title, column, groups, chart = false, note, compact = false, labels = {} }) {
   const entries = Object.entries(groups);
   const color = (i) => CHART_COLORS[Math.min(i, CHART_COLORS.length - 1)];
   const parts = entries.filter(([, v]) => Number(v.weight) > 0);
@@ -110,7 +113,7 @@ function WeightTable({ title, groups, chart = false, note, compact = false, labe
     <div className={`tablewrap${compact ? " intel-issuer-table" : ""}`} tabIndex={compact ? 0 : undefined} role={compact ? "region" : undefined} aria-label={compact ? "Tabla de emisoras con desplazamiento" : undefined}>
       <table>
         <caption className="sr">{title}</caption>
-        <thead><tr><th scope="col">{title}</th><th scope="col" className="num">Valor</th><th scope="col" className="num">Peso</th></tr></thead>
+        <thead><tr><th scope="col">{column}</th><th scope="col" className="num">Valor</th><th scope="col" className="num">Peso</th></tr></thead>
         <tbody>
           {entries.map(([k, v], i) => (
             <tr key={k}><th scope="row">{chart && <span className="intel-swatch" aria-hidden="true" style={{ backgroundColor: color(i) }} />}{labels[k] ?? k}</th><td className="num">{usd(v.value)}</td><td className="num">{pct(v.weight)}</td></tr>
@@ -170,7 +173,7 @@ function Exposure() {
       <header><h2>Exposición</h2><p className="muted">Distribución de las posiciones valoradas por emisora, clase, tipo de sector y moneda.</p></header>
       <div className="stats">
         <Stat label="Valor total" value={usd(d.total_value_usd)} sub="incluye efectivo" />
-        <Stat label="Posición mayor" value={`${c.largest.ticker} ${pct(c.largest.weight)}`} sub={`Top 3: ${pct(c.top3_weight)} · Top 5: ${pct(c.top5_weight)}`} />
+        <Stat label="Posición mayor" value={`${holdingName(d.positions.find((p) => p.ticker === c.largest.ticker) ?? c.largest)} ${pct(c.largest.weight)}`} sub={`Top 3: ${pct(c.top3_weight)} · Top 5: ${pct(c.top5_weight)}`} />
         <Stat label="Posiciones efectivas" value={Number(c.effective_positions).toFixed(1)} sub={`de ${c.position_count} · HHI ${Number(c.hhi).toFixed(3)}`} />
         <Stat label="Conciliación" value={d.reconciliation.difference ? `Dif. ${usd(d.reconciliation.difference)}` : "—"} sub={d.reconciliation.comparable ? "coincide con el dashboard" : "no comparable (monedas mixtas o posiciones fuera)"} />
       </div>
@@ -180,7 +183,7 @@ function Exposure() {
           <ul className="pending-list">
             {d.breaches.map((b) => (
               <li key={`${b.type}-${b.subject}`}>
-                {b.type === "min_cash" ? "Efectivo por debajo del mínimo" : b.type === "position" ? `Posición ${b.subject} sobre el límite` : `Clase ${b.subject} sobre el límite`}:
+                {b.type === "min_cash" ? "Efectivo por debajo del mínimo" : b.type === "position" ? `Posición ${b.subject} sobre el límite` : `Clase ${ASSET_CLASSES[b.subject] ?? b.subject} sobre el límite`}:
                 {" "}{pctRaw(b.weight_pct)} (límite {pctRaw(b.limit_pct)}; exceso {pctRaw(b.excess_pct)})
               </li>
             ))}
@@ -188,10 +191,10 @@ function Exposure() {
         </div>
       )}
       <div className="intel-exposure-grid">
-        <WeightTable title="Por emisora" compact groups={Object.fromEntries(d.positions.map((p) => [p.display_name ?? p.ticker, p]))} />
-        <WeightTable title="Por clase de activo" groups={d.by_asset_class} chart />
-        <WeightTable title="Por tipo de sector" groups={d.by_sector_kind} labels={SECTOR_KINDS} chart note="Distribución de activos invertidos; excluye efectivo." />
-        <WeightTable title="Por moneda" groups={d.by_currency} chart />
+        <WeightTable title="Por emisora" column="Emisora" compact groups={Object.fromEntries(d.positions.map((p) => [holdingName(p), p]))} />
+        <WeightTable title="Por clase de activo" column="Clase" groups={d.by_asset_class} labels={ASSET_CLASSES} chart />
+        <WeightTable title="Por tipo de sector" column="Sector" groups={d.by_sector_kind} labels={SECTOR_KINDS} chart note="Distribución de activos invertidos; excluye efectivo." />
+        <WeightTable title="Por moneda" column="Moneda" groups={d.by_currency} chart />
       </div>
       <Notes items={[...(d.warnings ?? []), d.etf_look_through?.note, d.disclaimer]} />
       <Provenance data={d} />
@@ -200,7 +203,7 @@ function Exposure() {
         <h2 id="intel-policy-guide-title">¿Para qué sirve la política?</h2>
         <p>Define límites de referencia para revisar la concentración de tu cartera. El análisis avisa si una posición o clase supera su máximo, o si el efectivo queda por debajo del mínimo indicado.</p>
         <p>Los porcentajes que dejes vacíos no establecen un límite. Los valores de ejemplo en gris no se guardan como datos. Cada guardado crea una versión nueva; no compra, vende ni modifica tus posiciones.</p>
-        <p className="muted small">Para máximos por clase escribe pares como <strong>CRYPTO:10, ETF:30</strong>. Clases admitidas: STOCK, ADR, ETF, CRYPTO y CASH. Los límites por clase no son objetivos de rebalanceo.</p>
+        <p className="muted small">Para máximos por clase escribe pares como <strong>CRYPTO:10, ETF:30</strong>. Clases admitidas: STOCK (acciones), ADR, ETF, CRYPTO (cripto) y CASH (efectivo). Los límites por clase no son objetivos de rebalanceo.</p>
       </section>
       <form className="card form" onSubmit={savePolicy}>
         <fieldset>
@@ -347,7 +350,7 @@ function Shocks() {
               <thead><tr><th scope="col">Posición</th><th scope="col" className="num">Antes</th><th scope="col" className="num">Después</th><th scope="col" className="num">Cambio</th></tr></thead>
               <tbody>
                 {d.positions.map((p) => (
-                  <tr key={p.ticker}><th scope="row">{p.ticker}</th><td className="num">{usd(p.before_usd)}</td><td className="num">{usd(p.after_usd)}</td><td className="num">{pctRaw(p.change_pct)}</td></tr>
+                  <tr key={p.ticker}><th scope="row">{holdingName(p)}</th><td className="num">{usd(p.before_usd)}</td><td className="num">{usd(p.after_usd)}</td><td className="num">{pctRaw(p.change_pct)}</td></tr>
                 ))}
               </tbody>
             </table>

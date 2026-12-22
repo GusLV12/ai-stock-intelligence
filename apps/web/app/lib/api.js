@@ -121,6 +121,9 @@ const PROVIDERS = {
 };
 export const providerLabel = (code) => PROVIDERS[code] ?? code;
 
+/** Cantidad con su palabra en singular o plural: «1 precio», «3 precios». */
+export const plural = (n, one, many) => `${n} ${Number(n) === 1 ? one : many}`;
+
 export function signClass(value) {
   const n = Number(value);
   return n > 0 ? "pos" : n < 0 ? "neg" : "";
