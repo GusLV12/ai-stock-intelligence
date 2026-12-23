@@ -11,7 +11,7 @@ from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.history import value_history
 from modules.portfolio.models import CashEvent
-from modules.portfolio.services import record_buy
+from modules.portfolio.services import record_buy, record_sell
 from modules.pricing.history_models import DailyClose
 
 
@@ -80,6 +80,37 @@ def test_sin_cierre_no_se_inventa_el_valor(world):
     user, account, ins = world
     record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(6, 1))
     assert "Faltan cierres de AAA" in value_history(user)["documented"]["reason"]
+
+
+def sold_before_split(world, buy, sell):
+    """BBB se compró y vendió antes de su split 4:1; sus cierres se descargaron después, ya divididos."""
+    _, account, ins = world
+    other = Instrument.objects.create(asset_class="STOCK", name="BBB", quantity_scale=8)
+    InstrumentIdentifier.objects.create(instrument=other, kind="TICKER", value="BBB")
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(6, 1))
+    record_buy(account=account, instrument=other, quantity=D(1), price=D(buy), executed_at=at(6, 2))
+    record_sell(account=account, instrument=other, quantity=D(1), price=D(sell), executed_at=at(6, 4))
+    closes(ins, ((6, 1), 100), ((6, 2), 100), ((6, 3), 100), ((6, 4), 100))
+    closes(other, ((6, 2), 100), ((6, 3), 105), ((6, 4), 110))
+
+
+def test_un_split_posterior_a_la_venta_no_reduce_el_valor_de_entonces(world):
+    sold_before_split(world, buy=400, sell=436)
+    doc = value_history(world[0])["documented"]
+    assert [p["value"] for p in doc["points"]] == ["100.00", "500.00", "520.00", "100.00"]
+    assert (doc["gain"], doc["split_adjusted"]) == ("36.00", "BBB")
+
+
+def test_un_precio_que_no_encaja_con_un_split_no_es_evaluable(world):
+    sold_before_split(world, buy=175, sell=190)
+    doc = value_history(world[0])["documented"]
+    assert "BBB no concuerda" in doc["reason"] and "points" not in doc
+
+
+def test_sin_split_no_se_marca_ningun_ajuste(world):
+    sold_before_split(world, buy=101, sell=112)
+    doc = value_history(world[0])["documented"]
+    assert doc["split_adjusted"] == "" and doc["points"][2]["value"] == "205.00"
 
 
 def test_la_api_exige_sesion(world):

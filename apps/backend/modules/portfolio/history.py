@@ -15,6 +15,7 @@ from modules.accounts.models import InvestmentAccount
 from modules.imports.models import PositionSnapshot
 from modules.instruments.models import InstrumentIdentifier
 from modules.technical.api import _bulk_bars_for
+from modules.technical.split_view import trade_split_ratio
 
 from .models import CashEvent, StockSplit, Transaction
 from .performance import MIN_DAYS, xirr
@@ -41,6 +42,32 @@ def _report_points(account) -> list[dict]:
         if values and all(v is not None for v in values):
             points[_day(snapshot.as_of)] = sum(values, ZERO)  # del mismo día manda el último
     return [{"date": day.isoformat(), "value": _q(value)} for day, value in sorted(points.items())]
+
+
+def _tickers(instrument_ids) -> str:
+    names = InstrumentIdentifier.objects.filter(kind="TICKER", instrument_id__in=instrument_ids)
+    return ", ".join(sorted(n.value for n in names))
+
+
+def _trade_ratios(txs, closes, registered) -> tuple[dict, set]:
+    """({operación: por cuánto multiplicar sus títulos}, emisoras cuya diferencia no se explica).
+
+    Un split posterior a la venta total no está en el libro, pero sí en los cierres descargados después. Solo se
+    comparan operaciones reales con el cierre de su mismo día; las que tienen split registrado ya se ajustan."""
+    ratios, unclear = {}, set()
+    for t in txs:
+        if t.instrument_id in registered or t.origin in ("OPENING", *ESTIMATED) or t.price_per_unit <= 0:
+            continue
+        dates, prices = closes.get(t.instrument_id, ([], []))
+        i = bisect_right(dates, _day(t.executed_at))
+        if not i or dates[i - 1] != _day(t.executed_at):
+            continue
+        ratio = trade_split_ratio(t.price_per_unit, prices[i - 1])
+        if ratio is None:
+            unclear.add(t.instrument_id)
+        elif ratio != 1:
+            ratios[t.id] = ratio
+    return ratios, unclear
 
 
 def _documented(account, currency: str) -> dict:
@@ -75,6 +102,12 @@ def _documented(account, currency: str) -> dict:
     ):
         # Los cierres ya guardados no se reescriben tras un split: la serie mezclaría dos bases de precio.
         return {"reason": "No evaluable: hubo un split y los cierres guardados pueden no estar ajustados."}
+    ratios, unclear = _trade_ratios(txs, closes, {s.instrument_id for s in splits})
+    if unclear:
+        return {
+            "reason": f"No evaluable: el precio de tus operaciones de {_tickers(unclear)} no concuerda con sus "
+            "cierres; puede haber un split que no se reconoce."
+        }
     days = sorted({start, end} | {d for dates, _ in closes.values() for d in dates if start < d <= end})
 
     def quantities(day):
@@ -84,7 +117,7 @@ def _documented(account, currency: str) -> dict:
             when = _day(t.executed_at)
             if when > day:
                 break
-            factor = Decimal(1)
+            factor = ratios.get(t.id, Decimal(1))
             for s in splits:
                 if s.instrument_id == t.instrument_id and _day(s.effective_at) > when:
                     factor *= s.ratio
@@ -106,10 +139,8 @@ def _documented(account, currency: str) -> dict:
             total += quantity * prices[i - 1]
         values[day] = total
     if missing:
-        names = InstrumentIdentifier.objects.filter(kind="TICKER", instrument_id__in=missing)
         return {
-            "reason": "Faltan cierres de " + ", ".join(sorted(n.value for n in names)) + ": "
-            "descarga su historial para calcular la evolución."
+            "reason": f"Faltan cierres de {_tickers(missing)}: descarga su historial para calcular la evolución."
         }
 
     # Compras, ventas y dividendos de cada día; lo de un día sin cierre cuenta en el siguiente.
@@ -164,6 +195,7 @@ def _documented(account, currency: str) -> dict:
                    - values[start] - sum(buys.values(), ZERO)),
         "twr_pct": _q((growth - 1) * 100),
         "money_pct": None if money is None else f"{money:.2f}",
+        "split_adjusted": _tickers({t.instrument_id for t in txs if t.id in ratios}),
         "annualized": rate is not None and span >= 365,
         "reason": None,
     }  # fmt: skip

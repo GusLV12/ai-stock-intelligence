@@ -74,6 +74,7 @@ export default function ValueHistory({ currency }) {
             ? `Del ${fmtDay(doc.from)} al ${fmtDay(doc.to)}, calculado con tu libro y los cierres diarios. Después solo hay los totales de tus reportes de GBM. `
             : `${doc.reason} ${single ? "Con otro reporte de GBM también se podrá dibujar. " : "Se muestran los totales de tus reportes de GBM. "}`}
           En {currency}, sin efectivo.
+          {doc.split_adjusted && ` Los títulos de ${doc.split_adjusted} se ajustaron por un split posterior, deducido de tus precios.`}
         </p>
       </div>
       {doc.points && (

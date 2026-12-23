@@ -19,6 +19,7 @@ from .models import TechnicalClose
 BASE = (1.5, 2.5)  # 3:2 y 5:2; las demás proporciones son enteras
 SNAP = 0.03  # el ajuste por dividendos de ese día aleja un poco la razón del número exacto
 MOVE = 0.25  # variación real del precio admitida el día del cambio
+DAY_MOVE = 0.1  # distancia admitida entre el precio de una operación y el cierre de su mismo día
 JUMP = Decimal("1.4")  # a partir de aquí un precio nuevo no se parece al último cierre guardado
 
 
@@ -43,6 +44,22 @@ def split_factors(rows: list[tuple[float, float | None]]) -> list[float]:
                 factor /= ratio
         factors[i - 1] = factor if abs(factor - 1) > 1e-9 else 1.0
     return factors
+
+
+def trade_split_ratio(price: Decimal, close: Decimal) -> Decimal | None:
+    """Por cuánto multiplicar los títulos de una operación para llevarlos a la base de `close`, el cierre de ese día.
+
+    El proveedor entrega ya divididos los cierres de una emisora que se descargan después de su split: lo pagado
+    entonces queda a 2, 4 o 10 veces el cierre. 1 si se parecen; None si la diferencia no es la de un split claro."""
+    jump = float(price / close)
+    size = max(jump, 1 / jump) if jump else 0
+    if 0 < size < JUMP:
+        return Decimal(1)
+    nearest = min((*BASE, max(2, round(size))), key=lambda r: abs(size / r - 1))
+    if abs(size / nearest - 1) > DAY_MOVE:
+        return None
+    exact = Decimal(str(nearest))
+    return exact if jump > 1 else 1 / exact
 
 
 def split_events(instrument_id: int, since: date) -> list[tuple[date, Decimal]]:
