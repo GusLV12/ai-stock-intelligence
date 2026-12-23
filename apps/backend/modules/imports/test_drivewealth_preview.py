@@ -173,6 +173,20 @@ def test_deposito_en_efectivo_del_estado_se_lee_sin_emisora():
     assert row["operation"] == "CDEP" and row["ticker"] is None and row["amount"] == "5.00"
 
 
+def test_retiro_en_efectivo_del_estado_se_lee_y_una_reversion_se_avisa():
+    page = """ACTIVITY
+04/10/2026 04/10/2026 USD CSD INSTANT_FUNDING - REF-FICTICIA (1,524.70)
+12/30/2024 12/30/2024 USD CSD Cash Receipt - Wallet (USD) [FICTICIA] (0.80)
+04/11/2026 04/11/2026 USD CSD INSTANT_FUNDING - REF-FICTICIA 9.00
+"""
+    data = parse_activity_text([page])
+    assert [(r["operation"], r["ticker"], r["amount"]) for r in data["rows"]] == [
+        ("CSD", None, "-1524.70"),
+        ("CSD", None, "-0.80"),
+    ]
+    assert [w["reason"] for w in data["warnings"]] == ["Depósito o retiro ilegible"]
+
+
 def test_un_dividendo_revertido_se_avisa_y_no_se_suma_como_ingreso():
     page = """ACTIVITY
 11/24/2026 11/25/2026 USD DIV AAA - DIVIDENDO 0 0.00 (2.00)

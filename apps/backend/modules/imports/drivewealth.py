@@ -17,7 +17,7 @@ ROW = re.compile(
     rf"(?P<quantity>{NUMBER})\s+(?P<price>{NUMBER})\s+(?P<amount>{NUMBER})\s*$"
 )
 CASH_ROW = re.compile(
-    rf"^\s*(?P<trade>{DATE})\s+(?P<settle>{DATE})\s+(?P<currency>[A-Z]{{3}})\s+(?P<operation>CDEP)\s+"
+    rf"^\s*(?P<trade>{DATE})\s+(?P<settle>{DATE})\s+(?P<currency>[A-Z]{{3}})\s+(?P<operation>CDEP|CSD)\s+"
     rf".+?\s+(?P<amount>{NUMBER})\s*$"
 )
 START_ROW = re.compile(rf"^\s*{DATE}\s+{DATE}\s+")
@@ -68,7 +68,10 @@ def parse_activity_text(pages):
             if not match and (cash := CASH_ROW.match(line)):
                 try:
                     amount = _number(cash["amount"])
-                    if not amount.is_finite() or amount <= 0:
+                    # CDEP es un depósito (positivo) y CSD un retiro (negativo). Con el signo contrario sería una
+                    # reversión: el libro guarda importes sin signo y la sumaría al revés.
+                    expected = amount > 0 if cash["operation"] == "CDEP" else amount < 0
+                    if not amount.is_finite() or not expected:
                         raise ValueError("Importe inválido")
                     rows.append(
                         {
@@ -77,7 +80,7 @@ def parse_activity_text(pages):
                             "trade_date": _date(cash["trade"]),
                             "settle_date": _date(cash["settle"]),
                             "currency": cash["currency"],
-                            "operation": "CDEP",
+                            "operation": cash["operation"],
                             "ticker": None,
                             "quantity": "0",
                             "price": "0",
@@ -87,7 +90,9 @@ def parse_activity_text(pages):
                         }
                     )
                 except (ValueError, InvalidOperation):
-                    warnings.append({"page": page_number, "line": number, "reason": "Depósito ilegible"})
+                    warnings.append(
+                        {"page": page_number, "line": number, "reason": "Depósito o retiro ilegible"}
+                    )
                 continue
             if not match:
                 warnings.append(

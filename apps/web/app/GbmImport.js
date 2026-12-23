@@ -16,7 +16,7 @@ const CHANGE_KINDS = { total: "Venta: ausente en el reporte", parcial: "Venta: d
 const OPEN_STATUSES = ["pendiente_revision", "falta_registrar", "parcial"];
 const byAttention = (a, b) => OPEN_STATUSES.includes(b.status) - OPEN_STATUSES.includes(a.status) || b.current_as_of.localeCompare(a.current_as_of) || a.ticker.localeCompare(b.ticker);
 const STATUS_LABELS = { VALID: "Se anexará", COVERED: "Cubierta (no se anexa)", DUPLICATE: "Ya anexada", CONFIRMED: "Anexada", INVALID: "Inválida", DISCREPANCY: "Requiere revisión" };
-const OP_LABELS = { BUY: "Compra", SELL: "Venta", DIV: "Dividendo", DIVNRA: "Retención", CDEP: "Depósito" };
+const OP_LABELS = { BUY: "Compra", SELL: "Venta", DIV: "Dividendo", DIVNRA: "Retención", CDEP: "Depósito", CSD: "Retiro" };
 const MAX_ROWS = 300;
 
 export default function GbmImport({ onImported }) {

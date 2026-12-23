@@ -206,6 +206,17 @@ def test_el_efectivo_del_libro_refleja_lo_anexado(account):
     assert ledger_cash(account) == {"amount": D("99.50"), "complete": True}
 
 
+def test_un_retiro_se_anexa_y_resta_del_efectivo(account):
+    docs = [doc("s", "statement", [
+        cash("CDEP", "300", date="2026-11-17"),
+        cash("CSD", "-120.25", date="2026-11-18"),
+    ])]  # fmt: skip
+    assert confirm_import(run(account, docs))["cash_events"] == 2
+    event = CashEvent.objects.get(kind="WITHDRAWAL")
+    assert event.amount == D("120.25") and event.instrument is None
+    assert ledger_cash(account) == {"amount": D("179.75"), "complete": True}
+
+
 def test_reanexar_los_mismos_eventos_no_duplica(account):
     docs = [doc("s", "statement", [stmt("BUY", "AAA", "2", "100", "-200.50", date="2026-11-18")])]
     confirm_import(run(account, docs, name="uno"))

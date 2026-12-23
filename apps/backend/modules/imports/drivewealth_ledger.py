@@ -1,4 +1,4 @@
-"""Anexa al libro las operaciones, dividendos y depósitos leídos de los PDF de DriveWealth.
+"""Anexa al libro las operaciones, dividendos, depósitos y retiros leídos de los PDF de DriveWealth.
 
 Flujo: vista previa (crea un lote PREVIEW con una fila por evento y su estado) -> confirmar (transaccional).
 Reglas para no duplicar ni inventar:
@@ -42,7 +42,7 @@ ZERO = Decimal(0)
 Q8 = Decimal("1e-8")
 MONEY = Decimal("1e-10")
 REPLACE_TOLERANCE = Decimal("0.0000001")
-CASH_KINDS = {"DIV": "DIVIDEND", "DIVNRA": "WITHHOLDING", "CDEP": "DEPOSIT"}
+CASH_KINDS = {"DIV": "DIVIDEND", "DIVNRA": "WITHHOLDING", "CDEP": "DEPOSIT", "CSD": "WITHDRAWAL"}
 TRADES = ("BUY", "SELL")
 
 
