@@ -8,7 +8,8 @@
 > - **C6**: el dashboard resume dividendos y depósitos del libro, y el MCP y el asistente los exponen (`ledger_cash_flows`). El efectivo
 >   total sigue saliendo solo del reporte de GBM.
 > - **XIRR**: incluye dividendos y retenciones. Depósitos y retiros se excluyen a propósito: la compra ya cuenta como aportación.
-> - **Sin hacer, son funciones nuevas**: vincular a mano una diferencia entre reportes con una operación.
+> - **Hecho el 23 de diciembre**: vincular a mano una diferencia entre reportes con una operación del libro
+>   (`imports/pending.py`, `link_difference`). No crea ni modifica operaciones y se puede quitar.
 
 Las tablas de abajo describen cada fallo tal como se encontró el 2026-12-05. Estado actual:
 
