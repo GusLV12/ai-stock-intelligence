@@ -26,7 +26,7 @@ export function ChartHead({ ticker, currency, data }) {
           {fmtQuote(context.last_close, currency)} <span>{currency}</span>
           {change != null && <strong className={signClass(change)}>{change > 0 ? "+" : change < 0 ? "−" : ""}{Math.abs(change).toFixed(2)}%</strong>}
         </p>
-        <p className="muted small">Cierre del {fmtDay(f.last_bar)}, hace {f.age_days} {f.age_days === 1 ? "día" : "días"} · {providerLabel(f.provider)}</p>
+        <p className="muted small">Cierre del {fmtDay(f.last_bar)}, {f.age_days === 0 ? "hoy" : `hace ${f.age_days} ${f.age_days === 1 ? "día" : "días"}`} · {providerLabel(f.provider)}</p>
       </div>
       <dl>
         <div><dt>RSI 14</dt><dd>{context.rsi == null ? "—" : Number(context.rsi).toFixed(1)}</dd></div>
