@@ -37,6 +37,7 @@ from modules.imports.api import (
     SnapshotSyncPlanView,
     SnapshotSyncView,
 )
+from modules.imports.statement_cash_api import StatementCashView
 from modules.instruments.api import InstrumentViewSet
 from modules.intelligence.api import ExposureView, PoliciesView
 from modules.intelligence.fund_api import FundCompositionView
@@ -221,6 +222,7 @@ urlpatterns = [
     path("api/v1/imports/drivewealth/preview", DriveWealthPreviewView.as_view(), name="drivewealth-preview"),
     path("api/v1/imports/drivewealth", DriveWealthImportView.as_view(), name="drivewealth-import"),
     path("api/v1/imports/statement-history", StatementHistoryView.as_view(), name="statement-history"),
+    path("api/v1/imports/statement-cash", StatementCashView.as_view(), name="statement-cash"),
     path(
         "api/v1/imports/drivewealth/preview-many",
         DriveWealthMultiPreviewView.as_view(),

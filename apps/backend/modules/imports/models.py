@@ -126,3 +126,24 @@ class SnapshotLine(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["snapshot", "ticker"], name="uniq_ticker_per_snapshot")
         ]
+
+
+class StatementCash(models.Model):
+    """Efectivo que declara un estado de cuenta mensual. Es evidencia para comparar: no crea movimientos."""
+
+    account = models.ForeignKey(InvestmentAccount, on_delete=models.CASCADE, related_name="statement_cash")
+    period = models.DateField()  # primer día del mes
+    opening = models.DecimalField(max_digits=38, decimal_places=10)
+    closing = models.DecimalField(max_digits=38, decimal_places=10)
+    deposits = models.DecimalField(max_digits=38, decimal_places=10)
+    dividends = models.DecimalField(max_digits=38, decimal_places=10)  # con intereses, según el estado
+    withdrawals = models.DecimalField(max_digits=38, decimal_places=10)  # negativo
+    filename = models.CharField(max_length=255, blank=True)
+    file_sha256 = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-period"]
+        constraints = [
+            models.UniqueConstraint(fields=["account", "period"], name="uniq_statement_cash_per_month")
+        ]
