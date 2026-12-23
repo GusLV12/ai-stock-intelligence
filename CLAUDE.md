@@ -78,7 +78,7 @@ Portafolio (ver `docs/qa/`):
 - Hecho: XLSX → reporte y comparación con el libro, PDF DriveWealth → libro, efectivo, splits y captura y reversa en `/movimientos`. Las rutas antiguas de aplicación automática del XLSX están bloqueadas. «Libro desde estados» (`/historial`, `imports/anchor.py`) arma el libro a partir de los estados mensuales.
 - **No duplicar** (preferencia del usuario): un movimiento idéntico se rechaza salvo petición expresa; lo capturado no se vuelve a anexar desde PDF.
 - La conciliación del libro depende de documentos reales; una fotografía de posiciones no prueba compras, ventas ni efectivo.
-- Los riesgos y decisiones de las auditorías están resueltos (`docs/qa/auditoria-modulos.md`, `docs/qa/cambios-propuestos.md`). Abierto: 13 movimientos estimados que esperan los estados de noviembre y diciembre.
+- Los riesgos y decisiones de las auditorías están resueltos (`docs/qa/auditoria-modulos.md`, `docs/qa/cambios-propuestos.md`). Abierto: 5 movimientos estimados que esperan el estado de diciembre (subirlo junto con el de noviembre), y las compras anteriores a junio que faltan para sustituir los saldos de apertura: usan el costo promedio de DriveWealth, mientras que GBM usa lotes FIFO, así que tras una venta parcial el costo del libro puede diferir del reporte.
 
 Resto del proyecto:
 
