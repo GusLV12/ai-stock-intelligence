@@ -28,6 +28,13 @@ const ICONS = {
       <path d="M5 4v18M9 7h6M9 11h6" />
     </>
   ),
+  efectivo: (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="2" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M6.5 12h.01M17.5 12h.01" />
+    </>
+  ),
   ventas: (
     <>
       <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
@@ -88,6 +95,7 @@ const GROUPS = [
     ["/", "Portafolio", "portafolio"],
     ["/movimientos", "Movimientos", "movimientos"],
     ["/historial", "Libro desde estados", "libro"],
+    ["/efectivo", "Efectivo contra estados", "efectivo"],
     ["/ventas", "Ventas por ejercicio", "ventas"],
   ],
   [
