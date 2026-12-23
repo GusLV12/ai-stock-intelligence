@@ -62,6 +62,17 @@ class ManualImportMatch(models.Model):
     matched_at = models.DateTimeField(auto_now_add=True)
 
 
+class DifferenceLink(models.Model):
+    """El usuario indica qué operación del libro explica un cambio entre dos reportes. No crea ni modifica
+    operaciones: solo reserva esa operación para ese cambio, y se puede quitar."""
+
+    transaction = models.OneToOneField(Transaction, on_delete=models.CASCADE, related_name="difference_link")
+    previous_snapshot = models.ForeignKey("PositionSnapshot", on_delete=models.CASCADE, related_name="+")
+    current_snapshot = models.ForeignKey("PositionSnapshot", on_delete=models.CASCADE, related_name="+")
+    ticker = models.CharField(max_length=20)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class PositionSnapshot(models.Model):
     """Posiciones REPORTADAS por el broker en una fecha. No es historial: sirve para conciliar
     y, solo si el usuario lo confirma, para fijar un saldo de apertura."""

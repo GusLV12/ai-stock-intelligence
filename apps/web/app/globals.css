@@ -512,6 +512,11 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .portfolio-import-form input, .portfolio-import-form select { min-width: 0; width: 100%; }
 .portfolio-reconciliation { display: flex; flex-direction: column; gap: 10px; }
 .portfolio-reconciliation h3, .portfolio-export h3 { margin: 0; }
+.difference-link { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.difference-link p { margin: 0; }
+.difference-link form { display: grid; gap: 6px; justify-items: start; }
+.difference-link label { display: grid; gap: 4px; }
+.difference-link select { max-width: 100%; }
 .portfolio-export { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
 
 /* Ventas por ejercicio */

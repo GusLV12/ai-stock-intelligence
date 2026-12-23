@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, apiDownloadGet, apiUpload, ApiError, fmtDateTime, fmtQty, plural } from "./lib/api";
 import { MotionPanel } from "./lib/Motion";
+import DifferenceLink from "./DifferenceLink";
 import SyncPanel from "./SyncPanel";
 
 const LABELS = { ok: "Coincide", diferencia: "Diferencia", falta_en_libro: "Falta en el libro", falta_en_reporte: "Falta en el reporte" };
@@ -187,6 +188,7 @@ export default function GbmImport({ onImported }) {
         {!pendingLoading && pending.length > 0 && <div className="tablewrap"><table><thead><tr><th>Emisora</th><th>Tipo</th><th>Títulos</th><th>Reporte anterior</th><th>Reporte posterior</th><th>Estado</th></tr></thead>
           <tbody>{[...pending].sort(byAttention).map((item) => <tr key={item.id}><th scope="row">{item.ticker}</th><td>{CHANGE_KINDS[item.kind] ?? item.kind}</td><td>{fmtQty(item.quantity)}</td><td>{fmtDateTime(item.previous_as_of)}</td><td>{fmtDateTime(item.current_as_of)}</td><td>{PENDING_LABELS[item.status] ?? item.status}{item.status === "parcial" && <small className="src">Faltan {fmtQty(item.remaining)} títulos</small>}</td></tr>)}</tbody>
         </table></div>}
+        {!pendingLoading && pending.map((item) => <DifferenceLink key={item.id} item={item} account={account} title={`${item.ticker} · ${CHANGE_KINDS[item.kind] ?? item.kind} · ${fmtQty(item.quantity)} títulos`} onChanged={() => loadPending(account)} />)}
       </section>}
       {result?.omitted?.length > 0 && <p className="notice warn" role="alert">Se importaron las acciones, pero no estas filas del archivo (opciones u operaciones): {result.omitted.join("; ")}.</p>}
       {result && <MotionPanel className="portfolio-reconciliation" role="status">

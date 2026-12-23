@@ -20,6 +20,8 @@ from modules.fundamentals.multiples_api import MultiplesRefreshView, MultiplesVi
 from modules.fundamentals.screener_api import RunDetailView, RunListView, RunScreenView
 from modules.imports.anchor_api import StatementHistoryView
 from modules.imports.api import (
+    DifferenceLinksView,
+    DifferenceLinkView,
     DriveWealthImportView,
     DriveWealthMultiPreviewView,
     DriveWealthPreviewView,
@@ -210,6 +212,12 @@ urlpatterns = [
     path("api/v1/market/fx/historical-fix", HistoricalFixView.as_view(), name="historical-fix"),
     path("api/v1/imports/positions", PositionsImportView.as_view(), name="import-positions"),
     path("api/v1/imports/pending-sales", PendingSnapshotSalesView.as_view(), name="pending-snapshot-sales"),
+    path("api/v1/imports/difference-links", DifferenceLinksView.as_view(), name="difference-links"),
+    path(
+        "api/v1/imports/difference-links/<int:transaction>",
+        DifferenceLinkView.as_view(),
+        name="difference-link",
+    ),
     path("api/v1/imports/drivewealth/preview", DriveWealthPreviewView.as_view(), name="drivewealth-preview"),
     path("api/v1/imports/drivewealth", DriveWealthImportView.as_view(), name="drivewealth-import"),
     path("api/v1/imports/statement-history", StatementHistoryView.as_view(), name="statement-history"),

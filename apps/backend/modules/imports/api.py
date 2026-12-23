@@ -20,8 +20,8 @@ from .drivewealth_ledger import preview_drivewealth_batch
 from .exports import export_csv, export_json
 from .manual import TYPES as MOVEMENT_TYPES
 from .manual import register_movement, reverse_movement
-from .models import ImportBatch, PositionSnapshot
-from .pending import pending_buys, pending_sales
+from .models import DifferenceLink, ImportBatch, PositionSnapshot
+from .pending import link_difference, pending_buys, pending_sales
 from .services import ImportError_, confirm_import, preview_import
 from .snapshots import import_snapshot, reconcile, snapshot_cash
 from .sync import apply_snapshot_sync, reconcile_cash, review_plan
@@ -193,6 +193,29 @@ class PendingSnapshotSalesView(APIView):
         if account.broker != InvestmentAccount.Broker.GBM_USA:
             raise serializers.ValidationError({"account": "Selecciona una cuenta GBM Trading USA."})
         return Response({"account": account.id, "pending": pending_sales(account) + pending_buys(account)})
+
+
+class DifferenceLinksView(APIView):
+    def post(self, request):
+        account = _own_account(request, request.data.get("account"))
+        transaction = as_id(request.data.get("transaction"), "transaction")
+        try:
+            link = link_difference(account, str(request.data.get("difference", "")), transaction)
+        except ImportError_ as exc:
+            raise serializers.ValidationError({"detail": str(exc)}) from exc
+        return Response({"transaction": link.transaction_id}, status=status.HTTP_201_CREATED)
+
+
+class DifferenceLinkView(APIView):
+    """Quitar el enlace no toca la operación."""
+
+    def delete(self, request, transaction):
+        deleted, _ = DifferenceLink.objects.filter(
+            transaction_id=transaction, transaction__account__owner=request.user
+        ).delete()
+        if not deleted:
+            raise NotFound("Enlace no encontrado.")
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class DriveWealthPreviewView(APIView):

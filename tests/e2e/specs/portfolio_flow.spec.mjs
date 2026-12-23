@@ -202,3 +202,37 @@ test("ajustar el libro muestra el plan y exige confirmarlo", async ({ page }) =>
   expect(sent).toEqual({ token: "huella" });
   expect(errors).toEqual([]);
 });
+
+test("enlazar a mano la operación que explica un cambio entre reportes", async ({ page }) => {
+  const errors = watchErrors(page);
+  const sale = { transaction: 77, executed_at: "2026-11-20T15:00:00Z", quantity: "3", price: "12.5" };
+  const item = {
+    id: "1:2:AAA", side: "SELL", ticker: "AAA", quantity: "3", remaining: "3", kind: "parcial", status: "pendiente_revision",
+    previous_as_of: "2026-11-10T18:00:00Z", current_as_of: "2026-11-13T18:00:00Z", links: [], candidates: [sale],
+  };
+  let linked = false;
+  let sent = null;
+  await page.route("**/api/v1/imports/pending-sales?*", (route) => route.fulfill({
+    json: { account: 1, pending: [linked ? { ...item, remaining: "0", status: "registrada", links: [sale], candidates: [] } : item] },
+  }));
+  await page.route("**/api/v1/imports/difference-links", (route) => {
+    sent = route.request().postDataJSON();
+    linked = true;
+    route.fulfill({ status: 201, json: { transaction: 77 } });
+  });
+  await page.route("**/api/v1/imports/difference-links/77", (route) => { linked = false; route.fulfill({ status: 204 }); });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.getByRole("button", { name: "Importar y exportar GBM" }).click();
+  const section = page.getByRole("region", { name: "Cambios pendientes entre reportes" });
+  await expect(section).toContainText("Pendiente de revisión");
+  await expect(section.getByRole("button", { name: "Enlazar" })).toBeDisabled();
+  await section.getByLabel("Operación que lo explica").selectOption("77");
+  await section.getByRole("button", { name: "Enlazar" }).click();
+  await expect(section).toContainText("Explicado por ti con");
+  expect(sent).toMatchObject({ difference: "1:2:AAA", transaction: "77" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await section.getByRole("button", { name: "Quitar el enlace de AAA" }).click();
+  await expect(section).toContainText("Pendiente de revisión");
+  expect(errors).toEqual([]);
+});

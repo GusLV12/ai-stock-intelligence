@@ -4,7 +4,7 @@ asientos.
 Estados: registrada (operaciones reales la cubren), estimada (la cubren, al menos en parte, operaciones
 inferidas del XLSX), parcial (solo cubren una parte), falta_registrar (un reporte posterior ya se aplicó y el
 libro cuadra sin la operación, p. ej. por recompra o transferencia) y pendiente_revision (nada la explica
-todavía).
+todavía). Lo que el usuario enlaza a mano cuenta como operación real y no se usa para otro cambio.
 """
 
 from collections import Counter, defaultdict
@@ -14,7 +14,8 @@ from zoneinfo import ZoneInfo
 
 from modules.portfolio.models import StockSplit, Transaction
 
-from .models import PositionSnapshot
+from .models import DifferenceLink, PositionSnapshot
+from .services import ImportError_
 from .snapshots import QTY_TOLERANCE
 
 MX = ZoneInfo("America/Mexico_City")
@@ -36,6 +37,7 @@ def _pending(account, operation):
     )
     counts = Counter(s.as_of for s in snapshots)
     trades = _trades_by_ticker(account, operation)
+    unexplained = []
     synced = [s.as_of for s in snapshots if s.synced_at]
     pending = []
     for previous, current in pairwise(
@@ -53,7 +55,12 @@ def _pending(account, operation):
                 continue
             if _split_between(account, ticker, previous.as_of, current.as_of, reverse=selling):
                 continue  # un split cambia la cantidad de títulos sin comprar ni vender
-            covered, estimated = _consume(trades.get(ticker, []), difference, previous.as_of, current.as_of)
+            linked = [t for t in trades.get(ticker, []) if t["link"] == (previous.id, current.id)]
+            by_hand = min(sum((t["quantity"] for t in linked), ZERO), difference)
+            covered, estimated = _consume(
+                trades.get(ticker, []), difference - by_hand, previous.as_of, current.as_of
+            )
+            covered += by_hand
             remaining = difference - covered
             if remaining <= QTY_TOLERANCE:
                 status, remaining = "estimada" if estimated else "registrada", ZERO
@@ -80,9 +87,49 @@ def _pending(account, operation):
                     if selling
                     else ("nueva" if old == 0 else "aumento"),
                     "status": status,
+                    "links": [_trade_data(t) for t in linked],
+                    "candidates": [],
                 }
             )
+            if remaining:
+                unexplained.append(pending[-1])
+    # Al final, cuando ya se sabe qué operaciones reales no explican ningún otro cambio.
+    for item in unexplained:
+        item["candidates"] = [
+            _trade_data(t)
+            for t in trades.get(item["ticker"], [])
+            if not t["estimated"] and t["link"] is None and t["left"] == t["quantity"]
+        ]
     return pending
+
+
+def link_difference(account, difference_id: str, transaction_id: int) -> DifferenceLink:
+    """Solo se enlaza lo que la propia lista ofrece: operación real, misma emisora y mismo sentido, sin usar."""
+    item = next((p for p in pending_sales(account) + pending_buys(account) if p["id"] == difference_id), None)
+    if item is None:
+        raise ImportError_("Ese cambio entre reportes ya no existe. Actualiza la página.")
+    if transaction_id not in {c["transaction"] for c in item["candidates"]}:
+        raise ImportError_("Esa operación no puede explicar este cambio o ya explica otro.")
+    link, created = DifferenceLink.objects.get_or_create(
+        transaction_id=transaction_id,
+        defaults={
+            "previous_snapshot_id": item["previous_snapshot"],
+            "current_snapshot_id": item["current_snapshot"],
+            "ticker": item["ticker"],
+        },
+    )
+    if not created:
+        raise ImportError_("Esa operación ya explica otro cambio.")
+    return link
+
+
+def _trade_data(trade: dict) -> dict:
+    return {
+        "transaction": trade["id"],
+        "executed_at": trade["at"],
+        "quantity": str(trade["quantity"]),
+        "price": str(trade["price"]),
+    }
 
 
 def _split_between(account, ticker, start, end, reverse: bool) -> bool:
@@ -106,14 +153,31 @@ def _trades_by_ticker(account, operation) -> dict[str, list[dict]]:
             status=Transaction.Status.CONFIRMED,
             instrument__identifiers__kind="TICKER",
         )
-        .values_list("instrument__identifiers__value", "executed_at", "quantity", "origin")
+        .values_list(
+            "instrument__identifiers__value",
+            "executed_at",
+            "quantity",
+            "origin",
+            "id",
+            "price_per_unit",
+            "difference_link__previous_snapshot",
+            "difference_link__current_snapshot",
+        )
         .order_by("executed_at", "id")
     )
     out = defaultdict(list)
-    for ticker, when, quantity, origin in trades:
+    for ticker, when, quantity, origin, pk, price, previous, current in trades:
         # Una apertura también sale de un reporte: no prueba la compra.
         out[ticker.upper()].append(
-            {"at": when, "left": quantity, "estimated": origin in ("SNAPSHOT", "OPENING")}
+            {
+                "id": pk,
+                "at": when,
+                "quantity": quantity,
+                "left": quantity,
+                "price": price,
+                "estimated": origin in ("SNAPSHOT", "OPENING"),
+                "link": (previous, current) if previous else None,
+            }
         )
     return out
 
@@ -128,7 +192,7 @@ def _consume(trades: list[dict], needed: Decimal, start, end) -> tuple[Decimal, 
     for sale in trades:
         if covered >= needed:
             break
-        if sale["left"] <= 0 or sale["at"] <= start:
+        if sale["link"] or sale["left"] <= 0 or sale["at"] <= start:
             continue
         if not sale["estimated"] and not first <= sale["at"].astimezone(MX).date() <= last:
             continue
