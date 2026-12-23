@@ -78,7 +78,7 @@ Portafolio (ver `docs/qa/`):
 - Hecho: XLSX → reporte y comparación con el libro, PDF DriveWealth → libro (operaciones, dividendos, depósitos y retiros), efectivo, splits y captura y reversa en `/movimientos`. Las rutas antiguas de aplicación automática del XLSX están bloqueadas. «Libro desde estados» (`/historial`, `imports/anchor.py`) arma el libro a partir de los estados mensuales.
 - **No duplicar** (preferencia del usuario): un movimiento idéntico se rechaza salvo petición expresa; lo capturado no se vuelve a anexar desde PDF.
 - La conciliación del libro depende de documentos reales; una fotografía de posiciones no prueba compras, ventas ni efectivo.
-- Los riesgos y decisiones de las auditorías están resueltos (`docs/qa/auditoria-modulos.md`, `docs/qa/cambios-propuestos.md`). Abierto: 5 movimientos estimados que esperan el estado de diciembre (subirlo junto con el de noviembre). El libro ya cubre el historial real desde febrero de 2024, sin saldos de apertura vigentes. En la gráfica de evolución, un split posterior a la venta total de una emisora no se ajusta (caso CRWD, marzo de 2026: unos 18 USD de menos).
+- Los riesgos y decisiones de las auditorías están resueltos (`docs/qa/auditoria-modulos.md`, `docs/qa/cambios-propuestos.md`). Abierto: 5 movimientos estimados que esperan el estado de diciembre (subirlo junto con el de noviembre). El libro ya cubre el historial real desde febrero de 2024, sin saldos de apertura vigentes.
 
 Resto del proyecto:
 
