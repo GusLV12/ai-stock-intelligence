@@ -1,6 +1,6 @@
 import csv
 import io
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
 
 import pytest
@@ -72,7 +72,7 @@ def world(db):
         make("ETF1", cls="ETF"),
     )
     import_financials(years("AAA", True) + years("BBB", False) + years("BNK", True))
-    now = datetime.now(UTC)
+    now = datetime.now(UTC) - timedelta(hours=1)  # antes que los precios que añade cada prueba
     for ins, price in ((a, D(70)), (b, D(50)), (bank, D(10))):
         record_price(ins, price, "MANUAL", now)
     value(user, a, "100")  # margen (100-70)/100 = 30%
