@@ -117,7 +117,7 @@ def _bars_for(instrument_id, days):
 
 def _freshness(bars, provider):
     last = bars[-1]["date"]
-    age = (timezone.now().date() - last).days
+    age = (timezone.localdate() - last).days
     before_split = [b["date"] for b in bars if "split_factor" in b]
     return {
         "split_adjusted_until": before_split[-1] if before_split else None,

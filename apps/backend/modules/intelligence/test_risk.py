@@ -15,7 +15,7 @@ from modules.pricing.history_models import DailyClose
 from modules.pricing.services import record_price
 from modules.technical.models import TechnicalClose
 
-from . import risk
+from . import risk, risk_api
 
 START = date(2025, 1, 1)
 
@@ -331,3 +331,13 @@ def test_los_cierres_se_redondean_a_4_decimales():
     assert [c for _, c in out["bars"]] == [
         D("356.2700")
     ] * 2  # la barra de hoy se descarta; el ruido de float desaparece
+
+
+def test_la_ventana_de_riesgo_empieza_en_el_dia_de_mexico(held, monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        "django.utils.timezone.now", lambda: datetime(2026, 12, 23, 1, 0, tzinfo=UTC)
+    )  # 22/12, 7 p.m.
+    monkeypatch.setattr(risk_api, "_series_for", lambda ids, since: seen.append(since) or ({}, []))
+    risk_api.risk_report(held[0], 365)
+    assert seen == [date(2025, 12, 22)]

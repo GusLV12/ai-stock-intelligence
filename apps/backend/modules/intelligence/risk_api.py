@@ -34,7 +34,7 @@ def risk_report(user, window: int, account_ids=None) -> dict:
     """Volatilidad, caída máxima y correlaciones históricas de las posiciones (opcionalmente solo de ciertas cuentas)."""
     if not MIN_WINDOW <= window <= MAX_WINDOW:
         raise ValueError(f"window_days debe estar entre {MIN_WINDOW} y {MAX_WINDOW}.")
-    since = timezone.now().date() - timedelta(days=window)
+    since = timezone.localdate() - timedelta(days=window)
     loaded = load_holdings(user, account_ids=account_ids)
     holdings = [h for h in loaded["holdings"] if h.value_base is not None]
     total = sum((h.value_base for h in holdings), Decimal(0))

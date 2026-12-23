@@ -42,9 +42,14 @@ def reference_price(instrument, now: datetime) -> tuple[Decimal, dict] | None:
 
 
 # ------------------------------------------------------------------------------------------------------------ cuenta
+def _local_day(moment: datetime) -> date:
+    """Día en México: en UTC, lo decidido desde las 6 p.m. caería en el día siguiente."""
+    return timezone.localtime(moment).date()
+
+
 def _price_day(source: dict, fallback: datetime) -> date:
     seen = (source or {}).get("observed_at")
-    return timezone.localtime(datetime.fromisoformat(seen) if seen else fallback).date()
+    return _local_day(datetime.fromisoformat(seen) if seen else fallback)
 
 
 def _fill(o: PaperOrder) -> engine.Fill:
@@ -269,22 +274,24 @@ def equity_curve(account: PaperAccount) -> list[dict]:
     """Capital diario (efectivo + posiciones al cierre). Antes de la primera operación es el capital inicial."""
     orders = list(account.orders.filter(status=PaperOrder.Status.FILLED).order_by("decided_at", "id"))
     start = (
-        min(account.created_at.date(), orders[0].decided_at.date()) if orders else account.created_at.date()
+        min(_local_day(account.created_at), _local_day(orders[0].decided_at))
+        if orders
+        else _local_day(account.created_at)
     )
     curve = [{"date": start, "equity": account.initial_cash}]
     if not orders:
         return curve
-    first = orders[0].decided_at.date()
+    first = _local_day(orders[0].decided_at)
     insts = {o.instrument_id for o in orders}
     closes: dict = {i: {} for i in insts}
     for model in (DailyClose, TechnicalClose):  # el mismo día manda el cierre de Técnico, como en su pantalla
         for r in model.objects.filter(instrument_id__in=insts, date__gte=first).order_by("provider", "date"):
             closes[r.instrument_id][r.date] = r.close
-    dates = sorted({d for c in closes.values() for d in c} | {o.decided_at.date() for o in orders})
+    dates = sorted({d for c in closes.values() for d in c} | {_local_day(o.decided_at) for o in orders})
     state, pending, last = engine.State(cash=account.initial_cash), [_fill(o) for o in orders], {}
     splits = splits_of(pending)
     for d in dates:
-        while pending and pending[0].at.date() <= d:
+        while pending and _local_day(pending[0].at) <= d:
             f = pending.pop(0)
             splits = engine.settle_splits(state, splits, f.instrument, f.day)
             engine.apply_fill(state, f)

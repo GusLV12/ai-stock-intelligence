@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -54,3 +54,10 @@ def test_las_velas_se_ajustan_al_leer_y_lo_guardado_no_cambia():
     assert (bars[-1]["high"], bars[-1]["volume"]) == (52.0, 1000)
     assert _freshness(bars, provider)["split_adjusted_until"] == start + timedelta(39)
     assert TechnicalClose.objects.filter(close=100).count() == 40
+
+
+def test_la_antiguedad_cuenta_dias_de_mexico_y_no_de_utc(monkeypatch):
+    monkeypatch.setattr(
+        "django.utils.timezone.now", lambda: datetime(2026, 12, 23, 1, 0, tzinfo=UTC)
+    )  # 22/12, 7 p.m.
+    assert _freshness([{"date": date(2026, 12, 22)}], "YAHOO_UNOFFICIAL")["age_days"] == 0

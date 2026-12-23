@@ -267,3 +267,13 @@ def test_propuesta_no_opera_por_diferencias_insignificantes(ctx):
     buy(acc, ins, p["proposals"][0]["quantity"])
     record_price(ins, D("100.2"), "MANUAL", NOW + timedelta(minutes=1))  # el precio se mueve un poco
     assert svc.propose_from_experiment(acc, e, top_k=1, now=NOW + timedelta(minutes=2))["proposals"] == []
+
+
+def test_la_curva_usa_el_dia_de_mexico_al_operar_de_noche(ctx):
+    _, ins, acc = ctx
+    noche = datetime(2026, 11, 11, 1, 0, tzinfo=UTC)  # 10/11, 7 p.m. en México
+    PaperAccount.objects.filter(pk=acc.pk).update(created_at=noche)
+    acc.refresh_from_db()
+    assert svc.equity_curve(acc)[0]["date"] == date(2026, 11, 10)
+    buy(acc, ins, 1, now=noche)
+    assert [c["date"] for c in svc.equity_curve(acc)] == [date(2026, 11, 10)]
