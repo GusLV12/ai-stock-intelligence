@@ -21,5 +21,13 @@
 .intel-issuer-table th, .intel-issuer-table td { padding: 7px 10px; }
 .intel-issuer-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); }
 .intel-issuer-table:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.intel-funds h3, .intel-funds p, .intel-funds ul { margin: 0; }
+.intel-funds > div > h3 + p { margin-top: 4px; }
+.intel-funds ul { padding-left: 18px; }
+.intel-funds .intel-issuer-table { max-height: 420px; overflow: auto; }
+.intel-funds .intel-issuer-table thead th { padding-inline: 10px; } /* el mismo margen que sus cifras */
+.intel-funds tbody .src { font-weight: 400; }
+.intel-funds td .src { white-space: nowrap; }
+.intel-funds details .form { margin-top: 12px; }
 .intel-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 7px; }
 @media (max-width: 760px) { .intel-exposure-grid { grid-template-columns: 1fr; } }

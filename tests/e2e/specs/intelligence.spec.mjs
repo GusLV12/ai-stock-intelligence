@@ -81,4 +81,10 @@ test("la composición de un fondo se carga y se suma a lo que se tiene directame
   await expect(page.getByText("Composición guardada: 3 empresas.")).toBeVisible();
   await expect(page.getByRole("row", { name: /AAA/ }).filter({ hasText: "62.10%" })).toBeVisible();
   await expect(page.getByText("tus fondos añaden 2.10% a esas posiciones", { exact: false })).toBeVisible();
+  // En el celular las cifras caben junto al nombre, sin desplazar la tabla de lado.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText("60.00% directo")).toBeVisible();
+  await expect(page.getByText("2.10% en fondos")).toBeVisible();
+  const table = page.getByRole("region", { name: /^Empresas directas/ });
+  expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
