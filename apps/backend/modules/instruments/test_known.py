@@ -34,3 +34,13 @@ def test_la_migracion_solo_corrige_las_emisoras_en_dolares_marcadas_como_accion(
     for row in rows:
         row.refresh_from_db()
     assert [r.asset_class for r in rows] == ["ADR", "ETF", "STOCK", "STOCK", "CRYPTO"]
+
+
+@pytest.mark.django_db
+def test_vwo_es_un_fondo_y_la_migracion_lo_corrige():
+    assert asset_class_for("VWO") == "ETF"
+    ins = Instrument.objects.create(asset_class="STOCK", name="VWO", currency="USD")
+    InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value="VWO")
+    import_module("modules.instruments.migrations.0005_vwo_es_un_fondo").classify(apps, None)
+    ins.refresh_from_db()
+    assert ins.asset_class == "ETF"

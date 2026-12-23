@@ -3,7 +3,8 @@
 Solo lo comprobado. No van aquí ASML (acciones registradas en Nueva York) ni NU (acciones ordinarias)."""
 
 ADR = frozenset({"SAP", "SONY", "TSM"})
-FUNDS = frozenset({"GLDM", "PSLV", "VOO"})  # fondos y fideicomisos cotizados: no se valoran como una empresa
+# Fondos y fideicomisos cotizados: no se valoran como una empresa.
+FUNDS = frozenset({"GLDM", "PSLV", "VOO", "VWO"})
 METAL_FUNDS = frozenset({"GLDM", "PSLV"})  # guardan oro o plata: no contienen empresas
 
 
