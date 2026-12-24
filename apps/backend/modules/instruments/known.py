@@ -1,6 +1,6 @@
 """Clase de las emisoras de EE. UU. que el reporte de GBM no distingue: las entrega todas como acciones.
 
-Solo lo comprobado. No van aquí ASML (acciones registradas en Nueva York) ni NU (acciones ordinarias)."""
+Solo lo comprobado. ASML (acciones registradas en Nueva York) y NU (acciones ordinarias) no son ADR."""
 
 ADR = frozenset({"SAP", "SONY", "TSM"})
 # Fondos y fideicomisos cotizados: no se valoran como una empresa.
@@ -11,6 +11,11 @@ METAL_FUNDS = frozenset({"GLDM", "PSLV"})  # guardan oro o plata: no contienen e
 def asset_class_for(ticker: str, default: str = "STOCK") -> str:
     symbol = ticker.strip().upper()
     return "ADR" if symbol in ADR else "ETF" if symbol in FUNDS else default
+
+
+def sector_kind_for(ticker: str) -> str:
+    """Un banco no se valora con flujos de caja ni múltiplos de una empresa industrial."""
+    return "bank" if ticker.strip().upper() in PEER_GROUPS["Banca"] else "non_financial"
 
 
 # Agrupación propia por giro, para poner juntas emisoras parecidas. No es una clasificación oficial (GICS o SIC).

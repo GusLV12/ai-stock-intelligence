@@ -8,7 +8,7 @@ está versionada para saber exactamente con cuál se corrió cada experimento. S
 han rendido mal en estos años (INTC, PFE, BA, T, VZ, MMM, DIS) para no tener solo ganadoras, aunque eso mitiga y no
 elimina el sesgo."""
 
-from modules.instruments.known import asset_class_for
+from modules.instruments.known import asset_class_for, sector_kind_for
 from modules.instruments.models import Instrument, InstrumentIdentifier
 
 UNIVERSE_VERSION = "us-large-caps-v1"
@@ -45,7 +45,12 @@ def ensure_universe(tickers: list[str] | None = None) -> dict[str, Instrument]:
         if t in found:
             continue
         ins = Instrument.objects.create(
-            asset_class=asset_class_for(t), name=t, market="US", currency="USD", research_only=True
+            asset_class=asset_class_for(t),
+            sector_kind=sector_kind_for(t),
+            name=t,
+            market="US",
+            currency="USD",
+            research_only=True,
         )
         InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value=t)
         found[t] = ins

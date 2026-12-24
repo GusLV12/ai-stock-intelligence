@@ -44,3 +44,19 @@ def test_vwo_es_un_fondo_y_la_migracion_lo_corrige():
     import_module("modules.instruments.migrations.0005_vwo_es_un_fondo").classify(apps, None)
     ins.refresh_from_db()
     assert ins.asset_class == "ETF"
+
+
+@pytest.mark.django_db
+def test_los_bancos_se_marcan_al_crear_la_emisora_y_en_la_migracion():
+    assert create_instrument_for("NU").sector_kind == "bank"
+    assert create_instrument_for("MA").sector_kind == "non_financial"
+    assert ensure_universe(["JPM"])["JPM"].sector_kind == "bank"
+    rows = []
+    for ticker, currency in (("BAC", "USD"), ("KO", "USD"), ("GS", "MXN")):
+        ins = Instrument.objects.create(asset_class="STOCK", name=ticker, currency=currency)
+        InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value=ticker)
+        rows.append(ins)
+    import_module("modules.instruments.migrations.0006_bancos").mark_banks(apps, None)
+    for row in rows:
+        row.refresh_from_db()
+    assert [r.sector_kind for r in rows] == ["bank", "non_financial", "non_financial"]

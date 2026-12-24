@@ -7,7 +7,7 @@ from django.db import IntegrityError
 from django.db import transaction as db_transaction
 
 from modules.accounts.models import InvestmentAccount
-from modules.instruments.known import asset_class_for
+from modules.instruments.known import asset_class_for, sector_kind_for
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.models import TaxLot
 from modules.portfolio.services import get_position, leave_research
@@ -51,6 +51,7 @@ def create_instrument_for(ticker: str) -> Instrument:
     """Emisora nueva de GBM USA (acciones/ETF en USD, con 8 decimales de títulos)."""
     ins = Instrument.objects.create(
         asset_class=asset_class_for(ticker),
+        sector_kind=sector_kind_for(ticker),
         name=ticker,
         market="USA (GBM)",
         currency="USD",
