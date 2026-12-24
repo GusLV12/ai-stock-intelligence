@@ -99,7 +99,7 @@ def test_reune_los_ejercicios_con_las_cifras_de_la_pantalla(book):
     assert first["Resultado MXN (A)"] == 259 * 19 - 100 * 20 - 110 * 21
     # Promedio en pesos de las tres acciones, por las dos vendidas; el INPC no cambia
     assert first["Resultado MXN (B)"] == pytest.approx(259 * 19 - (100 * 20 + 220 * 21) * 2 / 3, abs=0.01)
-    assert second["Tipo"] == "Fondo" and second["Datos"] == "Documentados"
+    assert second["Tipo"] == "Fondo"
     lots = table(wb["Compras de cada venta"])
     assert [(x["Venta n.º"], x["Títulos"], x["Costo MXN"]) for x in lots] == [
         (1, 1, 2000),
@@ -177,3 +177,53 @@ def test_cada_usuario_ve_solo_lo_suyo_y_sin_datos_lo_dice(book):
     response = other.get(URL)
     assert response.status_code == 404
     assert response.json()["detail"] == "Todavía no hay ventas ni dividendos que resumir."
+
+
+def datos(client, ticker):
+    wb = load(client)
+    lots = [r["Datos"] for r in table(wb["Compras de cada venta"]) if r["Emisora"] == ticker]
+    return next(r["Datos"] for r in table(wb["Ventas"]) if r["Emisora"] == ticker), lots
+
+
+def test_lo_capturado_a_mano_no_se_presenta_como_documentado(book):
+    sale, lots = datos(book[1], "AAA")  # el libro de prueba se captura a mano, sin estado de cuenta
+    assert "venta capturada a mano" in sale and "compra capturada a mano" in sale
+    assert lots == ["Capturada a mano, sin conciliar"] * 2
+
+
+def test_lo_importado_sale_sin_observaciones(book):
+    account, client = book
+    item = instrument("CCC")
+    common = {"account": account, "instrument": item, "quantity": D(1), "price": D(10), "origin": "IMPORT"}
+    record_buy(**common, executed_at=at(2026, 4, 1))
+    record_sell(**common, executed_at=at(2026, 5, 5))
+    save_rates()
+    record_fx("USD", "MXN", D(18), "BANXICO_FIX", at(2026, 3, 30))
+    record_fx("USD", "MXN", D(18), "BANXICO_FIX", at(2026, 4, 30))
+    assert datos(client, "CCC") == ("Sin observaciones", ["Importada"])
+
+
+def test_una_compra_estimada_en_el_promedio_se_senala_aunque_la_venta_no_la_use(book):
+    """PEPS vende la compra documentada; el costo promedio también usa la estimada."""
+    account, client = book
+    item = instrument("DDD")
+    common = {"account": account, "instrument": item, "quantity": D(1), "price": D(10)}
+    record_buy(**common, executed_at=at(2026, 4, 1), origin="IMPORT")
+    record_buy(**common, executed_at=at(2026, 4, 2), origin="SNAPSHOT")
+    record_sell(**common, executed_at=at(2026, 5, 5), origin="IMPORT")
+    sale, lots = datos(client, "DDD")
+    assert "el costo promedio incluye compras estimadas" in sale
+    assert lots == ["Importada"]
+
+
+def test_la_fecha_de_una_compra_estimada_se_marca(book):
+    account, client = book
+    item = instrument("EEE")
+    common = {"account": account, "instrument": item, "price": D(10)}
+    record_buy(**common, quantity=D(1), executed_at=at(2026, 4, 1), origin="OPENING")
+    record_buy(**common, quantity=D(1), executed_at=at(2026, 4, 2), origin="SNAPSHOT")
+    record_sell(**common, quantity=D(2), executed_at=at(2026, 5, 5), origin="IMPORT")
+    assert datos(client, "EEE")[1] == [
+        "Saldo de apertura: fecha y costo aproximados",
+        "Estimada a partir de un reporte",
+    ]

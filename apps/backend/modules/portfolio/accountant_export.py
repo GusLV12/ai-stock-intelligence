@@ -22,6 +22,7 @@ SECTION = PatternFill("solid", fgColor="E8ECF4")
 LINE = Border(bottom=Side(style="thin", color="D0D5E0"))
 MONEY, QTY, RATE, DAY, INT = "#,##0.00;[Red]-#,##0.00;0.00", "#,##0.00######", "0.0000", "dd/mm/yyyy", "0"
 MISSING = "No disponible"
+BY_HAND = "Capturada a mano, sin conciliar"
 KINDS = {"ETF": "Fondo", "ADR": "ADR", "CRYPTO": "Cripto"}
 
 # (título, clave, formato, ancho)
@@ -59,6 +60,7 @@ LOTS = [
     ("Costo con comisión", "cost", MONEY, 15),
     ("FIX de la compra", "fx", RATE, 11),
     ("Costo MXN", "cost_mxn", MONEY, 14),
+    ("Datos", "data", None, 48),
 ]
 DIVIDENDS = [
     ("Ejercicio", "year", INT, 10),
@@ -77,6 +79,17 @@ SALES_NOTE = (
 )
 LOTS_NOTE = "Qué compras se asignaron a cada venta con primeras entradas, primeras salidas (A)."
 DIVIDENDS_NOTE = "Dividendos y retenciones registrados en el libro, sumados por día y emisora."
+
+
+def _purchase_data(purchase) -> str:
+    """De dónde sale la compra: una fecha o un costo aproximados no deben pasar por documentados."""
+    if purchase.origin == Transaction.Origin.OPENING:
+        return "Saldo de apertura: fecha y costo aproximados"
+    if purchase.origin == Transaction.Origin.SNAPSHOT:
+        return "Estimada a partir de un reporte"
+    if purchase.origin == Transaction.Origin.MANUAL and not hasattr(purchase, "import_match"):
+        return BY_HAND
+    return "Importada"
 
 
 def _ticker(instrument) -> str:
@@ -111,7 +124,19 @@ def collect(user) -> dict:
         for s in sales_for_year(user, year):
             b, number = average[s["id"]], len(sales) + 1
             day, ticker = s["executed_at"].astimezone(MX).date(), s["ticker"] or s["instrument"]
+            disposals = LotDisposal.objects.filter(sale_id=s["id"]).select_related(
+                "lot__transaction__import_match"
+            )
+            disposals = list(disposals.order_by("lot__transaction__executed_at", "id"))
+            sources = [_purchase_data(x.lot.transaction) for x in disposals]
             doubts = [p for p in s["pending"] if "estimad" in p or "apertura" in p]
+            if b["estimated"] and not doubts:
+                doubts.append("el costo promedio incluye compras estimadas")
+            by_hand = "conciliación con estado de cuenta" in s["pending"]
+            if by_hand:
+                doubts.append("venta capturada a mano, sin conciliar")
+            if BY_HAND in sources:
+                doubts.append("alguna compra capturada a mano, sin conciliar")
             if b["reason"]:
                 doubts.append(b["reason"])
             sales.append(
@@ -121,17 +146,16 @@ def collect(user) -> dict:
                     "net": s["realized_pnl_book"] + s["cost_basis_book"], "cost": s["cost_basis_book"], "result": s["realized_pnl_book"],
                     "fx": s["fx_sale"], "net_a": s["net_proceeds_mxn"], "cost_a": s["cost_mxn"], "result_a": s["result_mxn"],
                     "net_b": b["proceeds_mxn"], "average_b": b["cost_mxn"], "cost_b": b["updated_cost_mxn"], "result_b": b["result_mxn"],
-                    "estimated": b["estimated"], "data": "; ".join(doubts) or "Documentados",
+                    "estimated": b["estimated"], "by_hand": by_hand or BY_HAND in sources, "data": "; ".join(doubts) or "Sin observaciones",
                 }
             )  # fmt: skip
-            disposals = LotDisposal.objects.filter(sale_id=s["id"]).select_related("lot__transaction")
-            for x in disposals.order_by("lot__transaction__executed_at", "id"):
+            for x, source in zip(disposals, sources, strict=True):
                 bought = x.lot.transaction.executed_at
                 rate = rates.get(s["currency"], bought)
                 lots.append(
                     {
                         "year": year, "number": number, "day": day, "ticker": ticker, "bought": bought.astimezone(MX).date(),
-                        "currency": s["currency"], "quantity": x.quantity, "cost": x.cost_basis, "fx": rate, "cost_mxn": _mxn(x.cost_basis, rate),
+                        "currency": s["currency"], "quantity": x.quantity, "cost": x.cost_basis, "fx": rate, "cost_mxn": _mxn(x.cost_basis, rate), "data": source,
                     }
                 )  # fmt: skip
         for e in _dividends(user, year):
@@ -228,6 +252,9 @@ def _notes(data, today) -> list[str]:
         out.append(
             f"Ventas con precio, fecha o costo estimado: {estimated}. La columna «Datos» de la hoja Ventas dice cuáles y por qué."
         )
+    by_hand = sum(1 for s in data["sales"] if s["by_hand"])
+    if by_hand:
+        out.append(f"Ventas con datos capturados a mano y sin conciliar con un estado de cuenta: {by_hand}.")
     if any(s["result_a"] is None or s["result_b"] is None for s in data["sales"]) or any(
         d["fx"] is None for d in data["dividends"]
     ):
