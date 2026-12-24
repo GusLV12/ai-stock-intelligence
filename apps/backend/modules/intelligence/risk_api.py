@@ -7,6 +7,8 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.instruments.models import InstrumentIdentifier
+from modules.portfolio.benchmark import FUNDS
 from modules.technical.api import _bulk_bars_for
 from modules.valuations.fair_value import plain
 
@@ -28,6 +30,20 @@ def _series_for(instrument_ids, since):
             series[ins_id] = rows
             providers.add(provider)
     return series, sorted(providers)
+
+
+def _index_for(since):
+    """Fondo que sigue al S&P 500 con más cierres guardados en la ventana, para medir la beta."""
+    ids = dict(
+        InstrumentIdentifier.objects.filter(kind="TICKER", value__in=FUNDS).values_list(
+            "instrument_id", "value"
+        )
+    )
+    series, _ = _series_for(list(ids), since) if ids else ({}, [])
+    if not series:
+        return None, None
+    best = min(series, key=lambda pk: (-len(series[pk]), FUNDS.index(ids[pk])))
+    return ids[best], series[best]
 
 
 def risk_report(user, window: int, account_ids=None) -> dict:
@@ -60,7 +76,17 @@ def risk_report(user, window: int, account_ids=None) -> dict:
     for h in holdings:
         totals[h.ticker] += h.value_base
     weights = {ticker: float(value / total) for ticker, value in totals.items()}
-    result = risk.analyze(series, weights)
+    index_ticker, index_bars = _index_for(since)
+    result = risk.analyze(series, weights, index_bars)
+    result["index"] = index_ticker
+    if index_ticker is None and result["assets"]:
+        result["warnings"].append(
+            f"Sin beta: faltan cierres de {FUNDS[0]}. Búscalo y ábrelo en Técnico para descargar su historial."
+        )
+    losses = (result.get("portfolio") or {}).get("daily_losses")
+    if losses:  # en dinero, sobre el valor actual; las posiciones y el efectivo ya están en USD
+        losses["var_95_usd"] = Decimal(repr(losses["var_95"])) * total
+        losses["expected_shortfall_95_usd"] = Decimal(repr(losses["expected_shortfall_95"])) * total
     if ambiguous:
         result["warnings"].append(
             "Símbolos ambiguos excluidos del riesgo: " + ", ".join(sorted(ambiguous)) + "."

@@ -89,6 +89,44 @@ def test_el_efectivo_aporta_volatilidad_cero_y_la_cobertura_parcial_se_avisa():
     assert any("cubren 30%" in w for w in parcial["warnings"])
 
 
+def test_beta_de_una_serie_que_dobla_al_indice():
+    rng = random.Random(5)
+    index = [rng.uniform(-0.02, 0.02) for _ in range(120)]
+    res = risk.analyze(
+        {"A": bars([2 * x for x in index]), "I": bars(index)},
+        {"A": 0.5, "I": 0.25, "CASH": 0.25},
+        bars(index),
+    )
+    assert res["assets"]["A"]["beta"] == pytest.approx(2.0, rel=1e-6)
+    assert res["assets"]["I"]["beta"] == pytest.approx(1.0, rel=1e-6)
+    assert res["portfolio"]["beta"] == pytest.approx(1.25, rel=1e-6)  # 0.5·2 + 0.25·1 + efectivo
+
+
+def test_beta_no_evaluable_sin_indice_o_con_un_indice_plano():
+    r = [0.01, -0.01] * 40
+    assert risk.analyze({"A": bars(r)}, {"A": 1.0})["portfolio"]["beta"] is None
+    assert risk.analyze({"A": bars(r)}, {"A": 1.0}, bars([0.0] * 80))["portfolio"]["beta"] is None
+    assert risk.analyze({"A": bars(r)}, {"A": 1.0}, bars(r[:40]))["portfolio"]["beta"] is None
+
+
+def test_perdida_diaria_con_un_ejemplo_calculado_a_mano():
+    # 100 días: el peor 5 % son −10, −8, −6, −4 y −2 %. VaR = 2 %; promedio de los cinco = 6 %.
+    r = [0.001] * 95 + [-0.10, -0.08, -0.06, -0.04, -0.02]
+    loss = risk.analyze({"A": bars(r)}, {"A": 1.0})["portfolio"]["daily_losses"]
+    assert loss["tail_days"] == 5
+    assert loss["var_95"] == pytest.approx(0.02) and loss["expected_shortfall_95"] == pytest.approx(0.06)
+    assert loss["worst_day"]["return"] == pytest.approx(-0.10)
+    assert loss["worst_day"]["date"] == START + timedelta(days=96)
+
+
+def test_perdida_diaria_exige_cien_dias_y_nunca_es_negativa():
+    corta = risk.analyze({"A": bars([0.01, -0.01] * 40)}, {"A": 1.0})
+    assert corta["portfolio"]["daily_losses"] is None
+    assert any("hacen falta 100" in w for w in corta["warnings"])
+    sube = risk.analyze({"A": bars([0.01] * 120)}, {"A": 1.0})["portfolio"]["daily_losses"]
+    assert sube["var_95"] == 0.0 and sube["expected_shortfall_95"] == 0.0
+
+
 def test_siempre_avisa_que_es_historico():
     assert "no son una predicción" in risk.analyze({"A": bars([0.01, -0.01] * 40)})["warnings"][0]
 
@@ -226,7 +264,7 @@ def test_riesgo_agrega_pesos_de_cuentas_repetidas(held, monkeypatch):
     captured = {}
     monkeypatch.setattr(risk_api, "_series_for", lambda *args: ({}, []))
 
-    def analyze(series, weights):
+    def analyze(series, weights, index=None):
         captured.update(weights)
         return {"assets": {}, "warnings": []}
 
@@ -268,6 +306,26 @@ def test_api_riesgo_con_ventana_y_cobertura(held):
     assert d["portfolio"]["annualized_volatility"] is not None and "no predicen" in d["disclaimer"]
     assert d["correlation_matrix"]["AAA"]["BBB"] is not None and d["providers"] == ["YAHOO_UNOFFICIAL"]
     assert float(d["portfolio"]["covered_share_of_invested"]) == pytest.approx(1.0)
+
+
+def test_api_beta_y_perdida_en_dinero(held):
+    user, ins = held
+    rng = random.Random(4)
+    index = [rng.uniform(-0.02, 0.02) for _ in range(120)]
+    for i in ins.values():
+        load_closes(i, index)
+    sin = client_for(user).get("/api/v1/portfolio/risk").json()
+    assert sin["index"] is None and sin["portfolio"]["beta"] is None
+    assert any("Sin beta" in w for w in sin["warnings"])
+    voo = Instrument.objects.create(asset_class="ETF", name="VOO", quantity_scale=8)
+    InstrumentIdentifier.objects.create(instrument=voo, kind="TICKER", value="VOO")
+    load_closes(voo, index)
+    d = client_for(user).get("/api/v1/portfolio/risk").json()
+    assert d["index"] == "VOO" and "VOO" not in d["assets"]  # sirve de medida, no es una posición
+    assert float(d["portfolio"]["beta"]) == pytest.approx(2 / 3, rel=1e-3)  # un tercio es efectivo
+    loss = d["portfolio"]["daily_losses"]
+    assert float(loss["var_95_usd"]) == pytest.approx(float(loss["var_95"]) * 300, abs=0.01)
+    assert float(loss["expected_shortfall_95_usd"]) >= float(loss["var_95_usd"]) > 0
 
 
 def test_api_avisa_que_emisoras_no_tienen_historial(held):

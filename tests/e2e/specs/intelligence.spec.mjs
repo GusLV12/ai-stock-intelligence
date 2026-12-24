@@ -116,3 +116,31 @@ test("simular una compra muestra el antes y el después sin registrar nada", asy
   await expect(page.getByRole("alert").filter({ hasText: "Solo tienes" })).toBeVisible();
   expect(errors.filter((e) => !/400/.test(e))).toEqual([]);
 });
+
+test("riesgo: beta y pérdida en un día malo, en dinero y con sus límites", async ({ page }) => {
+  const losses = { var_95: "0.021247", expected_shortfall_95: "0.032153", tail_days: 13, var_95_usd: "212.47", expected_shortfall_95_usd: "321.53", worst_day: { date: "2026-03-10", return: "-0.060447" } };
+  const asset = { observations: 250, from: "2025-12-26", to: "2026-12-23", annualized_volatility: "0.31", max_drawdown: "-0.2", return_over_window: "0.1" };
+  const reply = (portfolio, index) => ({ evaluable: true, window: { from: "2025-12-26", to: "2026-12-23" }, index, assets: { AAA: { ...asset, beta: "1.348907" }, BBB: { ...asset, beta: null } }, correlation_matrix: { AAA: { AAA: "1" } }, average_pairwise_correlation: null, warnings: [], disclaimer: "Métricas históricas.", provenance: [], fx: null,
+    portfolio: { annualized_volatility: "0.23", observations: 250, from: "2025-12-26", to: "2026-12-23", covered_share_of_invested: "1", diversification_benefit: "0.2", ...portfolio } });
+  let body = reply({ beta: "1.348907", daily_losses: losses }, "VOO");
+  await page.route("**/api/v1/portfolio/risk*", (route) => route.fulfill({ json: body }));
+  await page.goto("/inteligencia");
+  await page.getByRole("tab", { name: "Riesgo histórico" }).click();
+  const stat = (label) => page.locator(".stat").filter({ hasText: label });
+  await expect(stat("Sensibilidad al mercado (beta)")).toContainText("1.35");
+  await expect(stat("Un día malo (VaR 95%)")).toContainText("212.47");
+  await expect(stat("Un día malo (VaR 95%)")).toContainText("1 de cada 20 días");
+  await expect(stat("Promedio de los peores días")).toContainText("321.53");
+  await expect(stat("Peor día")).toContainText("-6.0%");
+  await expect(stat("Peor día")).toContainText("10 mar 2026"); // el día de la bolsa, sin correrlo por la zona horaria
+  await expect(page.getByText(/Una pérdida futura puede ser mayor/)).toBeVisible();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    if (process.env.VER) await page.screenshot({ path: `${process.env.VER}/rie${width}.png`, fullPage: true });
+  }
+  body = reply({ beta: null, daily_losses: null }, null); // sin índice ni días suficientes
+  await page.getByRole("button", { name: "Recalcular" }).click();
+  await expect(stat("Sensibilidad al mercado (beta)")).toContainText("no evaluable");
+  await expect(stat("Un día malo")).toHaveCount(0);
+});

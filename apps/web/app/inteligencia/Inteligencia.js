@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, fmtDate, numText as num, providerLabel } from "../lib/api";
+import { api, fmtDate, fmtDay, numText as num, plural, providerLabel } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./inteligencia.css";
 import Loading from "../lib/Loading";
@@ -354,6 +354,7 @@ function Risk() {
   }
 
   const d = state.status === "ready" ? state.data : null;
+  const loss = d?.portfolio?.daily_losses;
   const tickers = d?.correlation_matrix ? Object.keys(d.correlation_matrix) : [];
   return (
     <div className="stack">
@@ -370,15 +371,19 @@ function Risk() {
           <div className="stats">
             {d.portfolio && <Stat label="Volatilidad del portafolio" value={pct(d.portfolio.annualized_volatility)} sub={`anualizada · ${d.portfolio.observations} días · cobertura ${pct(d.portfolio.covered_share_of_invested, 0)}`} />}
             {d.portfolio && <Stat label="Beneficio de diversificar" value={pct(d.portfolio.diversification_benefit)} sub="vs. promedio ponderado de sus activos" />}
+            {d.portfolio && <Stat label="Sensibilidad al mercado (beta)" value={d.portfolio.beta == null ? "—" : Number(d.portfolio.beta).toFixed(2)} sub={d.portfolio.beta == null ? "no evaluable" : `por cada 1% que se movió el S&P 500 (${d.index})`} />}
+            {loss && <Stat label="Un día malo (VaR 95%)" value={usd(loss.var_95_usd)} sub={`${pct(loss.var_95)}: 1 de cada 20 días perdió eso o más`} />}
+            {loss && <Stat label="Promedio de los peores días" value={usd(loss.expected_shortfall_95_usd)} sub={`${pct(loss.expected_shortfall_95)}: media del peor 5% (${plural(loss.tail_days, "día", "días")})`} />}
+            {loss && <Stat label="Peor día" value={pct(loss.worst_day.return)} sub={fmtDay(loss.worst_day.date)} />}
             <Stat label="Correlación promedio" value={d.average_pairwise_correlation == null ? "—" : Number(d.average_pairwise_correlation).toFixed(2)} sub={`ventana ${d.window.from} → ${d.window.to}`} />
           </div>
           <div className="tablewrap">
             <table>
               <caption className="sr">Riesgo por emisora</caption>
-              <thead><tr><th scope="col">Emisora</th><th scope="col" className="num">Volatilidad anual</th><th scope="col" className="num">Caída máxima</th><th scope="col" className="num">Retorno ventana</th><th scope="col" className="num">Días</th></tr></thead>
+              <thead><tr><th scope="col">Emisora</th><th scope="col" className="num">Volatilidad anual</th><th scope="col" className="num">Caída máxima</th><th scope="col" className="num">Beta</th><th scope="col" className="num">Retorno ventana</th><th scope="col" className="num">Días</th></tr></thead>
               <tbody>
                 {Object.entries(d.assets).map(([t, a]) => (
-                  <tr key={t}><th scope="row">{t}</th><td className="num">{pct(a.annualized_volatility)}</td><td className="num">{pct(a.max_drawdown)}</td><td className="num">{pct(a.return_over_window)}</td><td className="num">{a.observations}</td></tr>
+                  <tr key={t}><th scope="row">{t}</th><td className="num">{pct(a.annualized_volatility)}</td><td className="num">{pct(a.max_drawdown)}</td><td className="num">{a.beta == null ? "—" : Number(a.beta).toFixed(2)}</td><td className="num">{pct(a.return_over_window)}</td><td className="num">{a.observations}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -396,6 +401,7 @@ function Risk() {
               </table>
             </div>
           )}
+          {loss && <p className="muted small">Estas medidas aplican a tu cartera de hoy los cambios diarios del {fmtDay(d.portfolio.from)} al {fmtDay(d.portfolio.to)}, sin comisiones ni compras o ventas. Una pérdida futura puede ser mayor que cualquiera de estas.</p>}
           <Notes items={[...d.warnings, d.disclaimer]} />
           <Provenance data={d} />
         </>

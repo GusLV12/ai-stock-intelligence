@@ -11,6 +11,8 @@ from itertools import combinations, pairwise
 TRADING_DAYS = 252
 MIN_OBSERVATIONS = 30  # retornos por activo
 MIN_OVERLAP = 60  # fechas comunes para correlacionar un par
+TAIL = 0.05  # peor 5 % de los días
+MIN_TAIL_DAYS = 100  # con menos, ese 5 % serían menos de cinco días
 
 
 def returns(bars: list[tuple[date, float]]) -> list[tuple[date, float]]:
@@ -50,10 +52,43 @@ def correlation(a: list[float], b: list[float]) -> float | None:
     return sum((x - ma) * (y - mb) for x, y in zip(a, b, strict=True)) / math.sqrt(va * vb)
 
 
-def analyze(series: dict[str, list[tuple[date, float]]], weights: dict[str, float] | None = None) -> dict:
+def beta(own: dict[date, float], index: dict[date, float]) -> float | None:
+    """Cuánto se movió, en promedio, por cada 1 % del índice, en las fechas comunes."""
+    common = sorted(set(own) & set(index))
+    if len(common) < MIN_OVERLAP:
+        return None
+    x, y = [index[d] for d in common], [own[d] for d in common]
+    mx, my = _mean(x), _mean(y)
+    variance = sum((v - mx) ** 2 for v in x)
+    if variance == 0:
+        return None
+    return sum((a - mx) * (b - my) for a, b in zip(x, y, strict=True)) / variance
+
+
+def daily_losses(daily: dict[date, float]) -> dict | None:
+    """Pérdida diaria con simulación histórica: los días tal como fueron, sin suponer una distribución.
+    VaR: la pérdida menor del peor 5 % de los días. Expected Shortfall: el promedio de ese 5 %."""
+    if len(daily) < MIN_TAIL_DAYS:
+        return None
+    ordered = sorted(daily.items(), key=lambda item: item[1])
+    tail = ordered[: math.ceil(len(ordered) * TAIL)]
+    return {
+        "var_95": max(0.0, -tail[-1][1]),
+        "expected_shortfall_95": max(0.0, -_mean([r for _, r in tail])),
+        "tail_days": len(tail),
+        "worst_day": {"date": ordered[0][0], "return": ordered[0][1]},
+    }
+
+
+def analyze(
+    series: dict[str, list[tuple[date, float]]],
+    weights: dict[str, float] | None = None,
+    index: list[tuple[date, float]] | None = None,
+) -> dict:
     """`series`: {ticker: [(fecha, cierre)] ordenado}. `weights`: pesos sobre el VALOR TOTAL (incluye efectivo, que
-    aporta volatilidad cero)."""
+    aporta volatilidad cero). `index`: cierres del índice para la beta."""
     per_asset, rets, skipped = {}, {}, {}
+    market = dict(returns(index)) if index else {}
     for t, bars in series.items():
         r = returns(bars)
         if len(r) < MIN_OBSERVATIONS:
@@ -66,6 +101,7 @@ def analyze(series: dict[str, list[tuple[date, float]]], weights: dict[str, floa
             "annualized_volatility": _stdev(values) * math.sqrt(TRADING_DAYS),
             "max_drawdown": max_drawdown(bars),
             "return_over_window": bars[-1][1] / bars[0][1] - 1,
+            "beta": beta(rets[t], market),
         }  # fmt: skip
 
     pairs, matrix = [], {t: {} for t in rets}
@@ -96,13 +132,13 @@ def analyze(series: dict[str, list[tuple[date, float]]], weights: dict[str, floa
         "warnings": ["Métricas históricas del pasado reciente: no son una predicción de riesgo futuro."],
     }
     if weights:
-        out["portfolio"] = _portfolio(rets, weights, out["warnings"])
+        out["portfolio"] = _portfolio(rets, weights, out["warnings"], market)
     if skipped:
         out["warnings"].append("Emisoras sin historial suficiente: " + ", ".join(sorted(skipped)) + ".")
     return out
 
 
-def _portfolio(rets, weights, warnings):
+def _portfolio(rets, weights, warnings, market):
     """Volatilidad del portafolio con los pesos dados sobre las fechas comunes de todas las series con historial."""
     covered = {t: w for t, w in weights.items() if t in rets and w > 0}
     total_risky = sum(w for t, w in weights.items() if t != "CASH" and w > 0)
@@ -112,14 +148,20 @@ def _portfolio(rets, weights, warnings):
     common = sorted(set.intersection(*(set(rets[t]) for t in covered)))
     if len(common) < MIN_OVERLAP:
         warnings.append(
-            f"Solo {len(common)} fechas comunes entre las posiciones: no se calcula la volatilidad del portafolio."
+            f"Solo {len(common)} fechas comunes entre las posiciones: no se calculan las medidas del portafolio."
         )
         return None
-    daily = [sum(w * rets[t][d] for t, w in covered.items()) for d in common]  # el efectivo aporta 0
+    by_day = {d: sum(w * rets[t][d] for t, w in covered.items()) for d in common}  # el efectivo aporta 0
+    daily = list(by_day.values())
+    losses = daily_losses(by_day)
+    if losses is None:
+        warnings.append(
+            f"Hay {len(common)} días comunes y hacen falta {MIN_TAIL_DAYS} para estimar la pérdida en un día malo."
+        )
     cov_ratio = covered_weight / total_risky if total_risky else 0.0
     if cov_ratio < 0.8:
         warnings.append(
-            f"Las posiciones con historial cubren {cov_ratio:.0%} del valor invertido: la volatilidad del portafolio es parcial."
+            f"Las posiciones con historial cubren {cov_ratio:.0%} del valor invertido: las medidas del portafolio son parciales."
         )
     # Con las mismas fechas que el portafolio: con ventanas distintas la comparación podía salir negativa.
     annual = math.sqrt(TRADING_DAYS)
@@ -128,6 +170,10 @@ def _portfolio(rets, weights, warnings):
     return {
         "annualized_volatility": vol,
         "observations": len(common),
+        "from": common[0],
+        "to": common[-1],
+        "beta": beta(by_day, market),
+        "daily_losses": losses,
         "covered_weight": covered_weight,
         "covered_share_of_invested": cov_ratio,
         "weighted_average_asset_volatility": weighted_avg_vol,
