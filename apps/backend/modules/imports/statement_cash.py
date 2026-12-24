@@ -148,6 +148,27 @@ def _pending(account) -> dict:
     return out
 
 
+def _awaited(account, tickers, period: date) -> str | None:
+    """Mes cuyo estado hace falta para cargar esas operaciones, o None si no es eso lo que las detiene.
+
+    Un movimiento estimado posterior junta las compras de este mes con las del suyo: solo se puede sustituir por las
+    reales cuando se tienen todas."""
+    months = []
+    for ticker in tickers:
+        later = Transaction.objects.filter(
+            account=account,
+            origin=Transaction.Origin.SNAPSHOT,
+            status=Transaction.Status.CONFIRMED,
+            instrument__identifiers__kind="TICKER",
+            instrument__identifiers__value=ticker,
+        ).order_by("executed_at")
+        days = (t.executed_at.astimezone(NY).date().replace(day=1) for t in later)
+        if (month := next((d for d in days if d > period), None)) is None:
+            return None
+        months.append(month)
+    return max(months).isoformat() if months else None
+
+
 def _text(value: Decimal) -> str:
     return str(value.quantize(CENT) + ZERO)  # + 0 evita «-0.00»
 
@@ -195,6 +216,7 @@ def compare_cash(account: InvestmentAccount) -> dict:
                     "tickers": sorted(wait["tickers"]),
                     "amount": _text(wait["amount"]),
                     "explains": abs(closing + wait["amount"] - s.closing) <= TOLERANCE,
+                    "awaits": _awaited(account, wait["tickers"], s.period),
                 },
             }
         )

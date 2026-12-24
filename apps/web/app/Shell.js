@@ -95,7 +95,7 @@ const GROUPS = [
     ["/", "Portafolio", "portafolio"],
     ["/movimientos", "Movimientos", "movimientos"],
     ["/historial", "Libro desde estados", "libro"],
-    ["/efectivo", "Efectivo contra estados", "efectivo"],
+    ["/efectivo", "Cuadre de efectivo", "efectivo"],
     ["/ventas", "Ventas por ejercicio", "ventas"],
   ],
   [

@@ -7,12 +7,14 @@ import { api, ApiError, apiUpload, fmtNumber, plural } from "../lib/api";
 
 const PATH = "/api/v1/imports/statement-cash";
 const monthFmt = new Intl.DateTimeFormat("es-MX", { month: "long", year: "numeric", timeZone: "UTC" });
+const monthName = new Intl.DateTimeFormat("es-MX", { month: "long", timeZone: "UTC" });
 const month = (iso) => monthFmt.format(new Date(`${iso}T00:00:00Z`));
 const signed = (v) => `${Number(v) > 0 ? "+" : ""}${fmtNumber(v)}`;
 
 function badge(row) {
   if (row.status === "ok") return ["Cuadra", "badge"];
   if (row.status === "not_evaluable") return ["No evaluable", "badge is-off"];
+  if (row.pending?.explains && row.pending.awaits) return [`Espera ${monthName.format(new Date(`${row.pending.awaits}T00:00:00Z`))}`, "badge is-off"];
   return row.pending?.explains ? ["Falta cargar", "badge is-off"] : ["No cuadra", "badge is-fail"];
 }
 
@@ -21,7 +23,8 @@ function Detail({ row }) {
   return <>
     {row.reason && <small className="src">{row.reason}</small>}
     {row.parts.map((p) => <small key={p.name} className="src">{p.name}: el estado dice {fmtNumber(p.statement)} y tu libro {fmtNumber(p.book)}.</small>)}
-    {wait && <small className="src">{plural(wait.count, "operación de tus PDF sigue", "operaciones de tus PDF siguen")} sin cargar ({wait.tickers.join(", ")}): {fmtNumber(wait.amount)}{wait.explains ? ". Explican la diferencia." : "."}</small>}
+    {wait?.explains && wait.awaits && <small className="src">Este estado ya está cargado. Tu libro tiene de {wait.tickers.join(" y ")} una cifra estimada que junta compras de este mes con otras posteriores. Las {wait.count} operaciones de este mes ({fmtNumber(wait.amount)}, justo la diferencia) entrarán cuando subas el estado de {month(wait.awaits)}.</small>}
+    {wait && !(wait.explains && wait.awaits) && <small className="src">{plural(wait.count, "operación de tus PDF sigue", "operaciones de tus PDF siguen")} sin cargar ({wait.tickers.join(", ")}): {fmtNumber(wait.amount)}{wait.explains ? ". Explican la diferencia." : "."}</small>}
     {row.estimated > 0 && <small className="src">Incluye {plural(row.estimated, "movimiento estimado", "movimientos estimados")}.</small>}
   </>;
 }
@@ -83,8 +86,8 @@ export default function EfectivoEstados() {
   return (
     <main className="wrap">
       <header className="top"><div>
-        <h1>Efectivo contra estados</h1>
-        <p className="muted">Compara, mes por mes, el efectivo que declara tu estado de cuenta con el que resulta de los movimientos de tu libro. No modifica tus movimientos: solo guarda el resumen de cada estado.</p>
+        <h1>Cuadre de efectivo</h1>
+        <p className="muted">Comprueba, mes por mes, que el efectivo de tu libro sea el mismo que declara tu estado de cuenta. Si no lo es, falta o sobra algún movimiento. No modifica tus movimientos: solo guarda el resumen de cada estado.</p>
       </div></header>
       <form className="sales-filters" onSubmit={upload}>
         <label>Cuenta GBM <select value={account} disabled={busy} onChange={(e) => { setAccount(e.target.value); setError(""); }} required>
@@ -102,7 +105,7 @@ export default function EfectivoEstados() {
       {data && data.rows.length === 0 && <section className="card empty"><h2>Todavía no hay estados</h2><p>Elige los PDF mensuales de tu cuenta (los que se llaman «Stmt_…»). Puedes seleccionar varios a la vez.</p></section>}
       {data && data.rows.length > 0 && <section className="data-table" aria-labelledby="efectivo-title">
         <div className="data-table-head">
-          <h2 id="efectivo-title">{wrong ? `${plural(wrong, "mes no cuadra", "meses no cuadran")}` : waiting ? `${plural(waiting, "mes espera", "meses esperan")} operaciones por cargar` : data.summary.ok ? "Sin diferencias" : "Ningún mes se puede comparar"}</h2>
+          <h2 id="efectivo-title">{wrong ? `${plural(wrong, "mes no cuadra", "meses no cuadran")}` : waiting ? `${plural(waiting, "mes espera", "meses esperan")} operaciones que faltan en tu libro` : data.summary.ok ? "Sin diferencias" : "Ningún mes se puede comparar"}</h2>
           <p className="muted small">{data.summary.ok} de {plural(data.rows.length, "mes", "meses")} {data.summary.ok === 1 ? "cuadra" : "cuadran"}. En {data.currency}.</p>
         </div>
         {data.missing.length > 0 && <p className="notice">Sin estado de {data.missing.map(month).join(", ")}: {data.missing.length > 1 ? "esos meses no se comparan" : "ese mes no se compara"}.</p>}

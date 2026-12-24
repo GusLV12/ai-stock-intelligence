@@ -172,7 +172,31 @@ def test_avisa_de_estimados_y_de_operaciones_por_cargar(account, stock):
         ImportRow.objects.create(batch=batch, row_number=n, raw={}, normalized=event, status="DISCREPANCY")
     row = compare_cash(account)["rows"][0]
     assert (row["status"], row["estimated"]) == ("difference", 1)
-    assert row["pending"] == {"count": 1, "tickers": ["BBB"], "amount": "-100.00", "explains": True}
+    assert row["pending"] == {
+        "count": 1,
+        "tickers": ["BBB"],
+        "amount": "-100.00",
+        "explains": True,
+        "awaits": None,
+    }
+
+
+def test_dice_que_estado_se_espera_si_lo_estimado_junta_dos_meses(account, stock):
+    statement(account, 6, 100, 0)
+    InstrumentIdentifier.objects.update_or_create(instrument=stock, kind="TICKER", defaults={"value": "BBB"})
+    batch = ImportBatch.objects.create(account=account, source=SOURCE, file_sha256="z", status="CONFIRMED")
+    event = {
+        "kind": "TRADE", "reference": "DW-x", "trade_date": "2026-06-10", "operation": "BUY", "ticker": "BBB",
+        "quantity": "2", "price": "50", "fees": "0",
+    }  # fmt: skip
+    ImportRow.objects.create(batch=batch, row_number=1, raw={}, normalized=event, status="DISCREPANCY")
+    assert compare_cash(account)["rows"][0]["pending"]["awaits"] is None
+    for month in (8, 7):  # el primero posterior al mes es el que las cubre
+        record_buy(
+            account=account, instrument=stock, quantity=D(3), price=D(50), executed_at=at(month, 12), origin="SNAPSHOT"
+        )  # fmt: skip
+    pending = compare_cash(account)["rows"][0]["pending"]
+    assert pending["awaits"] == "2026-07-01" and pending["explains"] is True
 
 
 def test_guardar_repetir_y_corregir_un_estado(account, monkeypatch):

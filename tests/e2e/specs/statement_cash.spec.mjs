@@ -1,4 +1,4 @@
-// Efectivo contra estados: el servidor se simula; el cálculo está cubierto por pytest (test_statement_cash.py).
+// Cuadre de efectivo: el servidor se simula; el cálculo está cubierto por pytest (test_statement_cash.py).
 import { expect, test } from "@playwright/test";
 import { login, watchErrors } from "./helpers.mjs";
 
@@ -8,7 +8,7 @@ const DATA = {
   rows: [
     row("2026-07-01", { status: "difference", book: "110.00", difference: "100.00",
       parts: [{ name: "Compras y ventas", statement: "-100.00", book: "0.00", difference: "100.00" }],
-      pending: { count: 2, tickers: ["AAA", "BBB"], amount: "-100.00", explains: true } }),
+      pending: { count: 2, tickers: ["AAA", "BBB"], amount: "-100.00", explains: true, awaits: null } }),
     row("2026-06-01", { status: "difference", book: "1250.50", difference: "1240.50",
       parts: [{ name: "Retiros", statement: "-1240.50", book: "0.00", difference: "1240.50" }] }),
     row("2026-04-01", {}),
@@ -39,6 +39,20 @@ test("sube los estados y dice qué mes no cuadra y por qué", async ({ page }) =
   await expect(page.getByText(/Sin estado de mayo de 2026/)).toBeVisible();
   await expect(page.getByText(/legibles: Confirm\.pdf/)).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("un mes que espera el estado siguiente dice cuál y por qué", async ({ page }) => {
+  const [first] = DATA.rows;
+  const json = { ...DATA, missing: [], summary: { ok: 0, difference: 1, not_evaluable: 0 }, rows: [{ ...first, pending: { ...first.pending, awaits: "2026-08-01" } }] };
+  await page.route("**/api/v1/imports/statement-cash**", (route) => route.fulfill({ json }));
+  await login(page);
+  await page.goto("/efectivo");
+  await expect(page.getByRole("heading", { name: "Cuadre de efectivo" })).toBeVisible();
+  const july = page.getByRole("row", { name: /julio de 2026/ });
+  await expect(july).toContainText("Espera agosto");
+  await expect(july).toContainText("Este estado ya está cargado");
+  await expect(july).toContainText("cuando subas el estado de agosto de 2026");
+  if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/espera.png` });
 });
 
 for (const width of [320, 1280]) {
