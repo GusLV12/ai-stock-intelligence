@@ -9,7 +9,8 @@ test("en el teléfono el menú muestra los nombres y se cierra al navegar", asyn
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await link.click();
-  await expect(page).toHaveURL(/\/calculadoras$/);
+  // Si es la primera visita, el servidor de desarrollo compila la página antes de abrirla.
+  await expect(page).toHaveURL(/\/calculadoras$/, { timeout: 30_000 });
   await expect(link).toBeHidden();
   await toggle.click();
   await page.keyboard.press("Escape");
