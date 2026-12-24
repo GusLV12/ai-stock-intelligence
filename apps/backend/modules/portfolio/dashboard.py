@@ -445,6 +445,16 @@ class HistoryView(APIView):
 
         return Response(value_history(request.user))
 
+    def post(self, request):
+        """Trae de Banxico el FIX y el INPC que falten para medir en pesos. Solo se envían fechas."""
+        from .api import fetch_banxico
+        from .history import value_history
+        from .pesos import missing_range
+
+        block = value_history(request.user).get("documented", {}).get("mxn")
+        reason = fetch_banxico(*missing_range(block)) if block else None
+        return Response({**value_history(request.user), "fetch_reason": reason})
+
 
 class DashboardView(APIView):
     def get(self, request):

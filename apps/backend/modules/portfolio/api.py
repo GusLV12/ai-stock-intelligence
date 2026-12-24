@@ -312,6 +312,30 @@ class TaxYearFxView(APIView):
         )
 
 
+def fetch_banxico(days, months) -> str | None:
+    """Guarda el FIX y el INPC entre el primero y el último pedidos. Devuelve el motivo si no se pudo."""
+    if not (days or months):
+        return None
+    token = os.getenv("BANXICO_TOKEN", "").strip()
+    if not token:
+        return "Falta configurar BANXICO_TOKEN."
+    try:
+        banxico = BanxicoFixProvider(token)
+        if days:
+            reserve_provider("BANXICO_FIX")
+            for rate, observed in banxico.fetch_fix_range(days[0], days[-1]):
+                record_fx("USD", "MXN", rate, "BANXICO_FIX", observed)
+        if months:
+            reserve_provider("BANXICO_FIX")
+            for value, month in banxico.fetch_inpc_range(months[0], months[-1]):
+                PriceIndex.objects.get_or_create(
+                    month=month, defaults={"value": value, "provider": "BANXICO_SP1"}
+                )
+    except ProviderError as exc:
+        return str(exc)
+    return None
+
+
 class AverageCostView(APIView):
     """Costo promedio actualizado (referencia). El POST trae de Banxico los datos que falten; solo se envían fechas."""
 
@@ -325,25 +349,7 @@ class AverageCostView(APIView):
     def post(self, request, year):
         out = average_cost_year(request.user, year, _tax_account(request))
         days, months = out["missing_fix"], out["missing_inpc"]
-        reason = None
-        if days or months:
-            token = os.getenv("BANXICO_TOKEN", "").strip()
-            if not token:
-                return Response({**self._result(request, year), "reason": "Falta configurar BANXICO_TOKEN."})
-            try:
-                banxico = BanxicoFixProvider(token)
-                if days:
-                    reserve_provider("BANXICO_FIX")
-                    for rate, observed in banxico.fetch_fix_range(days[0], days[-1]):
-                        record_fx("USD", "MXN", rate, "BANXICO_FIX", observed)
-                if months:
-                    reserve_provider("BANXICO_FIX")
-                    for value, month in banxico.fetch_inpc_range(months[0], months[-1]):
-                        PriceIndex.objects.get_or_create(
-                            month=month, defaults={"value": value, "provider": "BANXICO_SP1"}
-                        )
-            except ProviderError as exc:
-                reason = str(exc)
+        reason = fetch_banxico(days, months)
         return Response({**self._result(request, year), "reason": reason})
 
 

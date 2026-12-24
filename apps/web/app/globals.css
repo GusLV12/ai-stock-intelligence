@@ -431,7 +431,9 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .multiples h2, .multiples p { margin: 0; }
 .multiples-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
 .value-history, .cash-flows { display: flex; flex-direction: column; gap: 14px; }
-.value-history h2 { margin: 0; }
+.value-history :is(h2, h3) { margin: 0; }
+.value-pesos { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.value-pesos p { margin: 0; }
 .value-history dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px 24px; margin: 0; }
 .value-history dd { margin: 0; }
 .value-history dd:not(.small) { font-size: var(--fs-lg); font-weight: 650; font-variant-numeric: tabular-nums; }

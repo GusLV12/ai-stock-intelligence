@@ -56,6 +56,11 @@ function Performance({ data }) {
       b && !b.reason && [`Mismo dinero en ${b.ticker} (S&P 500)`, fmtSigned(b.gain), b.money_pct != null && `${fmtSigned(b.money_pct, "%")}${d.annualized ? " anual" : ""}`],
     ]} />
     {b?.reason && <p className="muted">{b.reason}</p>}
+    {d.mxn && <><h3>En pesos</h3><Facts items={[
+      ["Resultado en pesos", d.mxn.gain == null ? "No evaluable" : fmtSigned(d.mxn.gain), d.mxn.gain == null ? "faltan tipos de cambio" : d.mxn.money_pct != null && `${fmtSigned(d.mxn.money_pct, "%")}${d.annualized ? " anual" : ""}`],
+      d.mxn.fx_effect != null && ["De eso, por el tipo de cambio", fmtSigned(d.mxn.fx_effect)],
+      ["Después de la inflación", d.mxn.real_gain == null ? "No evaluable" : fmtSigned(d.mxn.real_gain), d.mxn.real_gain == null ? "falta algún INPC o tipo de cambio" : d.mxn.real_money_pct != null && `${fmtSigned(d.mxn.real_money_pct, "%")}${d.annualized ? " anual" : ""}`],
+    ]} /></>}
   </>;
 }
 

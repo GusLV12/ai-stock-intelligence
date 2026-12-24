@@ -182,3 +182,35 @@ test("la evolución compara tus acciones con el mismo dinero en el S&P 500", asy
   await expect(card.getByText(/faltan cierres de VOO/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("la evolución en pesos trae el INPC que falta y separa tipo de cambio e inflación", async ({ page }) => {
+  const errors = watchErrors(page);
+  const mxn = { gain: "160.00", fx_effect: "-200.00", money_pct: "8.40", real_gain: null, real_money_pct: null, inflation_pct: null, missing_fix: [], missing_inpc: ["2026-05-01"] };
+  const documented = {
+    from: "2025-05-01", to: "2026-06-03", points: [{ date: "2025-05-01", value: "100.00", invested: "100.00" }, { date: "2026-06-03", value: "120.00", invested: "100.00" }],
+    start_value: "100.00", end_value: "120.00", bought: "0.00", sold: "0.00", income: "0.00", gain: "20.00", twr_pct: "20.00", money_pct: "18.00", split_adjusted: "", annualized: true, reason: null,
+    benchmark: { reason: "Sin comparación." }, mxn,
+  };
+  const body = { available: true, currency: "USD", documented, reports: [] };
+  await page.route("**/api/v1/portfolio/history", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: body });
+    const filled = { ...mxn, missing_inpc: [], real_gain: "-40.00", real_money_pct: "-1.50", inflation_pct: "10.00" };
+    return route.fulfill({ json: { ...body, documented: { ...documented, mxn: filled }, fetch_reason: null } });
+  });
+  await login(page);
+  const card = page.getByRole("region", { name: "Evolución de tus acciones" });
+  await expect(card.getByText("▲ +160.00")).toBeVisible();
+  await expect(card.getByText("▼ −200.00")).toBeVisible();
+  await expect(card.getByText(/Falta el INPC de mayo de 2026/)).toBeVisible();
+  await expect(card.getByText("Después de la inflación")).toHaveCount(0); // sin el dato no se enseña una cifra
+  await card.getByRole("button", { name: "Traer de Banxico" }).click();
+  await expect(card.getByText("▼ −40.00")).toBeVisible();
+  await expect(card.getByText(/inflación de México en el periodo fue de 10\.00%/)).toBeVisible();
+  await expect(card.getByRole("button", { name: "Traer de Banxico" })).toHaveCount(0);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/pes${width}.png` });
+  }
+  expect(errors).toEqual([]);
+});

@@ -20,6 +20,7 @@ from modules.technical.split_view import trade_split_ratio
 from .benchmark import compare
 from .models import CashEvent, StockSplit, Transaction
 from .performance import MIN_DAYS, xirr
+from .pesos import in_pesos
 
 MX = ZoneInfo("America/Mexico_City")
 ZERO = Decimal(0)
@@ -166,7 +167,7 @@ def _documented(account, currency: str) -> dict:
             income[bucket(when)] += e.signed_amount
 
     growth, invested, points, previous = Decimal(1), values[start], [], None
-    flows = [(start, -float(values[start]))]
+    flows = [(start, -values[start])]
     for day in days:
         if previous is not None:
             base = values[previous] + buys[day]
@@ -175,10 +176,10 @@ def _documented(account, currency: str) -> dict:
             invested += buys[day] - sells[day]
             net = sells[day] + income[day] - buys[day]
             if net:
-                flows.append((day, float(net)))
+                flows.append((day, net))
         points.append({"date": day.isoformat(), "value": _q(values[day]), "invested": _q(invested)})
         previous = day
-    flows.append((end, float(values[end])))
+    flows.append((end, values[end]))
 
     span = (end - start).days
 
@@ -187,7 +188,7 @@ def _documented(account, currency: str) -> dict:
         rate = xirr([(_midnight(d), amount) for d, amount in dated]) if span >= MIN_DAYS else None
         return None if rate is None else f"{((1 + rate) ** (min(span, 365) / 365) - 1) * 100:.2f}"
 
-    money = money_return(flows)
+    money = money_return([(day, float(amount)) for day, amount in flows])
     gain = (
         values[end] + sum(sells.values(), ZERO) + sum(income.values(), ZERO)
         - values[start] - sum(buys.values(), ZERO)
@@ -213,6 +214,7 @@ def _documented(account, currency: str) -> dict:
         "split_adjusted": _tickers({t.instrument_id for t in txs if t.id in ratios}),
         "annualized": money is not None and span >= 365,
         "benchmark": benchmark,
+        "mxn": in_pesos(flows, gain, money_return) if currency == "USD" else None,
         "reason": None,
     }  # fmt: skip
 

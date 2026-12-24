@@ -2,6 +2,7 @@
 .report-help { margin: 0; max-width: 90ch; }
 .report { display: flex; flex-direction: column; gap: 28px; }
 .report-section h2 { margin: 0 0 10px; }
+.report-section h3 { margin: 16px 0 8px; font-size: var(--fs-sm); }
 .report-section p { margin: 8px 0 0; line-height: 1.5; }
 .report-section h2 + p { margin-top: 0; }
 .report-section ul { margin: 0; padding-left: 18px; line-height: 1.55; }
@@ -19,6 +20,7 @@
   .report-page .top { position: static; }
   .report { padding: 0; border: 0; box-shadow: none; background: none; gap: 16px; }
   .report-section h2 { font-size: 14px; border-bottom: 1px solid #999; padding-bottom: 3px; break-after: avoid; }
+  .report-section h3 { font-size: 12px; margin: 10px 0 6px; break-after: avoid; }
   .report-facts { grid-template-columns: repeat(4, 1fr); gap: 8px 12px; break-inside: avoid; }
   .report-facts dt, .report-facts dd + dd { font-size: 10px; line-height: 1.35; }
   .report-facts dd { font-size: 13px; }

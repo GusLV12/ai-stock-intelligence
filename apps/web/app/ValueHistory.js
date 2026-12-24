@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createChart, LineSeries } from "lightweight-charts";
-import { api, fmtDay, fmtNumber, fmtSigned, signClass } from "./lib/api";
+import { api, fmtDay, fmtNumber, fmtSigned, plural, signClass } from "./lib/api";
 import { chartOptions, chartPalette } from "./lib/chartTheme";
 import { useResolvedTheme } from "./lib/theme";
 
 const percent = (v) => fmtSigned(v, "%");
+const monthName = new Intl.DateTimeFormat("es-MX", { month: "long", year: "numeric", timeZone: "UTC" });
 
 /** Días hábiles vacíos entre el periodo calculado y los reportes: sin ellos, semanas sin dato se verían como un día. */
 function calendar(documented, reports) {
@@ -47,6 +48,40 @@ function Chart({ documented, reports }) {
     return () => { observer.disconnect(); chart.remove(); };
   }, [documented, reports, theme]);
   return <div ref={ref} className="chartbox" role="img" aria-label="Evolución del valor de tus acciones" />;
+}
+
+/** El mismo resultado para quien gasta en pesos: con el tipo de cambio de cada día y después de la inflación. */
+function Pesos({ data, annualized, onData }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const missing = [
+    data.missing_fix.length > 0 && `el tipo de cambio de ${plural(data.missing_fix.length, "día", "días")}`,
+    data.missing_inpc.length > 0 && `el INPC de ${data.missing_inpc.map((m) => monthName.format(new Date(`${m}T00:00:00Z`))).join(", ")}`,
+  ].filter(Boolean).join(" y ");
+  async function fetchMissing() {
+    setBusy(true); setMessage("");
+    try {
+      const fresh = await api("/api/v1/portfolio/history", { method: "POST" });
+      onData(fresh);
+      if (fresh.fetch_reason) setMessage(fresh.fetch_reason);
+    } catch (e) { setMessage(e.message); }
+    setBusy(false);
+  }
+  const yearly = (value) => value != null && `${percent(value)}${annualized ? " anual (XIRR)" : " del periodo (XIRR)"}`;
+  return <div className="value-pesos">
+    <h3>En pesos</h3>
+    {data.gain != null && <dl>
+      <div><dt className="muted small">Resultado en pesos</dt><dd className={signClass(data.gain)}>{fmtSigned(data.gain)}</dd><dd className="muted small">{yearly(data.money_pct)}</dd></div>
+      <div><dt className="muted small">De eso, por el tipo de cambio</dt><dd className={signClass(data.fx_effect)}>{fmtSigned(data.fx_effect)}</dd><dd className="muted small">el resto lo hicieron tus acciones</dd></div>
+      {data.real_gain != null && <div><dt className="muted small">Después de la inflación</dt><dd className={signClass(data.real_gain)}>{fmtSigned(data.real_gain)}</dd><dd className="muted small">{yearly(data.real_money_pct)}</dd></div>}
+    </dl>}
+    {missing && <p className="muted small">Falta {missing}. El INPC de un mes se publica hacia el día 10 del siguiente. <button type="button" className="ghost" disabled={busy} onClick={fetchMissing}>{busy ? "Consultando Banxico…" : "Traer de Banxico"}</button></p>}
+    {message && <p className="notice warn" role="status">{message}</p>}
+    <p className="muted small">
+      Cada movimiento va al FIX de Banxico de su día, que no es el tipo de cambio de tu broker.
+      {data.inflation_pct != null && ` La inflación de México en el periodo fue de ${Number(data.inflation_pct).toFixed(2)}%; cada peso se ajusta desde el mes en que lo pusiste.`} No es tu ganancia fiscal.
+    </p>
+  </div>;
 }
 
 /** Valor de las acciones en el tiempo y rendimiento del periodo que respaldan tus documentos. */
@@ -95,6 +130,7 @@ export default function ValueHistory({ currency }) {
         {index?.reason && `${index.reason} `}
         {last && `Último reporte de GBM: ${fmtNumber(last.value)} el ${fmtDay(last.date)}.`}
       </p></>}
+      {doc.mxn && <Pesos data={doc.mxn} annualized={doc.annualized} onData={setData} />}
     </section>
   );
 }
