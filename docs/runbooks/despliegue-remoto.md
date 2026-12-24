@@ -107,8 +107,8 @@ descargar modelos). Sin ese permiso explícito el cliente se niega.
 * **Repetido el 2026-12-24** con PostgreSQL 17.12, solo base, servidor y respaldo (no la web ni Caddy): las 74 migraciones aplican, el
   servidor queda sano y `restore_db --pg-database` deja las **58 tablas idénticas** (376 filas ficticias, comparadas por hash). La suite
   del backend corrió por primera vez contra PostgreSQL: 1,546 de 1,556 pasan y las otras 10 prueban el respaldo de SQLite.
-* **Sin copia previa en PostgreSQL**: «Ajustar el libro al reporte» y «Libro desde estados» copian la base antes de escribir solo si es
-  SQLite. En el servidor, ejecuta antes `manage.py backup_db`.
+* **Copia previa en PostgreSQL**: «Ajustar el libro al reporte» y «Libro desde estados» crean antes un respaldo cifrado en el volumen
+  `backups`; sin `BACKUP_DIR` o `BACKUP_KEY` no escriben. Probado con dobles, todavía no dentro del contenedor. Cuenta para `BACKUP_KEEP`.
 * **No probado todavía**: el perfil `mcp` y el `inference` (Ollama), la importación de datos reales dentro del contenedor, ni la
   carga con 3.7 GB de RAM para Docker en esta PC (justa). Primer paso al desplegar de verdad: repetir el recorrido con tu dominio.
 * **PostgreSQL**: ya se probó contra un servidor real, pero con pocos datos (217 filas). Repite la restauración profunda con tus datos

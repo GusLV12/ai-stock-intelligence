@@ -59,7 +59,11 @@ services:
   backend:
     <<: *seguro
     image: asi-backend
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      BACKUP_DIR: /backups  # copia cifrada antes de que la app reescriba el libro
+      BACKUP_KEY: ${BACKUP_KEY:?define BACKUP_KEY (manage.py generate_backup_key; guárdala en tu gestor de contraseñas)}
+    volumes: [backups:/backups]
     networks: [interna, salida]  # salida: proveedores de precios (Yahoo/Twelve Data/Banxico)
     depends_on: {migrate: {condition: service_completed_successfully}}
     mem_limit: 1g

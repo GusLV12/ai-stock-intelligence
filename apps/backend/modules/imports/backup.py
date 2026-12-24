@@ -1,4 +1,4 @@
-"""Copia de la base SQLite antes de que una acción de la app reescriba el libro."""
+"""Copia de la base antes de que una acción de la app reescriba el libro."""
 
 import os
 import sqlite3
@@ -8,13 +8,18 @@ from pathlib import Path
 from django.conf import settings
 from django.db import connection
 
+from modules.core.backup import BackupError, create_backup, verify_backup
+
 
 def backup_database(label: str) -> str | None:
-    """Devuelve el nombre del respaldo, o None si la base no es un archivo SQLite.
+    """Devuelve el nombre del respaldo, o None si es una base SQLite en memoria.
 
     La base del proyecto se copia a `BACKUP_DIR` o a `Desktop/backups`; cualquier otra (pruebas, ensayos sobre
-    una copia) se copia a su lado. Si la copia falla se propaga el error: sin respaldo no se escribe.
+    una copia) se copia a su lado. Con PostgreSQL se crea el respaldo cifrado de `backup_db` en `BACKUP_DIR`. Si la
+    copia falla se propaga el error: sin respaldo no se escribe.
     """
+    if connection.vendor == "postgresql":
+        return _postgres_backup()
     name = str(connection.settings_dict["NAME"])
     if connection.vendor != "sqlite" or not Path(name).is_file():
         return None
@@ -35,3 +40,17 @@ def backup_database(label: str) -> str | None:
         copy.close()
         source.close()
     return target.name
+
+
+def _postgres_backup() -> str:
+    folder = os.getenv("BACKUP_DIR")
+    if not folder:
+        raise OSError("Falta BACKUP_DIR: no hay dónde guardar el respaldo previo.")
+    try:
+        path = create_backup(folder)
+        if not verify_backup(path)["ok"]:
+            path.unlink(missing_ok=True)
+            raise OSError("El respaldo previo no pasó la verificación.")
+    except BackupError as exc:
+        raise OSError(str(exc)) from exc
+    return path.name

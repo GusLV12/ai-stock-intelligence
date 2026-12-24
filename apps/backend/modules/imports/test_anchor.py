@@ -11,11 +11,12 @@ from django.db import connection
 from rest_framework.test import APIClient
 
 from modules.accounts.models import InvestmentAccount
+from modules.core.backup import BackupError
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.models import CashEvent, Transaction
 from modules.portfolio.services import get_position, record_buy
 
-from . import anchor, drivewealth_ledger
+from . import anchor, backup, drivewealth_ledger
 from .anchor import parse_statement, statement_history
 from .backup import backup_database
 from .services import ImportError_
@@ -199,7 +200,7 @@ def test_si_el_respaldo_falla_no_se_escribe_y_se_explica(account, monkeypatch):
     assert not Transaction.objects.exists()
 
 
-@pytest.mark.skipif(connection.vendor != "sqlite", reason="la copia previa solo existe para SQLite")
+@pytest.mark.skipif(connection.vendor != "sqlite", reason="prueba la copia de un archivo SQLite")
 def test_el_respaldo_no_se_omite_por_el_nombre_de_la_carpeta(tmp_path, monkeypatch, db):
     folder = tmp_path / "memory"
     folder.mkdir()
@@ -208,3 +209,34 @@ def test_el_respaldo_no_se_omite_por_el_nombre_de_la_carpeta(tmp_path, monkeypat
     base.write_bytes(b"")
     monkeypatch.setitem(connection.settings_dict, "NAME", str(base))
     assert backup_database("prueba") is not None
+
+
+@pytest.mark.skipif(connection.vendor != "sqlite", reason="simula PostgreSQL desde SQLite")
+def test_con_postgres_la_copia_previa_es_el_respaldo_cifrado(tmp_path, monkeypatch, db):
+    made = tmp_path / "asi-backup-x.asibak"
+
+    def create(folder):
+        made.write_bytes(b"x")
+        return made
+
+    monkeypatch.setattr(connection, "vendor", "postgresql")
+    monkeypatch.setattr(backup, "create_backup", create)
+    monkeypatch.setattr(backup, "verify_backup", lambda path: {"ok": True})
+    monkeypatch.setenv("BACKUP_DIR", str(tmp_path))
+    assert backup_database("prueba") == made.name
+
+    # Un respaldo que no se puede comprobar no cuenta, y no se deja a medias.
+    monkeypatch.setattr(backup, "verify_backup", lambda path: {"ok": False})
+    with pytest.raises(OSError, match="verificación"):
+        backup_database("prueba")
+    assert not made.exists()
+
+    def without_key(folder):
+        raise BackupError("Falta BACKUP_KEY")
+
+    monkeypatch.setattr(backup, "create_backup", without_key)
+    with pytest.raises(OSError, match="BACKUP_KEY"):
+        backup_database("prueba")
+    monkeypatch.delenv("BACKUP_DIR")
+    with pytest.raises(OSError, match="BACKUP_DIR"):
+        backup_database("prueba")
