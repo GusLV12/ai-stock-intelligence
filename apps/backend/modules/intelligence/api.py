@@ -125,6 +125,8 @@ class ExposureView(APIView):
                         "comparable": comparable,
                     }
                 )
+        if policy:  # completa: la pantalla la usa para no perder límites al guardar otra versión
+            result["policy"] = _policy_dict(policy)
         result["unpriced_positions"] = loaded["unpriced"]
         result["provenance"] = loaded["provenance"]
         result["cash_complete"] = not cash_missing

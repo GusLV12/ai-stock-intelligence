@@ -102,7 +102,7 @@ def test_politica_reporta_incumplimientos(world):
     assert ("position", "BNK") not in by  # 18.2% <= 25%
     assert by[("asset_class", "CRYPTO")]["excess_pct"] == "4.090909"
     assert by[("min_cash", "CASH")]["excess_pct"] == "5.909091"
-    assert d["policy"]["name"] == "Prudente"
+    assert d["policy"]["name"] == "Prudente" and float(d["policy"]["min_cash_pct"]) == 15
 
 
 def test_sin_politica_no_hay_incumplimientos(world):

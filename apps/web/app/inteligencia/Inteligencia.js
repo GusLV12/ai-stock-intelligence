@@ -111,6 +111,8 @@ function Exposure() {
     try { cls = parsePairs(f.get("max_class_pct")); }
     catch (err) { setSaved(err.message); return; }
     if (Object.keys(cls).length) body.max_class_pct = cls;
+    const current = state.data.policy; // lo que no está en el formulario se conserva
+    if (current) Object.assign(body, { target_weights: current.target_weights, horizon_years: current.horizon_years });
     try {
       await api("/api/v1/portfolio/policies", { method: "POST", body });
       setSaved("Política guardada.");
@@ -125,6 +127,8 @@ function Exposure() {
   const d = state.data;
   if (!d.evaluable) return <div className="card empty"><h2>Sin posiciones valoradas</h2><p>{d.note}</p></div>;
   const c = d.concentration;
+  const policy = d.policy;
+  const limit = (key) => (policy?.[key] == null ? "" : String(Number(policy[key])));
   return (
     <div className="stack intel-exposure">
       <header><h2>Exposición</h2><p className="muted">Distribución de las posiciones valoradas por emisora, clase, tipo de sector y moneda.</p></header>
@@ -160,19 +164,19 @@ function Exposure() {
       <section className="card intel-policy-guide" aria-labelledby="intel-policy-guide-title">
         <h2 id="intel-policy-guide-title">¿Para qué sirve la política?</h2>
         <p>Define límites de referencia para revisar la concentración de tu cartera. El análisis avisa si una posición o clase supera su máximo, o si el efectivo queda por debajo del mínimo indicado. La caída máxima tolerable se compara en «Riesgo histórico».</p>
-        <p>Los porcentajes que dejes vacíos no establecen un límite. Los valores de ejemplo en gris no se guardan como datos. Cada guardado crea una versión nueva; no compra, vende ni modifica tus posiciones.</p>
+        <p>Los porcentajes que dejes vacíos no establecen un límite. Los valores de ejemplo en gris no se guardan como datos. El formulario trae los límites que tienes hoy: cambia solo lo que quieras. Cada guardado crea una versión nueva; no compra, vende ni modifica tus posiciones.</p>
         <p className="muted small">Para máximos por clase escribe pares como <strong>CRYPTO:10, ETF:30</strong>. Clases admitidas: STOCK (acciones), ADR, ETF, CRYPTO (cripto) y CASH (efectivo). Los límites por clase no son objetivos de rebalanceo.</p>
       </section>
-      <form className="card form" onSubmit={savePolicy}>
+      <form key={policy?.id ?? "nueva"} className="card form" onSubmit={savePolicy}>
         <fieldset>
           <legend>Política (se guarda una versión nueva)</legend>
-          <label className="field"><span>Nombre</span><input name="name" placeholder="Prudente" /></label>
+          <label className="field"><span>Nombre</span><input name="name" placeholder="Prudente" defaultValue={policy?.name ?? ""} /></label>
           <label className="field"><span>Objetivo</span>
-            <select name="objective" defaultValue="mixed"><option value="growth">Crecimiento</option><option value="dividends">Dividendos</option><option value="mixed">Mixta</option></select></label>
-          <label className="field"><span>Máximo por posición (%)</span><input name="max_position_pct" placeholder="25" /></label>
-          <label className="field"><span>Efectivo mínimo (%)</span><input name="min_cash_pct" placeholder="5" /></label>
-          <label className="field"><span>Caída máxima tolerable (%)</span><input name="max_drawdown_pct" placeholder="20" /></label>
-          <label className="field"><span>Máximo por clase</span><input name="max_class_pct" placeholder="CRYPTO:10, ETF:30" /></label>
+            <select name="objective" defaultValue={policy?.objective ?? "mixed"}><option value="growth">Crecimiento</option><option value="dividends">Dividendos</option><option value="mixed">Mixta</option></select></label>
+          <label className="field"><span>Máximo por posición (%)</span><input name="max_position_pct" placeholder="25" defaultValue={limit("max_position_pct")} /></label>
+          <label className="field"><span>Efectivo mínimo (%)</span><input name="min_cash_pct" placeholder="5" defaultValue={limit("min_cash_pct")} /></label>
+          <label className="field"><span>Caída máxima tolerable (%)</span><input name="max_drawdown_pct" placeholder="20" defaultValue={limit("max_drawdown_pct")} /></label>
+          <label className="field"><span>Máximo por clase</span><input name="max_class_pct" placeholder="CRYPTO:10, ETF:30" defaultValue={Object.entries(policy?.max_class_pct ?? {}).map(([k, v]) => `${k}:${Number(v)}`).join(", ")} /></label>
         </fieldset>
         <div className="row-actions"><button type="submit">Guardar política</button>{saved && <span role="status">{saved}</span>}</div>
       </form>

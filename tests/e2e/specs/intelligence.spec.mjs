@@ -177,4 +177,11 @@ test("la caída máxima tolerable se guarda en la política", async ({ page }) =
   await page.getByRole("button", { name: "Guardar política" }).click();
   expect(Number((await sent).postDataJSON().max_drawdown_pct)).toBe(20);
   await expect(page.getByText("Política guardada.")).toBeVisible();
+  // Al volver, el formulario trae lo guardado: cambiar un límite no borra los demás.
+  await page.reload();
+  await expect(page.getByLabel("Caída máxima tolerable (%)")).toHaveValue("20");
+  await page.getByLabel("Máximo por posición (%)").fill("90");
+  const again = page.waitForRequest((r) => r.url().includes("/portfolio/policies") && r.method() === "POST");
+  await page.getByRole("button", { name: "Guardar política" }).click();
+  expect((await again).postDataJSON()).toMatchObject({ max_drawdown_pct: expect.anything(), max_position_pct: expect.anything() });
 });
