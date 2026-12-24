@@ -8,7 +8,7 @@ from modules.accounts.models import InvestmentAccount
 from modules.mcp_access import tools
 from modules.mcp_access.services import McpError
 
-from .documents import search
+from .documents import missing_words, search
 
 MAX_RESULT_CHARS = 12_000
 
@@ -75,8 +75,16 @@ TOOL_SPECS = [
 
 def search_documents(cred, query: str = "") -> dict:
     passages = search(cred.owner, str(query)[:500])
-    note = None if passages else "Ningún fragmento de los documentos cargados coincide con la pregunta."
-    return {"passages": passages, "note": note}
+    if not passages:
+        note = "Ningún fragmento de los documentos cargados coincide con la pregunta."
+    elif missing := missing_words(str(query)[:500], passages):
+        note = (
+            f"Los fragmentos no mencionan: {', '.join(missing)}. Si la respuesta depende de eso, di que el documento no "
+            "lo dice; no respondas cero ni ninguna otra cifra."
+        )
+    else:
+        note = None
+    return {"note": note, "passages": passages}
 
 
 _FUNCS = {

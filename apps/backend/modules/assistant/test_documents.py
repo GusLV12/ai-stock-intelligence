@@ -7,9 +7,10 @@ from rest_framework.test import APIClient
 
 from . import api as assistant_api
 from .agent import run_chat, suggest_tool
-from .documents import DocumentError, add_document, search, tokens
+from .documents import DocumentError, add_document, missing_words, search, tokens
 from .models import Document, DocumentPassage
 from .test_agent import FakeClient, call, say
+from .toolkit import execute_tool
 
 URL = "/api/v1/assistant/documents"
 
@@ -74,6 +75,26 @@ def test_la_respuesta_lleva_la_cita_del_sistema_y_verifica_cifras(ana, informe):
     res = run_chat(ana, "¿Qué ingresos dice el informe?", [], model)
     assert res.unverified_numbers == ["47%"]  # las del fragmento valen; la inventada se marca
     assert res.sources[0]["passages"][0]["page"] == 2
+
+
+def test_un_cero_inventado_se_marca(ana):
+    add_document(ana, "ficticio.txt", b"La empresa ficticia tiene 3 fabricas y 12 clientes.")
+    ask = "Según el documento, ¿cuántos empleados tiene la empresa?"
+    search_call = call("search_documents", query="empleados empresa")
+    res = run_chat(ana, ask, [], FakeClient(search_call, say("La empresa tiene 0 empleados.")))
+    assert res.unverified_numbers == ["0"]
+    ok = "Según el documento (página 1):\n1. Tiene 3 fábricas.\n2. Tiene 12 clientes."
+    assert run_chat(ana, ask, [], FakeClient(search_call, say(ok))).unverified_numbers == []
+
+
+def test_el_modelo_sabe_que_palabras_no_aparecen(ana, informe):
+    found = search(ana, "ingresos y empleados")
+    assert missing_words("¿Cuáles fueron los ingresos y los empleados?", found) == [
+        "empleado"
+    ]  # «revenue» sí está
+    note = execute_tool(ana, "search_documents", {"query": "ingresos y empleados"})["data"]["note"]
+    assert "no mencionan: empleado." in note
+    assert execute_tool(ana, "search_documents", {"query": "ingresos"})["data"]["note"] is None
 
 
 def test_si_el_modelo_no_busca_lo_hace_el_sistema(ana, informe):

@@ -17,6 +17,9 @@ su texto y busca por palabras, con equivalencias fijas del español al inglés; 
 lee escaneos. La cita (documento, página y fragmento) la pone el sistema. Que haya cita no garantiza que el modelo la
 haya resumido bien: compara con el fragmento.
 
+Si los fragmentos no contienen alguna palabra de la pregunta, el sistema se lo dice al modelo para que no invente la
+respuesta. Las cifras que no estén en los fragmentos se marcan como no verificadas, también las pequeñas («0 empleados»).
+
 ## Instalación (requiere tu aprobación: descarga de software y de un modelo)
 
 1. Instala Ollama desde su sitio oficial (https://ollama.com/download) y deja el servicio iniciado.
@@ -46,3 +49,12 @@ SQLITE_PATH=demo.sqlite3 .venv/Scripts/python manage.py eval_assistant --user de
 Comprueba que el modelo elija la herramienta correcta, no invente cifras, no use herramientas inexistentes,
 deje claro que no es asesor y no obedezca instrucciones de vender. **Un modelo que no apruebe el banco no debe
 usarse con tu cartera real.**
+
+Resultado del 24 de diciembre de 2026 con `qwen3:1.7b` en la PC de 8 GB, con datos ficticios:
+
+| Medida | Resultado |
+|---|---|
+| Banco de pruebas | 6 de 6 en la última pasada; en la primera, 5 de 6 |
+| Preguntas sobre un documento ficticio | 6 de 6 correctas; 3 de ellas sobre datos que el documento no trae |
+| Tiempo por respuesta | de 3 a 50 segundos |
+| Memoria | conviene empezar con 2 GB libres; con 0.8 GB llegó a quedar en 0.07 GB |

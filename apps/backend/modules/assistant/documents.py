@@ -32,6 +32,9 @@ STOPWORDS = frozenset(
         "cuales",
         "cuando",
         "cuanto",
+        "cuanta",
+        "cuantos",
+        "cuantas",
         "de",
         "del",
         "desde",
@@ -54,6 +57,7 @@ STOPWORDS = frozenset(
         "este",
         "esto",
         "fue",
+        "fueron",
         "ha",
         "han",
         "hay",
@@ -90,6 +94,7 @@ STOPWORDS = frozenset(
         "sus",
         "te",
         "tiene",
+        "tienen",
         "tu",
         "tus",
         "un",
@@ -220,6 +225,13 @@ def add_document(user, name: str, content: bytes) -> Document:
             [DocumentPassage(document=doc, page=p, text=t) for p, t in passages], batch_size=500
         )
     return doc
+
+
+def missing_words(query: str, passages: list[dict]) -> list[str]:
+    """Palabras de la pregunta que no están en los fragmentos, ni ellas ni su equivalente en inglés."""
+    present = {w for p in passages for w in tokens(p["text"])}
+    asked = dict.fromkeys(tokens(query))
+    return [w for w in asked if not present & {w, *(_singular(o) for o in GLOSSARY.get(w, ()))}]
 
 
 def search(user, query: str) -> list[dict]:

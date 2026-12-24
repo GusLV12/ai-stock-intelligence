@@ -28,6 +28,7 @@ REGLAS:
 7. Si la pregunta es sobre un documento o informe, usa search_documents, responde solo con lo que digan los fragmentos y menciona documento y página. Si no aparece, dilo."""
 
 THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
+LIST_RE = re.compile(r"^\s*\d{1,2}[.)]\s", re.MULTILINE)
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 NUM_RE = re.compile(r"(?<![\w.])[-−+]?\$?\d(?:[\d,]*\d)?(?:\.\d+)?%?")
 
@@ -92,6 +93,16 @@ def clean_answer(text: str) -> str:
     return text.strip()
 
 
+def _collect_ages(obj, out: set):
+    for k, v in (
+        obj.items() if isinstance(obj, dict) else enumerate(obj) if isinstance(obj, list | tuple) else ()
+    ):
+        if str(k).endswith("age_hours"):
+            _collect_numbers(v, out)
+        else:
+            _collect_ages(v, out)
+
+
 def _collect_numbers(obj, out: set, in_text: bool = False):
     if isinstance(obj, bool):
         return
@@ -103,18 +114,21 @@ def _collect_numbers(obj, out: set, in_text: bool = False):
         except ValueError:
             pass
         if in_text:
-            out.update(v for _, v in answer_numbers(obj))
+            out.update(v for _, v in answer_numbers(obj, small=True))
     elif isinstance(obj, dict):
         for k, v in obj.items():
+            if str(k).endswith("age_hours"):
+                continue  # horas de antigüedad: ver _collect_ages
             _collect_numbers(v, out, in_text=k == "text")  # solo los fragmentos de documentos son prosa
     elif isinstance(obj, list | tuple):
         for v in obj:
             _collect_numbers(v, out)
 
 
-def answer_numbers(text: str) -> list[tuple[str, float]]:
-    """Cifras que importan en una respuesta (se omiten fechas, años y enteros pequeños de enumeración)."""
-    text = DATE_RE.sub(" ", text)
+def answer_numbers(text: str, small: bool = False) -> list[tuple[str, float]]:
+    """Cifras que importan en una respuesta. Se omiten fechas, años, la numeración de las listas y, salvo que se pida
+    `small`, los enteros hasta 10."""
+    text = LIST_RE.sub(" ", DATE_RE.sub(" ", text))
     found = []
     for m in NUM_RE.finditer(text):
         raw = m.group(0)
@@ -124,7 +138,7 @@ def answer_numbers(text: str) -> list[tuple[str, float]]:
         except ValueError:
             continue
         plain_int = "." not in digits and "$" not in raw and "%" not in raw and "," not in raw
-        if plain_int and (value <= 10 or 1900 <= value <= 2100):
+        if plain_int and ((value <= 10 and not small) or 1900 <= value <= 2100):
             continue
         found.append((raw, value))
     return found
@@ -132,13 +146,18 @@ def answer_numbers(text: str) -> list[tuple[str, float]]:
 
 def unverified_numbers(answer: str, tool_data: list, question: str = "") -> list[str]:
     """Cifras de la respuesta ausentes en los datos. Las que el usuario escribió en su pregunta
-    (p. ej. «90 días») no se consideran inventadas."""
-    known: set[float] = {v for _, v in answer_numbers(question)}
+    (p. ej. «90 días») no se consideran inventadas. Sobre un documento cuentan también las pequeñas: un modelo
+    puede contestar «0 empleados» cuando el texto no lo dice."""
+    small = any(isinstance(d, dict) and "passages" in d for d in tool_data)
+    known: set[float] = {v for _, v in answer_numbers(question, small)}
+    ages: set[float] = set()  # una antigüedad de 1000 horas no puede dar por buena una cifra de $999
     for d in tool_data:
         _collect_numbers(d, known)
+        _collect_ages(d, ages)
     bad = []
-    for raw, value in answer_numbers(answer):
-        if not any(abs(value - k) <= max(0.011, 0.006 * k) for k in known):
+    for raw, value in answer_numbers(answer, small):
+        valid = known if "$" in raw or "%" in raw else known | ages
+        if not any(abs(value - k) <= max(0.011, 0.006 * k) for k in valid):
             bad.append(raw)
     return bad
 
