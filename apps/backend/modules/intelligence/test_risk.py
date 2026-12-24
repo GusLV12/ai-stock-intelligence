@@ -5,6 +5,7 @@ from decimal import Decimal as D
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from modules.accounts.models import InvestmentAccount
@@ -235,7 +236,7 @@ def test_riesgo_agrega_pesos_de_cuentas_repetidas(held, monkeypatch):
 
 
 def load_closes(ins, returns_):
-    today = datetime.now(UTC).date()
+    today = timezone.localdate()  # el día de México, como la app
     p, day = 100.0, today - timedelta(days=len(returns_) + 5)
     rows = [
         DailyClose(

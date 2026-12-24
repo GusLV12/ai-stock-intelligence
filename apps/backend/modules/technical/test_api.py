@@ -4,6 +4,7 @@ from decimal import Decimal as D
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from modules.accounts.models import InvestmentAccount
@@ -21,7 +22,7 @@ def client_for(user):
 
 
 def load_bars(ins, n=260, ohlc=True, end_offset=1, provider="YAHOO_UNOFFICIAL"):
-    today = datetime.now(UTC).date()
+    today = timezone.localdate()  # el día de México, como la app
     rows = []
     for i in range(n):
         day = today - timedelta(days=n - i + end_offset - 1)

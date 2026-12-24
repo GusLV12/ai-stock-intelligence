@@ -5,6 +5,7 @@ from io import StringIO
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from modules.instruments.models import Instrument, InstrumentIdentifier
@@ -56,7 +57,7 @@ def test_precio_bajo_y_dato_viejo_se_marca_como_stale(ctx):
 
 def test_alerta_de_senal_usa_las_velas_guardadas_y_su_regla(ctx):
     c, _, ins = ctx
-    today = datetime.now(UTC).date()
+    today = timezone.localdate()  # el día de México, como la app
     rows = [
         DailyClose(
             instrument=ins,
