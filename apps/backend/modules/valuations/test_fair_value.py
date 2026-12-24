@@ -109,7 +109,7 @@ def test_vigencia_de_los_estados_financieros():
         ({"market_price": 0, "dcf": DCF}, "market_price"),
         ({"market_price": "abc", "dcf": DCF}, "inválido"),
         ({"market_price": True, "dcf": DCF}, "requerido"),
-        ({}, "al menos un bloque"),
+        ({}, "al menos un método"),
         ({"dcf": {**DCF, "wacc": "0.02", "terminal_growth": "0.03"}}, "WACC > g"),
         ({"dcf": {**DCF, "diluted_shares": None}}, "diluted_shares"),
         ({"dcf": {**DCF, "growth": "NaN"}}, "inválido"),

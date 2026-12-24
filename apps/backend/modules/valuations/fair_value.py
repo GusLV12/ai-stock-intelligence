@@ -186,7 +186,7 @@ def asi_fair_value_v1(inputs: dict) -> dict:
     if inputs.get("relative"):
         methods.extend(run_relative(inputs["relative"], asset_class, sector))
     if not methods:
-        raise ValuationError("Incluye al menos un bloque de supuestos: dcf, ddm o relative.")
+        raise ValuationError("Captura los supuestos de al menos un método: DCF, DDM o múltiplos.")
 
     applicable = [m for m in methods if m.get("applicable")]
     values = [m["value_per_share"] for m in applicable]
