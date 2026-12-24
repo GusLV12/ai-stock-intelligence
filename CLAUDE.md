@@ -26,7 +26,7 @@ Django 6 + DRF (`apps/backend`), Next.js 16 JS (`apps/web`, lee `apps/web/AGENTS
 | `valuations` | DCF, sensibilidad, DDM, múltiplos, Reverse DCF, ASI Fair Value |
 | `calculators` | CAGR, FX, TWR, dividendos, precio máximo de compra |
 | `fundamentals` | `FinancialYear` versionado, Piotroski, screener con corridas inmutables y filtros guardados (`saved_screens.py`) |
-| `intelligence` | Exposición, composición de fondos (archivo de la emisora que sube el usuario), rebalanceo teórico, shocks, simulación de una compra o venta (`trade_impact.py`), riesgo histórico con beta y VaR (`docs/financial-methodology/riesgo-diario.md`), diario de tesis |
+| `intelligence` | Exposición, composición de fondos (archivo de la emisora que sube el usuario), rebalanceo teórico, shocks, simulación de una compra o venta (`trade_impact.py`), riesgo histórico con beta, VaR, caída máxima frente a la política y parte del riesgo por emisora (`docs/financial-methodology/riesgo-diario.md`), diario de tesis |
 | `technical` | Indicadores, señales auditables, plan con motor de riesgo, alertas, liquidez (ADV, tamaño vs volumen, spread estimado) |
 | `quant` | Quant Lab: factores sin anticipación, walk-forward, backtest con costos, promoción con corrección por intentos, `QuantExperiment` inmutable |
 | `paper` | Paper trading (cuenta virtual); **no puede importar red/brokers/portfolio/imports** (hay prueba que lo verifica) |

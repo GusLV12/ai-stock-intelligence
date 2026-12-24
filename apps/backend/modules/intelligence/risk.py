@@ -80,6 +80,43 @@ def daily_losses(daily: dict[date, float]) -> dict | None:
     }
 
 
+def worst_fall(daily: dict[date, float], start: date) -> dict:
+    """Mayor caída desde un máximo, encadenando los cambios diarios. `start`: día anterior al primer cambio."""
+    level = peak = 1.0
+    peak_date, out = start, {"value": 0.0, "peak_date": None, "trough_date": None, "recovered_date": None}
+    out_peak = None
+    for day, change in sorted(daily.items()):
+        level *= 1 + change
+        if out_peak is not None and out["recovered_date"] is None and level >= out_peak:
+            out["recovered_date"] = day
+        if level >= peak:
+            peak, peak_date = level, day
+        elif level / peak - 1 < out["value"]:
+            out = {
+                "value": level / peak - 1,
+                "peak_date": peak_date,
+                "trough_date": day,
+                "recovered_date": None,
+            }
+            out_peak = peak
+    return out
+
+
+def risk_shares(rets, weights: dict[str, float], by_day: dict[date, float]) -> dict | None:
+    """Parte de la varianza de la cartera que aporta cada emisora: w·cov(emisora, cartera)/var(cartera). Suman 1;
+    una negativa la reduce."""
+    days = sorted(by_day)
+    mean = _mean([by_day[d] for d in days])
+    variance = sum((by_day[d] - mean) ** 2 for d in days)
+    if variance == 0:
+        return None
+    out = {}
+    for t, w in weights.items():
+        own = _mean([rets[t][d] for d in days])
+        out[t] = w * sum((rets[t][d] - own) * (by_day[d] - mean) for d in days) / variance
+    return dict(sorted(out.items(), key=lambda item: -item[1]))
+
+
 def analyze(
     series: dict[str, list[tuple[date, float]]],
     weights: dict[str, float] | None = None,
@@ -132,13 +169,13 @@ def analyze(
         "warnings": ["Métricas históricas del pasado reciente: no son una predicción de riesgo futuro."],
     }
     if weights:
-        out["portfolio"] = _portfolio(rets, weights, out["warnings"], market)
+        out["portfolio"] = _portfolio(rets, weights, out["warnings"], market, series)
     if skipped:
         out["warnings"].append("Emisoras sin historial suficiente: " + ", ".join(sorted(skipped)) + ".")
     return out
 
 
-def _portfolio(rets, weights, warnings, market):
+def _portfolio(rets, weights, warnings, market, series):
     """Volatilidad del portafolio con los pesos dados sobre las fechas comunes de todas las series con historial."""
     covered = {t: w for t, w in weights.items() if t in rets and w > 0}
     total_risky = sum(w for t, w in weights.items() if t != "CASH" and w > 0)
@@ -158,6 +195,8 @@ def _portfolio(rets, weights, warnings, market):
         warnings.append(
             f"Hay {len(common)} días comunes y hacen falta {MIN_TAIL_DAYS} para estimar la pérdida en un día malo."
         )
+    # Cierre del que parte el primer cambio común: ahí empieza la caída si nunca hubo un máximo posterior.
+    start = max(max(d for d, _ in series[t] if d < common[0]) for t in covered)
     cov_ratio = covered_weight / total_risky if total_risky else 0.0
     if cov_ratio < 0.8:
         warnings.append(
@@ -174,6 +213,8 @@ def _portfolio(rets, weights, warnings, market):
         "to": common[-1],
         "beta": beta(by_day, market),
         "daily_losses": losses,
+        "worst_fall": worst_fall(by_day, start),
+        "risk_shares": risk_shares(rets, covered, by_day),
         "covered_weight": covered_weight,
         "covered_share_of_invested": cov_ratio,
         "weighted_average_asset_volatility": weighted_avg_vol,

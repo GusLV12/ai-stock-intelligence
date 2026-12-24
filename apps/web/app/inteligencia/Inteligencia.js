@@ -106,6 +106,7 @@ function Exposure() {
     const body = { name: f.get("name") || "Política", objective: f.get("objective") };
     if (num(f.get("max_position_pct"))) body.max_position_pct = num(f.get("max_position_pct"));
     if (num(f.get("min_cash_pct"))) body.min_cash_pct = num(f.get("min_cash_pct"));
+    if (num(f.get("max_drawdown_pct"))) body.max_drawdown_pct = num(f.get("max_drawdown_pct"));
     let cls;
     try { cls = parsePairs(f.get("max_class_pct")); }
     catch (err) { setSaved(err.message); return; }
@@ -158,7 +159,7 @@ function Exposure() {
 
       <section className="card intel-policy-guide" aria-labelledby="intel-policy-guide-title">
         <h2 id="intel-policy-guide-title">¿Para qué sirve la política?</h2>
-        <p>Define límites de referencia para revisar la concentración de tu cartera. El análisis avisa si una posición o clase supera su máximo, o si el efectivo queda por debajo del mínimo indicado.</p>
+        <p>Define límites de referencia para revisar la concentración de tu cartera. El análisis avisa si una posición o clase supera su máximo, o si el efectivo queda por debajo del mínimo indicado. La caída máxima tolerable se compara en «Riesgo histórico».</p>
         <p>Los porcentajes que dejes vacíos no establecen un límite. Los valores de ejemplo en gris no se guardan como datos. Cada guardado crea una versión nueva; no compra, vende ni modifica tus posiciones.</p>
         <p className="muted small">Para máximos por clase escribe pares como <strong>CRYPTO:10, ETF:30</strong>. Clases admitidas: STOCK (acciones), ADR, ETF, CRYPTO (cripto) y CASH (efectivo). Los límites por clase no son objetivos de rebalanceo.</p>
       </section>
@@ -170,6 +171,7 @@ function Exposure() {
             <select name="objective" defaultValue="mixed"><option value="growth">Crecimiento</option><option value="dividends">Dividendos</option><option value="mixed">Mixta</option></select></label>
           <label className="field"><span>Máximo por posición (%)</span><input name="max_position_pct" placeholder="25" /></label>
           <label className="field"><span>Efectivo mínimo (%)</span><input name="min_cash_pct" placeholder="5" /></label>
+          <label className="field"><span>Caída máxima tolerable (%)</span><input name="max_drawdown_pct" placeholder="20" /></label>
           <label className="field"><span>Máximo por clase</span><input name="max_class_pct" placeholder="CRYPTO:10, ETF:30" /></label>
         </fieldset>
         <div className="row-actions"><button type="submit">Guardar política</button>{saved && <span role="status">{saved}</span>}</div>
@@ -326,6 +328,9 @@ function Shocks() {
 }
 
 /* --------------------------------- Riesgo -------------------------------- */
+const fallNote = (f) => f.trough_date == null ? "sin caídas en la ventana"
+  : `${usd(f.value_usd)} sobre tu valor actual · del ${fmtDay(f.peak_date)} al ${fmtDay(f.trough_date)} · ${f.recovered_date ? `recuperada el ${fmtDay(f.recovered_date)}` : "sin recuperar en la ventana"}`;
+
 function Risk() {
   const guard = useGuard();
   const [state, setState] = useState({ status: "loading" });
@@ -355,6 +360,8 @@ function Risk() {
 
   const d = state.status === "ready" ? state.data : null;
   const loss = d?.portfolio?.daily_losses;
+  const fall = d?.portfolio?.worst_fall;
+  const shares = d?.portfolio?.risk_shares;
   const tickers = d?.correlation_matrix ? Object.keys(d.correlation_matrix) : [];
   return (
     <div className="stack">
@@ -372,18 +379,20 @@ function Risk() {
             {d.portfolio && <Stat label="Volatilidad del portafolio" value={pct(d.portfolio.annualized_volatility)} sub={`anualizada · ${d.portfolio.observations} días · cobertura ${pct(d.portfolio.covered_share_of_invested, 0)}`} />}
             {d.portfolio && <Stat label="Beneficio de diversificar" value={pct(d.portfolio.diversification_benefit)} sub="vs. promedio ponderado de sus activos" />}
             {d.portfolio && <Stat label="Sensibilidad al mercado (beta)" value={d.portfolio.beta == null ? "—" : Number(d.portfolio.beta).toFixed(2)} sub={d.portfolio.beta == null ? "no evaluable" : `por cada 1% que se movió el S&P 500 (${d.index})`} />}
+            {fall && <Stat label="Mayor caída de tu cartera de hoy" value={pct(fall.value)} sub={fallNote(fall)} />}
             {loss && <Stat label="Un día malo (VaR 95%)" value={usd(loss.var_95_usd)} sub={`${pct(loss.var_95)}: 1 de cada 20 días perdió eso o más`} />}
             {loss && <Stat label="Promedio de los peores días" value={usd(loss.expected_shortfall_95_usd)} sub={`${pct(loss.expected_shortfall_95)}: media del peor 5% (${plural(loss.tail_days, "día", "días")})`} />}
             {loss && <Stat label="Peor día" value={pct(loss.worst_day.return)} sub={fmtDay(loss.worst_day.date)} />}
             <Stat label="Correlación promedio" value={d.average_pairwise_correlation == null ? "—" : Number(d.average_pairwise_correlation).toFixed(2)} sub={`ventana ${d.window.from} → ${d.window.to}`} />
           </div>
+          {fall?.limit_pct != null && <p role="status" className={fall.over_limit ? "error" : "muted"}>{fall.over_limit ? `Tu cartera de hoy habría caído ${pct(-fall.value)} en esta ventana, más que el ${pctRaw(fall.limit_pct)} que pusiste como tolerable en tu política.` : `La mayor caída de esta ventana no supera el ${pctRaw(fall.limit_pct)} que pusiste como tolerable en tu política.`}</p>}
           <div className="tablewrap">
             <table>
               <caption className="sr">Riesgo por emisora</caption>
-              <thead><tr><th scope="col">Emisora</th><th scope="col" className="num">Volatilidad anual</th><th scope="col" className="num">Caída máxima</th><th scope="col" className="num">Beta</th><th scope="col" className="num">Retorno ventana</th><th scope="col" className="num">Días</th></tr></thead>
+              <thead><tr><th scope="col">Emisora</th><th scope="col" className="num">Volatilidad anual</th><th scope="col" className="num">Caída máxima</th><th scope="col" className="num">Beta</th><th scope="col" className="num">Parte del riesgo</th><th scope="col" className="num">Retorno ventana</th><th scope="col" className="num">Días</th></tr></thead>
               <tbody>
                 {Object.entries(d.assets).map(([t, a]) => (
-                  <tr key={t}><th scope="row">{t}</th><td className="num">{pct(a.annualized_volatility)}</td><td className="num">{pct(a.max_drawdown)}</td><td className="num">{a.beta == null ? "—" : Number(a.beta).toFixed(2)}</td><td className="num">{pct(a.return_over_window)}</td><td className="num">{a.observations}</td></tr>
+                  <tr key={t}><th scope="row">{t}</th><td className="num">{pct(a.annualized_volatility)}</td><td className="num">{pct(a.max_drawdown)}</td><td className="num">{a.beta == null ? "—" : Number(a.beta).toFixed(2)}</td><td className="num">{shares?.[t] == null ? "—" : pct(shares[t])}</td><td className="num">{pct(a.return_over_window)}</td><td className="num">{a.observations}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -401,7 +410,8 @@ function Risk() {
               </table>
             </div>
           )}
-          {loss && <p className="muted small">Estas medidas aplican a tu cartera de hoy los cambios diarios del {fmtDay(d.portfolio.from)} al {fmtDay(d.portfolio.to)}, sin comisiones ni compras o ventas. Una pérdida futura puede ser mayor que cualquiera de estas.</p>}
+          {shares && <p className="muted small">«Parte del riesgo» dice cuánto de los altibajos de tu cartera viene de cada emisora, según su peso y cómo se mueve con las demás. Suma 100%; si es negativa, los reduce.</p>}
+          {d.portfolio && <p className="muted small">Estas medidas aplican a tu cartera de hoy los cambios diarios del {fmtDay(d.portfolio.from)} al {fmtDay(d.portfolio.to)}, sin comisiones ni compras o ventas. Una pérdida futura puede ser mayor que cualquiera de estas.</p>}
           <Notes items={[...d.warnings, d.disclaimer]} />
           <Provenance data={d} />
         </>

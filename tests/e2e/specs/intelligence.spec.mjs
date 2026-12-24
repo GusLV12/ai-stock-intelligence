@@ -144,3 +144,37 @@ test("riesgo: beta y pérdida en un día malo, en dinero y con sus límites", as
   await expect(stat("Sensibilidad al mercado (beta)")).toContainText("no evaluable");
   await expect(stat("Un día malo")).toHaveCount(0);
 });
+
+test("riesgo: caída de la cartera contra la política y parte del riesgo por emisora", async ({ page }) => {
+  const asset = { observations: 250, from: "2025-12-26", to: "2026-12-23", annualized_volatility: "0.31", max_drawdown: "-0.2", return_over_window: "0.1", beta: "1.1" };
+  const fall = { value: "-0.184210", peak_date: "2026-02-03", trough_date: "2026-04-08", recovered_date: null, value_usd: "-1842.10", limit_pct: "15", over_limit: true };
+  const body = { evaluable: true, window: { from: "2025-12-26", to: "2026-12-23" }, index: "VOO", assets: { AAA: asset, BBB: asset }, correlation_matrix: {}, average_pairwise_correlation: null, warnings: [], disclaimer: "Métricas históricas.", provenance: [], fx: null,
+    portfolio: { annualized_volatility: "0.23", observations: 250, from: "2025-12-26", to: "2026-12-23", covered_share_of_invested: "1", diversification_benefit: "0.2", beta: "1.1", daily_losses: null, worst_fall: fall, risk_shares: { AAA: "1.05", BBB: "-0.05" } } };
+  await page.route("**/api/v1/portfolio/risk*", (route) => route.fulfill({ json: body }));
+  await page.goto("/inteligencia");
+  await page.getByRole("tab", { name: "Riesgo histórico" }).click();
+  const stat = page.locator(".stat").filter({ hasText: "Mayor caída de tu cartera de hoy" });
+  await expect(stat).toContainText("-18.4%");
+  await expect(stat).toContainText("sin recuperar en la ventana");
+  await expect(page.getByText(/más que el 15.* que pusiste como tolerable/)).toBeVisible();
+  await expect(page.getByRole("row", { name: /^AAA/ }).first()).toContainText("105.0%");
+  await expect(page.getByRole("row", { name: /^BBB/ }).first()).toContainText("-5.0%");
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    if (process.env.VER) await page.screenshot({ path: `${process.env.VER}/caida${width}.png`, fullPage: true });
+  }
+  Object.assign(fall, { value: "-0.05", recovered_date: "2026-05-20", over_limit: false });
+  await page.getByRole("button", { name: "Recalcular" }).click();
+  await expect(stat).toContainText("recuperada el");
+  await expect(page.getByText(/no supera el 15/)).toBeVisible();
+});
+
+test("la caída máxima tolerable se guarda en la política", async ({ page }) => {
+  await page.goto("/inteligencia");
+  await page.getByLabel("Caída máxima tolerable (%)").fill("20");
+  const sent = page.waitForRequest((r) => r.url().includes("/portfolio/policies") && r.method() === "POST");
+  await page.getByRole("button", { name: "Guardar política" }).click();
+  expect(Number((await sent).postDataJSON().max_drawdown_pct)).toBe(20);
+  await expect(page.getByText("Política guardada.")).toBeVisible();
+});

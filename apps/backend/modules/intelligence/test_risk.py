@@ -127,6 +127,36 @@ def test_perdida_diaria_exige_cien_dias_y_nunca_es_negativa():
     assert sube["var_95"] == 0.0 and sube["expected_shortfall_95"] == 0.0
 
 
+def test_caida_de_la_cartera_con_un_ejemplo_calculado_a_mano():
+    # 1 → 1.10 → 0.88 (−20 %) → 1.10 (recupera) → 0.99 (−10 %) y sin cambios después.
+    r = [0.10, -0.20, 0.25, -0.10] + [0.0] * 60
+    fall = risk.analyze({"A": bars(r)}, {"A": 1.0})["portfolio"]["worst_fall"]
+    assert fall["value"] == pytest.approx(-0.20)
+    assert (fall["peak_date"], fall["trough_date"], fall["recovered_date"]) == tuple(
+        START + timedelta(days=d) for d in (1, 2, 3)
+    )
+
+
+def test_caida_desde_el_primer_dia_sin_recuperar_y_serie_que_solo_sube():
+    baja = risk.analyze({"A": bars([-0.5] + [0.0] * 70)}, {"A": 0.5, "CASH": 0.5})["portfolio"]["worst_fall"]
+    assert baja["value"] == pytest.approx(-0.25)  # la mitad es efectivo
+    assert baja["peak_date"] == START and baja["recovered_date"] is None
+    sube = risk.analyze({"A": bars([0.01] * 70)}, {"A": 1.0})["portfolio"]["worst_fall"]
+    assert sube == {"value": 0.0, "peak_date": None, "trough_date": None, "recovered_date": None}
+
+
+def test_parte_del_riesgo_suma_uno_y_no_es_el_peso():
+    rng = random.Random(9)
+    base = [rng.uniform(-0.02, 0.02) for _ in range(120)]
+    series = {"A": bars(base), "B": bars([3 * x for x in base]), "C": bars([-x for x in base])}
+    p = risk.analyze(series, {"A": 0.4, "B": 0.4, "C": 0.1, "CASH": 0.1})["portfolio"]["risk_shares"]
+    # Se mueven juntas: 0.4 + 1.2 − 0.1 = 1.5 veces la serie base.
+    assert sum(p.values()) == pytest.approx(1.0) and list(p) == ["B", "A", "C"]
+    assert p["B"] == pytest.approx(1.2 / 1.5, rel=1e-6) and p["C"] == pytest.approx(-0.1 / 1.5, rel=1e-6)
+    quieta = risk.analyze({"A": bars([0.0] * 80)}, {"A": 1.0})["portfolio"]
+    assert quieta["risk_shares"] is None
+
+
 def test_siempre_avisa_que_es_historico():
     assert "no son una predicción" in risk.analyze({"A": bars([0.01, -0.01] * 40)})["warnings"][0]
 
@@ -306,6 +336,21 @@ def test_api_riesgo_con_ventana_y_cobertura(held):
     assert d["portfolio"]["annualized_volatility"] is not None and "no predicen" in d["disclaimer"]
     assert d["correlation_matrix"]["AAA"]["BBB"] is not None and d["providers"] == ["YAHOO_UNOFFICIAL"]
     assert float(d["portfolio"]["covered_share_of_invested"]) == pytest.approx(1.0)
+
+
+def test_api_caida_contra_el_limite_de_la_politica(held):
+    user, ins = held
+    for i in ins.values():
+        load_closes(i, [0.0] * 40 + [-0.3] + [0.0] * 40)
+    c = client_for(user)
+    fall = c.get("/api/v1/portfolio/risk").json()["portfolio"]["worst_fall"]
+    assert float(fall["value"]) == pytest.approx(-0.2) and "limit_pct" not in fall  # un tercio es efectivo
+    assert float(fall["value_usd"]) == pytest.approx(-60, abs=0.01)
+    for limit, over in ((15, True), (25, False)):
+        r = c.post("/api/v1/portfolio/policies", {"max_drawdown_pct": limit}, format="json")
+        assert r.status_code == 201 and float(r.json()["max_drawdown_pct"]) == limit
+        fall = c.get("/api/v1/portfolio/risk").json()["portfolio"]["worst_fall"]
+        assert float(fall["limit_pct"]) == limit and fall["over_limit"] is over
 
 
 def test_api_beta_y_perdida_en_dinero(held):

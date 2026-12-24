@@ -142,6 +142,7 @@ def test_la_politica_mas_reciente_es_la_activa_y_se_conservan_las_anteriores(wor
 @pytest.mark.parametrize(
     "body",
     [{"objective": "xx"}, {"max_position_pct": 150}, {"max_position_pct": "abc"}, {"max_position_pct": "NaN"},
+     {"max_drawdown_pct": 101}, {"max_drawdown_pct": -5},
      {"max_class_pct": {"BONO": 10}}, {"max_class_pct": "no"}, {"target_weights": {"A": 60, "B": 50}},
      {"target_weights": {"A": -1}}, {"horizon_years": 0}, {"horizon_years": "x"}],
 )  # fmt: skip

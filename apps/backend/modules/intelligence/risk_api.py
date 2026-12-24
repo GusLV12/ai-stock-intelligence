@@ -14,6 +14,7 @@ from modules.valuations.fair_value import plain
 
 from . import risk
 from .holdings import load_holdings
+from .models import active_policy
 
 MIN_WINDOW, MAX_WINDOW, DEFAULT_WINDOW = 60, 1830, 365
 
@@ -87,6 +88,13 @@ def risk_report(user, window: int, account_ids=None) -> dict:
     if losses:  # en dinero, sobre el valor actual; las posiciones y el efectivo ya están en USD
         losses["var_95_usd"] = Decimal(repr(losses["var_95"])) * total
         losses["expected_shortfall_95_usd"] = Decimal(repr(losses["expected_shortfall_95"])) * total
+    portfolio = result.get("portfolio") or {}
+    if fall := portfolio.get("worst_fall"):
+        fall["value_usd"] = Decimal(repr(fall["value"])) * total
+        policy = active_policy(user) if account_ids is None else None  # el límite es de la cartera completa
+        if policy and policy.max_drawdown_pct is not None:
+            fall["limit_pct"] = policy.max_drawdown_pct
+            fall["over_limit"] = Decimal(repr(-fall["value"])) * 100 > policy.max_drawdown_pct
     if ambiguous:
         result["warnings"].append(
             "Símbolos ambiguos excluidos del riesgo: " + ", ".join(sorted(ambiguous)) + "."
