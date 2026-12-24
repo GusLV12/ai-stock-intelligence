@@ -36,7 +36,7 @@ export default defineConfig({
     { name: "setup", testMatch: /setup\.mjs/ },
     {
       name: "app",
-      testMatch: /(portfolio|portfolio_flow|portfolio_history|statement_cash|quant|paper|liquidity|screener|sales|technical|fair_value|intelligence|menu|calculators|sheet|settings|assistant)\.spec\.mjs/,
+      testMatch: /(portfolio|portfolio_flow|portfolio_history|statement_cash|quant|paper|liquidity|screener|sales|technical|fair_value|intelligence|menu|calculators|sheet|report|settings|assistant)\.spec\.mjs/,
       dependencies: ["setup"],
       use: { storageState: STATE },
     },

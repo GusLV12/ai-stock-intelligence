@@ -166,7 +166,7 @@ export default function Shell({ children }) {
   const [openAt, setOpenAt] = useState(null);
   const open = openAt === pathname;
   if (pathname === "/login") return children;
-  const current = GROUPS.flat().find(([href]) => isActive(pathname, href))?.[1] ?? (pathname.startsWith("/accion/") ? "Ficha" : "");
+  const current = GROUPS.flat().find(([href]) => isActive(pathname, href))?.[1] ?? (pathname.startsWith("/accion/") ? "Ficha" : pathname === "/informe" ? "Informe" : "");
 
   return (
     <div className="shell">

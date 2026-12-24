@@ -500,6 +500,8 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 
 .portfolio-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .portfolio-tabs button { min-height: 44px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; white-space: nowrap; }
+.portfolio-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; color: var(--muted); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.portfolio-tabs a:hover { color: var(--fg); }
 .portfolio-tabs button:hover:not(:disabled) { color: var(--fg); filter: none; }
 .portfolio-tabs button[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--accent-fg); }
 .portfolio-import { border: 1px solid var(--line); background: var(--card); border-radius: var(--radius); padding: 18px; }

@@ -1,0 +1,50 @@
+import { expect, test } from "@playwright/test";
+import { login, watchErrors } from "./helpers.mjs";
+
+const SECTIONS = ["Resumen", "Rendimiento de tus acciones", "Posiciones", "Exposición", "Riesgo del último año", "Valuaciones guardadas", "Fuentes y límites"];
+
+test("informe: todas las secciones y un PDF en carta vertical, legible con el tema oscuro", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.getByRole("link", { name: "Informe en PDF" }).click();
+  await expect(page.getByRole("heading", { name: "Informe de cartera", level: 1 })).toBeVisible();
+  for (const name of SECTIONS) await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  const positions = page.getByRole("table", { name: "Posiciones" });
+  expect(await positions.getByRole("row").count()).toBeGreaterThan(1);
+  await expect(page.getByText(/^No disponible:/)).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
+  // El navegador propone el título como nombre del archivo; después vuelve el normal.
+  const before = await page.title();
+  await page.evaluate(() => { window.print = () => { window.printedAs = document.title; }; });
+  await page.getByRole("button", { name: "Guardar como PDF" }).click();
+  expect(await page.evaluate(() => window.printedAs)).toMatch(/^Informe de cartera \d{4}-\d{2}-\d{2}$/);
+  expect(await page.title()).toBe(before);
+
+  await page.emulateMedia({ media: "print", colorScheme: "dark" });
+  await expect(page.getByRole("button", { name: "Guardar como PDF" })).toBeHidden();
+  await expect(page.locator(".sidebar")).toBeHidden();
+  const color = await positions.getByRole("cell").first().evaluate((el) => getComputedStyle(el).color);
+  expect(Math.max(...color.match(/\d+/g).slice(0, 3).map(Number))).toBeLessThan(120); // texto oscuro sobre papel blanco
+  const pdf = await page.pdf({ preferCSSPageSize: true, path: process.env.VER ? `${process.env.VER}/informe.pdf` : undefined });
+  expect(pdf.toString("latin1")).toMatch(/\/MediaBox \[0 0 612 792\]/);
+  expect(errors).toEqual([]);
+});
+
+test("informe: una sección que falla lo dice y no oculta las demás", async ({ page }) => {
+  await page.route("**/api/v1/portfolio/risk*", (route) => route.fulfill({ status: 500, json: { detail: "Falla de prueba." } }));
+  await page.route("**/api/v1/valuations/fair-value", (route) => route.fulfill({ json: [
+    { id: 3, instrument: 1, ticker: "AAA", label: "nueva", evaluable: true, central_value: "120.5", market_price: "100", margin_of_safety_base: "0.170124", created_at: "2026-12-01T18:00:00Z" },
+    { id: 2, instrument: 1, ticker: "AAA", label: "vieja", evaluable: true, central_value: "99.99", market_price: "100", margin_of_safety_base: "0", created_at: "2026-11-01T18:00:00Z" },
+    { id: 1, instrument: null, ticker: null, label: "Mi idea", evaluable: false, central_value: null, market_price: null, margin_of_safety_base: null, created_at: "2026-10-01T18:00:00Z" },
+  ] }));
+  await page.goto("/informe");
+  await expect(page.getByText("No disponible: Falla de prueba.")).toBeVisible();
+  const table = page.getByRole("table", { name: "Última valuación de cada emisora" });
+  await expect(table.getByRole("row", { name: /^AAA/ })).toHaveCount(1);
+  await expect(table.getByRole("row", { name: /^AAA/ })).toContainText("120.50");
+  await expect(table.getByRole("row", { name: /^Mi idea/ })).toContainText("No evaluable");
+  await expect(page.getByRole("table", { name: "Posiciones" })).toBeVisible();
+});

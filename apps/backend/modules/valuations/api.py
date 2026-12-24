@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modules.core.requests import as_id
-from modules.instruments.models import Instrument
+from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.technical.quotes import latest_quote
 
 from . import engine
@@ -96,7 +96,13 @@ class FairValuePreviewView(APIView):
 
 class FairValueView(APIView):
     def get(self, request):
-        return Response([_summary(v) for v in Valuation.objects.filter(user=request.user)[:100]])
+        rows = list(Valuation.objects.filter(user=request.user)[:100])
+        tickers = dict(
+            InstrumentIdentifier.objects.filter(
+                kind="TICKER", instrument_id__in={v.instrument_id for v in rows if v.instrument_id}
+            ).values_list("instrument_id", "value")
+        )
+        return Response([{**_summary(v), "ticker": tickers.get(v.instrument_id)} for v in rows])
 
     def post(self, request):
         data, instrument, output = _calculate_fair_value(request)

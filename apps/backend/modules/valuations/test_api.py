@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import ProtectedError
 from rest_framework.test import APIClient
 
-from modules.instruments.models import Instrument
+from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.pricing.services import record_price
 
 from .models import Valuation
@@ -44,12 +44,14 @@ def test_fair_value_se_guarda_como_instantanea_y_se_recupera(client):
 
 def test_usa_el_precio_observado_del_instrumento_con_su_procedencia(client):
     ins = Instrument.objects.create(asset_class="STOCK", name="AAA", quantity_scale=8)
+    InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value="AAA")
     record_price(ins, D(80), "MANUAL", datetime(2026, 11, 13, tzinfo=UTC))
     r = post(client, "fair-value", {"instrument": ins.id, "dcf": DCF})
     assert r.status_code == 201, r.content
     d = r.json()
     assert d["market_price"] == "80.000000" and d["price_source"]["provider"] == "MANUAL"
     assert Valuation.objects.get().instrument_id == ins.id
+    assert client.get("/api/v1/valuations/fair-value").json()[0]["ticker"] == "AAA"
 
 
 def test_instrumento_sin_precio_ni_market_price_da_400(client):

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, ApiError, fmtAge, fmtDate, fmtDateTime, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
@@ -351,6 +352,7 @@ export default function Dashboard() {
       <nav className="portfolio-tabs" aria-label="Secciones del portafolio">
         <button type="button" aria-pressed={view === "posiciones"} onClick={() => setView("posiciones")}>Posiciones</button>
         <button type="button" aria-pressed={view === "gbm"} onClick={() => setView("gbm")}>Importar y exportar GBM</button>
+        <Link href="/informe">Informe en PDF</Link>
       </nav>
 
       {notice && <p role="alert" className="notice warn">{notice}</p>}
