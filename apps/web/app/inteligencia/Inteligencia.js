@@ -36,6 +36,12 @@ const pct = (v, d = 1) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)}%
 const pctRaw = (v, d = 2) => (v == null ? "—" : `${Number(v).toFixed(d)}%`);
 const usd = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { style: "currency", currency: "USD" }));
 
+function reconciliationNote({ comparable, difference, reason }) {
+  if (reason) return reason;
+  if (!comparable) return "no comparable (monedas mixtas o posiciones fuera)";
+  return Number(difference) === 0 ? "coincide con el portafolio" : "no coincide con el portafolio";
+}
+
 function parsePairs(value) {
   const parsed = {};
   for (const part of String(value || "").split(",").map((x) => x.trim()).filter(Boolean)) {
@@ -177,7 +183,7 @@ function Exposure() {
         <Stat label="Valor total" value={usd(d.total_value_usd)} sub="incluye efectivo" />
         <Stat label="Posición mayor" value={`${holdingName(d.positions.find((p) => p.ticker === c.largest.ticker) ?? c.largest)} ${pct(c.largest.weight)}`} sub={`Top 3: ${pct(c.top3_weight)} · Top 5: ${pct(c.top5_weight)}`} />
         <Stat label="Posiciones efectivas" value={Number(c.effective_positions).toFixed(1)} sub={`de ${c.position_count} · HHI ${Number(c.hhi).toFixed(3)}`} />
-        <Stat label="Conciliación" value={d.reconciliation.difference ? `Dif. ${usd(d.reconciliation.difference)}` : "—"} sub={d.reconciliation.comparable ? "coincide con el dashboard" : "no comparable (monedas mixtas o posiciones fuera)"} />
+        <Stat label="Conciliación" value={d.reconciliation.difference ? `Dif. ${usd(d.reconciliation.difference)}` : "—"} sub={reconciliationNote(d.reconciliation)} />
       </div>
       {d.breaches.length > 0 && (
         <div className="card">

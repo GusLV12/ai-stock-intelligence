@@ -101,7 +101,7 @@ class ExposureView(APIView):
             result["reconciliation"].update(
                 {
                     "comparable": False,
-                    "reason": "Las posiciones GBM provienen del reporte; el libro contable es otra fuente.",
+                    "reason": "Las posiciones salen de tu reporte de GBM, no del libro.",
                 }
             )
         elif result["evaluable"]:

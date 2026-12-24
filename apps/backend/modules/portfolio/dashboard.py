@@ -231,6 +231,10 @@ def build_dashboard(user, account_ids=None) -> dict:
         "oldest_age_hours": _age_hours(now, min(p.observed_at for p in observed)) if observed else None,
         "note": "Precios de reportes u observaciones registradas; no son tiempo real.",
     }
+    has_opening = Transaction.objects.filter(
+        account__in=accounts, origin="OPENING", status="CONFIRMED"
+    ).exists()
+    opening_note = "Costos de apertura aproximados (promedio de GBM a centavos). " if has_opening else ""
     return {
         "prices": prices,
         "fx": fx_block,
@@ -240,8 +244,8 @@ def build_dashboard(user, account_ids=None) -> dict:
         "positions": positions,
         "unpriced_positions": sum(1 for r in rows if r["market_value"] is None),
         "disclaimer": (
-            "Resultados contables en moneda original. Costos de apertura aproximados (promedio de GBM "
-            "a centavos). No es ganancia fiscal ni asesoría de inversión."
+            f"Resultados contables en moneda original. {opening_note}"
+            "No es ganancia fiscal ni asesoría de inversión."
         ),
     }
 

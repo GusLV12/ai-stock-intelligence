@@ -180,8 +180,12 @@ def test_xirr_no_evaluable_con_saldo_de_apertura(ctx):
     aaa = make_stock("AAA")
     record_buy(account=acc, instrument=aaa, quantity=D(1), price=D(100), executed_at=T0, origin="OPENING")
     record_price(aaa, D(110), "MANUAL", REPORT)
-    perf = client.get("/api/v1/portfolio/dashboard").json()["performance"]["USD"]
+    data = client.get("/api/v1/portfolio/dashboard").json()
+    perf = data["performance"]["USD"]
     assert perf["xirr_pct"] is None and "apertura" in perf["reason"]
+    assert "Costos de apertura" in data["disclaimer"]
+    acc.transactions.update(status="REVERSED")  # revertido: la nota ya no aplica
+    assert "apertura" not in client.get("/api/v1/portfolio/dashboard").json()["disclaimer"]
 
 
 def test_dashboard_avisa_cuando_usa_una_fuente_de_respaldo(ctx):

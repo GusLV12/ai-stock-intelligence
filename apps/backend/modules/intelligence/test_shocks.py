@@ -197,6 +197,10 @@ def test_las_posiciones_usan_el_precio_posterior_al_reporte_como_el_portafolio(w
     record_price(ins, D(110), "MANUAL", NOW + timedelta(seconds=2))
     aaa = next(h for h in H(world) if h.ticker == "AAA")
     assert (aaa.price, aaa.value_base, aaa.price_provider) == (D(110), D(660), "MANUAL")
+    client = APIClient()
+    client.force_authenticate(world)
+    rec = client.get("/api/v1/portfolio/exposure").json()["reconciliation"]
+    assert rec["comparable"] is False and "reporte de GBM" in rec["reason"]
 
 
 def test_el_tipo_de_cambio_no_cambia_en_pesos_lo_que_ya_esta_en_pesos(world):
