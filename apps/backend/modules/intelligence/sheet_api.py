@@ -18,6 +18,7 @@ from modules.valuations.fair_value import plain
 from modules.valuations.models import Valuation
 
 from .models import InvestmentThesis
+from .performance import performance
 from .thesis_api import _summary as thesis_summary
 
 MAX_ROWS = 100
@@ -116,6 +117,7 @@ class SheetView(APIView):
                     "position": _position(request.user, ticker),
                     "movements": movements[:MAX_ROWS],
                     "movements_total": len(movements),
+                    "performance": performance(instrument, ticker),
                     "multiples": for_instrument(instrument, ticker),
                     "comparables": comparables(instrument, ticker),
                     "valuations": [

@@ -10,7 +10,7 @@ test("desde el portafolio se abre la ficha de una acción", async ({ page }) => 
   // El servidor de desarrollo compila la ficha la primera vez que se abre: con la PC ocupada pasa de 5 s.
   await expect(page).toHaveURL(new RegExp(`/accion/${ticker}$`), { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(ticker);
-  for (const name of ["Tu posición", "Precio y señales", "Múltiplos", "Valuaciones y tesis", "Tus movimientos"]) {
+  for (const name of ["Tu posición", "Precio y señales", "Rendimiento", "Múltiplos", "Valuaciones y tesis", "Tus movimientos"]) {
     await expect(page.getByRole("heading", { name })).toBeVisible();
   }
   await expect(page.getByRole("img", { name: "Precio de cierre del último año" })).toBeVisible();
@@ -42,4 +42,27 @@ test("los comparables muestran las emisoras del mismo giro y la mediana", async 
   await page.setViewportSize({ width: 375, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test("el rendimiento separa precio, dividendos y S&P 500", async ({ page }) => {
+  await page.route("**/api/v1/research/sheet?*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.performance = { reason: null, as_of: "2026-12-18", since: "2023-10-02", provider: "YAHOO_UNOFFICIAL", index: "VOO", missing: ["5 años"], rows: [
+      { label: "1 mes", from: "2026-11-18", price_pct: "-4.10", total_pct: "-3.60", annual_pct: null, index_pct: "1.20" },
+      { label: "3 años", from: "2023-12-18", price_pct: "30.00", total_pct: "42.10", annual_pct: "12.43", index_pct: null }] };
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/accion/AAA");
+  const section = page.getByRole("region", { name: "Rendimiento" });
+  await expect(section.getByRole("row", { name: /3 años/ })).toContainText("12.43");
+  await expect(section.getByRole("row", { name: /1 mes/ })).toContainText("—");
+  await expect(section).toContainText("Sin historial suficiente para: 5 años");
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await section.scrollIntoViewIfNeeded();
+    await expect(section.getByRole("columnheader", { name: "Con dividendos" })).toBeInViewport({ ratio: 0.99 });
+    if (process.env.VER) await section.screenshot({ path: `${process.env.VER}/rend${width}.png` });
+  }
 });

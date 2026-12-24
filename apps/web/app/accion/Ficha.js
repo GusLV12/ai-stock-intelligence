@@ -57,6 +57,20 @@ function History({ ticker, instrumentId }) {
   </section>;
 }
 
+function Performance({ data }) {
+  const cell = (value, extra) => <td className={`num ${signClass(value)}`}>{value == null ? "—" : <Value>{fmtSigned(value, "%")}</Value>}{extra}</td>;
+  return <section className="card data-table" aria-labelledby="sheet-performance">
+    <h2 id="sheet-performance">Rendimiento</h2>
+    {data.reason ? <p className="muted">{data.reason}</p> : <>
+      <div className="tablewrap"><table><caption className="sr">Rendimiento por periodo, con y sin dividendos</caption>
+        <thead><tr><th scope="col">Periodo</th><th scope="col" className="num col-wide">Solo precio</th><th scope="col" className="num">Con dividendos</th><th scope="col" className="num">Por año</th>{data.index && <th scope="col" className="num">S&P 500<span className="col-wide"> ({data.index})</span></th>}</tr></thead>
+        <tbody>{data.rows.map((r) => <tr key={r.label}><th scope="row">{r.label}<small className="src">desde el {fmtDay(r.from)}</small></th><td className={`num col-wide ${signClass(r.price_pct)}`}><Value>{fmtSigned(r.price_pct, "%")}</Value></td>{cell(r.total_pct, <small className="src col-narrow">Solo precio {fmtSigned(r.price_pct, "%")}</small>)}{cell(r.annual_pct)}{data.index && cell(r.index_pct)}</tr>)}</tbody>
+      </table></div>
+      {data.missing.length > 0 && <p className="muted small">Sin historial suficiente para: {data.missing.join(", ")}. Hay cierres desde el {fmtDay(data.since)}.</p>}
+      <p className="muted small">Hasta el {fmtDay(data.as_of)}, con cierres de {providerLabel(data.provider)}. «Con dividendos» los reinvierte el día ex-dividendo, antes de impuestos{data.index ? `; el S&P 500 se mide con ${data.index} y también los incluye` : ""}. «Por año» solo aparece en periodos de más de uno. Es lo que hizo la acción, no tu ganancia, y no predice lo que hará.</p></>}
+  </section>;
+}
+
 function Comparables({ ticker, own, data }) {
   const usable = data.rows.filter((r) => !r.reason);
   const missing = data.rows.filter((r) => r.reason);
@@ -117,6 +131,8 @@ export default function Ficha({ ticker }) {
     </section>
 
     <History ticker={d.ticker} instrumentId={d.instrument_id} />
+
+    <Performance data={d.performance} />
 
     <section className="card" aria-labelledby="sheet-multiples">
       <h2 id="sheet-multiples">Múltiplos</h2>
