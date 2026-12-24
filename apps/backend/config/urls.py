@@ -17,6 +17,7 @@ from modules.core.settings_api import CloseOtherSessionsView, PreferencesView, S
 from modules.fundamentals.api import ImportView as FundamentalsImportView
 from modules.fundamentals.api import InstrumentFinancialsView
 from modules.fundamentals.multiples_api import MultiplesRefreshView, MultiplesView
+from modules.fundamentals.saved_screens import SavedScreenDetailView, SavedScreensView
 from modules.fundamentals.screener_api import RunDetailView, RunListView, RunScreenView
 from modules.imports.anchor_api import StatementHistoryView
 from modules.imports.api import (
@@ -194,6 +195,8 @@ urlpatterns = [
     path("api/v1/portfolio/fund-compositions", FundCompositionView.as_view(), name="fund-compositions"),
     path("api/v1/research/sheet", SheetView.as_view(), name="sheet"),
     path("api/v1/screeners/fair-value", RunScreenView.as_view(), name="screener-run"),
+    path("api/v1/screeners/saved", SavedScreensView.as_view(), name="screener-saved"),
+    path("api/v1/screeners/saved/<int:pk>", SavedScreenDetailView.as_view(), name="screener-saved-detail"),
     path("api/v1/screeners/runs", RunListView.as_view(), name="screener-runs"),
     path("api/v1/screeners/runs/<int:pk>", RunDetailView.as_view(), name="screener-run-detail"),
     path("api/v1/fundamentals/import", FundamentalsImportView.as_view(), name="fundamentals-import"),

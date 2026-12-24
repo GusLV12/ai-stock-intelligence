@@ -14,6 +14,10 @@
 .screener-filters legend { padding: 0; margin-bottom: 14px; font-size: 1.05rem; }
 .screener-filters .field input { width: 100%; }
 .screener-filters button[type="submit"] { width: 100%; align-self: stretch; }
+.screener-saved ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.screener-saved li { display: flex; gap: 6px; }
+.screener-saved li button:first-child { flex: 1; min-width: 0; text-align: left; justify-content: flex-start; overflow-wrap: anywhere; white-space: normal; }
+.screener-saved p { margin: 0; }
 .screener-main { min-width: 0; }
 .screener-initial { min-height: 180px; }
 .screener-results { min-width: 0; }

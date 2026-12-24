@@ -18,3 +18,15 @@ class ScreenRun(models.Model):
 
     def delete(self, *args, **kwargs):
         raise models.ProtectedError("Las corridas del screener son instantáneas inmutables.", {self})
+
+
+class SavedScreen(models.Model):
+    """Filtros con nombre para repetir una búsqueda. No guarda resultados: eso es `ScreenRun`."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_screens")
+    name = models.CharField(max_length=60)
+    params = models.JSONField()
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [models.UniqueConstraint(fields=["user", "name"], name="saved_screen_unique_name")]

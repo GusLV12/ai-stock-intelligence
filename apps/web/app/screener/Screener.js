@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, apiDownloadGet, apiUpload, ApiError, numText as num, pctToDecimal as pct } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import ResultGuide from "../lib/ResultGuide";
+import SavedFilters from "./SavedFilters";
 import "./screener.css";
 
 const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toFixed(1)}%`);
@@ -70,6 +71,7 @@ export default function Screener() {
   const [state, setState] = useState({ status: "idle" });
   const [showAll, setShowAll] = useState(false);
   const [upload, setUpload] = useState({ status: "idle" });
+  const filters = useRef(null);
 
   function onAuthError(err) {
     if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
@@ -155,7 +157,8 @@ export default function Screener() {
         {upload.status === "error" && <p role="alert" className="error">{upload.message}</p>}
       </section>
 
-      <form className="screener-filters form" onSubmit={onRun}>
+      <form className="screener-filters form" ref={filters} onSubmit={onRun}>
+        <SavedFilters formRef={filters} readParams={payload} onAuthError={onAuthError} />
         <fieldset>
           <legend>Filtros (todos opcionales)</legend>
           <label className="field"><span>F-Score mínimo (0–9)</span><input name="min_fscore" placeholder="7" /></label>

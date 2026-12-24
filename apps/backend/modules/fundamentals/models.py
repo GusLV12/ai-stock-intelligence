@@ -62,4 +62,4 @@ class FinancialYear(models.Model):
         )
 
 
-from .screen_models import ScreenRun  # noqa: F401  (registra el modelo en la app)
+from .screen_models import SavedScreen, ScreenRun  # noqa: F401  (registra los modelos en la app)

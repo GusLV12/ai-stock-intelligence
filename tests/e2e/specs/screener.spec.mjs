@@ -54,3 +54,38 @@ test("un F-Score mínimo mal escrito se avisa y no se ignora", async ({ page }) 
   }
   await expect(page.getByRole("heading", { name: "Resultados del screener" })).toHaveCount(0);
 });
+
+test("guardar, recuperar, reemplazar y borrar filtros del screener", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/screener");
+  const name = page.getByLabel(/Nombre para guardar estos filtros/);
+  const margin = page.getByLabel(/Margen de seguridad mínimo/);
+  const fcf = page.getByLabel("Exigir flujo de caja libre positivo");
+  await expect(page.getByRole("button", { name: "Guardar filtros" })).toBeDisabled();
+  await margin.fill("7");
+  await fcf.check();
+  await name.fill("Calidad con un margen de seguridad razonable para revisar");
+  await name.press("Enter"); // guarda, no ejecuta
+  await expect(page.getByText(/se guardó/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resultados" })).toHaveCount(0);
+
+  await page.reload();
+  const saved = page.getByRole("button", { name: /^Calidad con un margen/ });
+  await saved.click();
+  await expect(margin).toHaveValue("7");
+  await expect(fcf).toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  if (process.env.VER) await page.screenshot({ path: `${process.env.VER}/scr390.png`, fullPage: true });
+
+  await margin.fill("12.5");
+  await name.fill("CALIDAD con un margen de seguridad razonable para revisar");
+  await page.getByRole("button", { name: "Guardar filtros" }).click();
+  await expect(page.getByText(/se actualizó/)).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  if (process.env.VER) await page.screenshot({ path: `${process.env.VER}/scr1280.png` });
+  await page.getByRole("button", { name: /^Borrar CALIDAD/ }).click();
+  await expect(page.getByText(/se borró/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Borrar/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
