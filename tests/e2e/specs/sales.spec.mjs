@@ -8,6 +8,8 @@ test("desglose por venta accesible y exportación del ejercicio", async ({ page 
   await page.getByLabel("Ejercicio (hora de México)").selectOption("2026");
   const aaa = page.getByRole("button", { name: /Ver detalle de AAA/ });
   await expect(aaa).toBeVisible();
+  await page.getByLabel("Ejercicio (hora de México)").selectOption("2026"); // elegir el mismo no debe borrar los datos
+  await expect(aaa).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("ventas-escritorio.png"), fullPage: true });
   await aaa.focus(); await page.keyboard.press("Enter");

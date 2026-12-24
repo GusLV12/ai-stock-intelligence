@@ -128,7 +128,10 @@ export default function Ventas() {
     } catch (error) { setFxMessage(error.message); }
     setFetching(false);
   }
-  function resetFilter(setter, value) { setSelected(null); setFxMessage(""); setState({ status: "loading" }); setter(value); }
+  function resetFilter(setter, value, current) {
+    if (value === current) return; // sin cambio no se vuelve a pedir nada: se quedaría en «Cargando…»
+    setSelected(null); setFxMessage(""); setState({ status: "loading" }); setter(value);
+  }
   const closeDetail = useCallback(() => { setSelected(null); triggerRef.current?.focus(); }, []);
   async function download(ext) {
     setExportError("");
@@ -158,8 +161,8 @@ export default function Ventas() {
     <section className="card sales-accountant" aria-labelledby="accountant-title"><div className="sales-section-head"><div><h2 id="accountant-title">Resumen para tu contador</h2>
       <p className="muted small">Un Excel con todos los ejercicios y todas las cuentas: ventas, compras de cada venta, dividendos y dudas por resolver. Incluye todas tus ventas; no lleva tu nombre ni el de tus cuentas.</p></div>
       <button type="button" className="ghost" onClick={downloadForAccountant} disabled={preparing}><Icon name="download" /> {preparing ? "Preparando…" : "Descargar resumen"}</button></div></section>
-    <div className="sales-filters"><label>Cuenta <select value={account} onChange={(e) => resetFilter(setAccount, e.target.value)}><option value="">Todas las cuentas</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-      <label>Ejercicio (hora de México) <select value={year} onChange={(e) => resetFilter(setYear, Number(e.target.value))}>{YEARS.map((y) => <option key={y}>{y}</option>)}</select></label></div>
+    <div className="sales-filters"><label>Cuenta <select value={account} onChange={(e) => resetFilter(setAccount, e.target.value, account)}><option value="">Todas las cuentas</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+      <label>Ejercicio (hora de México) <select value={year} onChange={(e) => resetFilter(setYear, Number(e.target.value), year)}>{YEARS.map((y) => <option key={y}>{y}</option>)}</select></label></div>
     {accountsError && <p role="alert" className="notice warn">No se pudieron cargar las cuentas: {accountsError}</p>}
     {exportError && <p role="alert" className="notice warn">No se pudo exportar: {exportError}</p>}
     <div id="sales-import-region">{importing && <SalesImport accounts={accounts} initialAccount={account} onClose={() => setImporting(false)} onConfirmed={() => { setSelected(null); setRevision((x) => x + 1); }} />}</div>
