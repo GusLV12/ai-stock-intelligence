@@ -112,7 +112,7 @@ test("el tema elegido se conserva al recargar y no depende del sistema", async (
   await expect(page.getByRole("button", { name: "Tema: oscuro" })).toBeVisible();
   expect(await background()).toBe(dark);
   await page.getByRole("button", { name: "Tema: oscuro" }).click();
-  expect(await background()).toBe(light);
+  await expect.poll(background).toBe(light);
   expect(errors).toEqual([]);
 });
 
