@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { apiUpload, fmtDay, plural } from "../lib/api";
+import Icon from "../lib/Icon";
 
 const pct = (v) => `${(Number(v) * 100).toFixed(2)}%`;
 const part = (v) => (Number(v) > 0 ? pct(v) : "—");
@@ -67,7 +68,7 @@ export default function FundComposition({ data, guard, onSaved }) {
             <label className="field"><span>Archivo (CSV o Excel)</span><input type="file" name="file" accept=".csv,.xlsx" required />
               <small className="muted">Descárgalo de la página de la emisora del fondo. Debe traer símbolo y peso.</small></label>
           </fieldset>
-          <button type="submit" disabled={state.status === "loading"}>{state.status === "loading" ? "Leyendo…" : "Cargar composición"}</button>
+          <button type="submit" disabled={state.status === "loading"}><Icon name="upload" /> {state.status === "loading" ? "Leyendo…" : "Cargar composición"}</button>
         </form>
       </details>
       {(state.status === "ok" || state.status === "error") && <p role={state.status === "error" ? "alert" : "status"} className={state.status === "error" ? "error" : undefined}>{state.message}</p>}

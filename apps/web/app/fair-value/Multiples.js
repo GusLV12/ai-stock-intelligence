@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, fmtDay, fmtNumber } from "../lib/api";
+import { api, fmtDay, fmtMoney, fmtNumber } from "../lib/api";
 
 const COLUMNS = [["pe", "P/E"], ["ps", "P/S"], ["p_fcf", "P/FCF"], ["p_b", "P/B"], ["ev_ebitda", "EV/EBITDA"], ["net_margin", "Margen neto %"], ["roe", "ROE %"], ["net_debt_ebitda", "Deuda neta/EBITDA"]];
 
@@ -57,7 +57,7 @@ export default function Multiples() {
             <tbody>{ready.map((r) => (
               <tr key={r.instrument_id}>
                 <th scope="row">{r.ticker}</th>
-                <td className="num" title={`${r.price_provider} · ${fmtDay(r.price_date)}`}>{fmtNumber(r.price)}</td>
+                <td className="num" title={`${r.price_provider} · ${fmtDay(r.price_date)}`}>{fmtMoney(r.price, r.currency)}</td>
                 <td>{fmtDay(r.period_end)}{r.stale && <span className="muted small"> · atrasado</span>}</td>
                 {COLUMNS.map(([k]) => <td key={k} className="num">{r[k] == null ? "—" : fmtNumber(r[k])}</td>)}
               </tr>

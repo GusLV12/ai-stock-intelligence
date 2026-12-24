@@ -170,7 +170,7 @@ function Detail({ id, onVerified }) {
             <tbody>
               {Object.entries(r.models).map(([k, m]) => (
                 <tr key={k}>
-                  <td>{m.label}{k === r.candidate ? " ★" : ""}</td>
+                  <td>{m.label}{k === r.candidate && <> <Icon name="star" size={13} filled /><span className="sr"> (candidato)</span></>}</td>
                   {m.test ? (
                     <>
                       <td className="num">{ic(m.valid.rank_ic.mean)}</td><td className="num">{ic(m.test.rank_ic.mean)}</td>
@@ -294,7 +294,7 @@ export default function QuantLab() {
       {small && <p className="notice warn">Con {overview.universe.length} emisoras el laboratorio solo puede decir «datos insuficientes»: se necesitan al menos {overview.criteria.min_universe} emisoras para evaluar.</p>}
       <div className="quant-workspace">
         <section className="card quant-config" aria-label="Nuevo experimento">
-          <div className="quant-panel-title"><span className="quant-symbol"><Icon name="flask" size={18} /></span><div><h2>Nuevo experimento</h2><p className="muted small">Define el horizonte, la evaluación y los modelos.</p></div></div>
+          <div className="quant-panel-title"><span className="quant-symbol"><Icon name="quant" size={18} /></span><div><h2>Nuevo experimento</h2><p className="muted small">Define el horizonte, la evaluación y los modelos.</p></div></div>
           <form onSubmit={run} className="quant-form">
             <label className="quant-field"><span><strong>Horizonte</strong><small>Sesiones para medir el retorno posterior.</small></span><select value={horizon} onChange={(e) => setHorizon(Number(e.target.value))}>{(overview?.horizons ?? [5, 20]).map((h) => (<option key={h} value={h}>{h} sesiones</option>))}</select></label>
             <label className="quant-field"><span><strong>Bloques walk-forward</strong><small>Periodos consecutivos de evaluación.</small></span><input type="number" min="1" max={overview?.max_folds ?? 8} value={folds} onChange={(e) => setFolds(e.target.value)} /></label>

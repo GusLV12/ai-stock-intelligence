@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaSeries, BarSeries, CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, LineSeries } from "lightweight-charts";
-import { api, ApiError, fmtAge, fmtDateTime, fmtDay, fmtPrice, fmtQty, numText as num, plural, providerLabel } from "../lib/api";
+import { api, ApiError, fmtAge, fmtAmount, fmtDateTime, fmtDay, fmtExact, fmtPrice, fmtQty, fmtQuote, numText as num, plural, providerLabel } from "../lib/api";
 import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
@@ -14,7 +14,6 @@ import SymbolSearch from "./SymbolSearch";
 import Loading from "../lib/Loading";
 
 const TABS = [["daily", "Diario"], ["intraday", "Intradía"], ["plan", "Plan"], ["alerts", "Alertas"], ["liquidity", "Liquidez"]];
-const money = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { maximumFractionDigits: 4 }));
 // Mismos nombres que devuelve el análisis (modules/technical/signals.py).
 const SIGNALS = {
   breakout: "Ruptura de máximo",
@@ -592,7 +591,7 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
           </form>
         </details>
         {ownDrawings.length > 0 && <ul className="technical-drawing-list">{ownDrawings.map((drawing) => <li key={drawing.id}>
-          <button type="button" className="ghost" aria-pressed={selectedDrawing === drawing.id} onClick={() => setSelectedDrawing(drawing.id)}>{drawing.kind === "note" ? `Nota del ${fmtDay(drawing.points[0].time)}: ${drawing.text}` : drawing.kind === "text" ? `Texto del ${fmtDay(drawing.points[0].time)} en ${money(drawing.points[0].price)}: ${drawing.text}` : drawing.kind === "pattern" ? `Patrón ${PATTERNS[drawing.text]?.name ?? drawing.text}: del ${fmtDay(drawing.points[0].time)} al ${fmtDay(drawing.points[drawing.points.length - 1].time)}` : drawing.kind === "brush" ? `Pincel: trazo del ${fmtDay(drawing.points[0].time)} al ${fmtDay(drawing.points[drawing.points.length - 1].time)}` : `${DRAWING_NAMES[drawing.kind]}: ${drawing.points.map((p) => `${p.time} · ${money(p.price)}`).join(" → ")}`}</button>
+          <button type="button" className="ghost" aria-pressed={selectedDrawing === drawing.id} onClick={() => setSelectedDrawing(drawing.id)}>{drawing.kind === "note" ? `Nota del ${fmtDay(drawing.points[0].time)}: ${drawing.text}` : drawing.kind === "text" ? `Texto del ${fmtDay(drawing.points[0].time)} en ${fmtQuote(drawing.points[0].price, currency)}: ${drawing.text}` : drawing.kind === "pattern" ? `Patrón ${PATTERNS[drawing.text]?.name ?? drawing.text}: del ${fmtDay(drawing.points[0].time)} al ${fmtDay(drawing.points[drawing.points.length - 1].time)}` : drawing.kind === "brush" ? `Pincel: trazo del ${fmtDay(drawing.points[0].time)} al ${fmtDay(drawing.points[drawing.points.length - 1].time)}` : `${DRAWING_NAMES[drawing.kind]}: ${drawing.points.map((p) => `${p.time} · ${fmtQuote(p.price, currency)}`).join(" → ")}`}</button>
           {drawing.split_ratio && <small className="src">Precios ajustados por un split posterior</small>}
           <button type="button" className="ghost" aria-label={`Eliminar dibujo ${drawing.id}`} onClick={() => removeDrawing(drawing.id)}>Eliminar</button>
         </li>)}</ul>}
@@ -601,9 +600,9 @@ function Daily({ ticker, instrumentId, currency, symbols, refreshVersion }) {
       {d.plan_suggestion && (
         <section className="card example-plan"><h2>Aritmética de ejemplo</h2>
           <dl>
-            <div><dt>Entrada</dt><dd>{money(d.plan_suggestion.entry)}</dd></div>
-            <div><dt>Stop</dt><dd>{money(d.plan_suggestion.stop)}</dd></div>
-            <div><dt>Objetivo</dt><dd>{money(d.plan_suggestion.target)}</dd></div>
+            <div><dt>Entrada</dt><dd>{fmtQuote(d.plan_suggestion.entry, currency)}</dd></div>
+            <div><dt>Stop</dt><dd>{fmtQuote(d.plan_suggestion.stop, currency)}</dd></div>
+            <div><dt>Objetivo</dt><dd>{fmtQuote(d.plan_suggestion.target, currency)}</dd></div>
           </dl>
           <p className="muted small">{d.plan_suggestion.basis}</p></section>
       )}
@@ -668,10 +667,10 @@ function Intraday({ ticker, instrumentId }) {
           <PriceChart data={chartData} overlays={NO_LAYERS} panes={NO_LAYERS} height={420} />
           <ul className="intraday-key"><li><i className="key-vwap" />VWAP</li><li><i className="key-high" />Máximo de apertura</li><li><i className="key-low" />Mínimo de apertura</li></ul>
           <div className="stats">
-            <div className="card stat"><span className="label">Rango de apertura ({d.orb.or_minutes ?? 15} min)</span><strong>{fmtPrice(d.orb.range_low)} – {fmtPrice(d.orb.range_high)}</strong></div>
-            <div className="card stat"><span className="label">Ruptura alcista</span><strong>{d.orb.hit ? `${d.orb.hit.time} a ${fmtPrice(d.orb.hit.close)}` : "No"}</strong></div>
-            <div className="card stat"><span className="label">Ruptura bajista</span><strong>{d.orb.breakdown ? `${d.orb.breakdown.time} a ${fmtPrice(d.orb.breakdown.close)}` : "No"}</strong></div>
-            <div className="card stat"><span className="label">VWAP final</span><strong>{d.vwap.length ? fmtPrice(d.vwap[d.vwap.length - 1].value) : "—"}</strong></div>
+            <div className="card stat"><span className="label">Rango de apertura ({d.orb.or_minutes ?? 15} min)</span><strong>{fmtQuote(d.orb.range_low, d.currency)} – {fmtQuote(d.orb.range_high, d.currency)}</strong></div>
+            <div className="card stat"><span className="label">Ruptura alcista</span><strong>{d.orb.hit ? `${d.orb.hit.time} a ${fmtQuote(d.orb.hit.close, d.currency)}` : "No"}</strong></div>
+            <div className="card stat"><span className="label">Ruptura bajista</span><strong>{d.orb.breakdown ? `${d.orb.breakdown.time} a ${fmtQuote(d.orb.breakdown.close, d.currency)}` : "No"}</strong></div>
+            <div className="card stat"><span className="label">VWAP final</span><strong>{d.vwap.length ? fmtQuote(d.vwap[d.vwap.length - 1].value, d.currency) : "—"}</strong></div>
           </div>
           <p className="muted small">{d.orb.rule}</p>
           <Notes items={[d.note, `Limpieza de datos: ${Object.entries(d.hygiene).filter(([, v]) => v).map(([k, v]) => `${HYGIENE[k] ?? k} (${v})`).join(", ") || "nada que descartar"}.`]} />
@@ -735,8 +734,8 @@ function Plan() {
           <p className={`notice ${d.verdict === "BLOCK" ? "warn" : ""}`} role="status"><strong>{d.verdict === "PASS" ? "APROBADA" : "BLOQUEADA"}</strong> por tus límites. Es aritmética, no una orden.</p>
           <div className="stats">
             <div className="card stat"><span className="label">Títulos</span><strong>{Number(d.shares)}</strong><span className="sub">limitado por {d.limited_by}</span></div>
-            <div className="card stat"><span className="label">Valor de la posición</span><strong>{money(d.position_value)}</strong></div>
-            <div className="card stat"><span className="label">Riesgo total</span><strong>{money(d.risk_total)}</strong></div>
+            <div className="card stat"><span className="label">Valor de la posición</span><strong>{fmtAmount(d.position_value, "USD")}</strong></div>
+            <div className="card stat"><span className="label">Riesgo total</span><strong>{fmtAmount(d.risk_total, "USD")}</strong></div>
             <div className="card stat"><span className="label">Beneficio/riesgo bruto / neto</span><strong>{Number(d.reward_risk_gross).toFixed(2)} / {d.reward_risk_net == null ? "—" : Number(d.reward_risk_net).toFixed(2)}</strong></div>
           </div>
           <div className="card"><h2>Límites</h2>
@@ -825,11 +824,11 @@ function Alerts({ symbols }) {
               <tbody>
                 {list.map((a) => {
                   const t = a.triggered_detail;
-                  const detail = !a.triggered_at ? "" : t.price ? `${money(t.price)} (${providerLabel(t.provider)}, hace ${fmtAge(t.age_hours)}${t.stale ? ", dato viejo" : ""})${t.split_ratio ? `. Umbral ajustado por un split a ${money(t.threshold)}` : ""}${t.possible_split_since ? `. Difiere mucho del cierre del ${fmtDay(t.possible_split_since)}: revisa si hubo un split` : ""}` : t.rule;
+                  const detail = !a.triggered_at ? "" : t.price ? `${fmtQuote(t.price, a.currency)} (${providerLabel(t.provider)}, hace ${fmtAge(t.age_hours)}${t.stale ? ", dato viejo" : ""})${t.split_ratio ? `. Umbral ajustado por un split a ${fmtQuote(t.threshold, a.currency)}` : ""}${t.possible_split_since ? `. Difiere mucho del cierre del ${fmtDay(t.possible_split_since)}: revisa si hubo un split` : ""}` : t.rule;
                   return (
                     <tr key={a.id}>
                       <th scope="row">{a.ticker}</th>
-                      <td>{a.kind === "SIGNAL" ? `Señal: ${SIGNALS[a.signal_id] ?? a.signal_id}` : `Precio ${a.kind === "PRICE_ABOVE" ? "≥" : "≤"} ${money(a.threshold)}`}{a.current_threshold !== a.threshold && <small className="src">Tras un split equivale a {money(a.current_threshold)}</small>}{a.note && <small className="src">{a.note}</small>}{detail && <small className="src col-narrow">{detail}</small>}</td>
+                      <td>{a.kind === "SIGNAL" ? `Señal: ${SIGNALS[a.signal_id] ?? a.signal_id}` : `Precio ${a.kind === "PRICE_ABOVE" ? "≥" : "≤"} ${fmtQuote(a.threshold, a.currency)}`}{a.current_threshold !== a.threshold && <small className="src">Tras un split equivale a {fmtQuote(a.current_threshold, a.currency)}</small>}{a.note && <small className="src">{a.note}</small>}{detail && <small className="src col-narrow">{detail}</small>}</td>
                       <td><span className={`badge ${a.triggered_at ? "is-on" : ""}`}>{a.triggered_at ? "Disparada" : a.active ? "Activa" : "Cancelada"}</span></td>
                       <td className="col-wide">{detail}</td>
                       <td className="row-action">{a.active && <button type="button" className="quiet" aria-label={`Cancelar alerta de ${a.ticker}`} onClick={() => cancel(a.id)}>Cancelar</button>}</td>
@@ -903,8 +902,8 @@ function Liquidity({ ticker, instrumentId }) {
                     <tr key={r.ticker}>
                       <th scope="row">{r.ticker}</th>
                       <td className="liq-tier">{r.evaluable ? r.tier : <span className="muted">sin datos{r.reason && <small className="src">{r.reason}</small>}</span>}{r.evaluable && <small className="src col-narrow">spread <SpreadCell s={r.spread_estimate} /></small>}</td>
-                      <td className="num col-wide">{r.evaluable ? fmtInt(r.dollar_adv) : "—"}</td>
-                      <td className="num">{r.evaluable ? fmtPct(r.position?.share_of_adv) : "—"}{r.evaluable && <><small className="src col-narrow">{fmtInt(r.dollar_adv)} al día</small><small className="src col-narrow">{daysToTrade(r)} días</small></>}</td>
+                      <td className="num col-wide">{r.evaluable ? fmtExact(r.dollar_adv, "USD") : "—"}</td>
+                      <td className="num">{r.evaluable ? fmtPct(r.position?.share_of_adv) : "—"}{r.evaluable && <><small className="src col-narrow">{fmtExact(r.dollar_adv, "USD")} al día</small><small className="src col-narrow">{daysToTrade(r)} días</small></>}</td>
                       <td className="num col-wide">{r.evaluable ? daysToTrade(r) : "—"}</td>
                       <td className="col-wide">{r.evaluable ? <SpreadCell s={r.spread_estimate} /> : "—"}</td>
                     </tr>
@@ -928,7 +927,7 @@ function Liquidity({ ticker, instrumentId }) {
         {o && !o.evaluable && <p>{o.reason}</p>}
         {o && o.evaluable && (
           <ul className="pending-list">
-            <li>Volumen diario promedio: {fmtInt(o.adv_shares)} títulos ({fmtInt(o.dollar_adv)} USD) · liquidez {o.tier}.</li>
+            <li>Volumen diario promedio: {fmtInt(o.adv_shares)} títulos ({fmtExact(o.dollar_adv, "USD")} USD) · liquidez {o.tier}.</li>
             {o.position && <li>Esa cantidad es {fmtPct(o.position.share_of_adv)} del volumen diario (tamaño {o.position.size_flag}); tardarías ≈ {o.position.days_to_trade_at_participation} días con {Math.round(o.position.participation_assumed * 100)} % de participación.</li>}
             {o.position?.impact_sqrt_bps != null && <li>Impacto aproximado (raíz cuadrada, coeficiente 1): ≈ {o.position.impact_sqrt_bps} pb. Es un orden de magnitud, no una predicción de costo.</li>}
             <li>Spread: <SpreadCell s={o.spread_estimate} /> en {o.spread_estimate.window_days} días.</li>

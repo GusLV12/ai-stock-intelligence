@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, apiDownloadGet, apiUpload, ApiError, fmtDateTime, fmtQty, plural } from "./lib/api";
+import { api, apiDownloadGet, apiUpload, ApiError, fmtDateTime, fmtExact, fmtMoney, fmtQty, plural } from "./lib/api";
+import Icon from "./lib/Icon";
 import { MotionPanel } from "./lib/Motion";
 import DifferenceLink from "./DifferenceLink";
 import SyncPanel from "./SyncPanel";
@@ -174,7 +175,7 @@ export default function GbmImport({ onImported }) {
         <label>Fecha del reporte <span className="muted">(solo si el nombre no la incluye)</span>
           <input type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
-        <button type="submit" disabled={busy || !account || !file}>{busy ? "Procesando…" : "Cargar y comparar"}</button>
+        <button type="submit" disabled={busy || !account || !file}><Icon name="upload" /> {busy ? "Procesando…" : "Cargar y comparar"}</button>
       </form>
       {!accounts.length && !error && <p className="muted small">Necesitas una cuenta de GBM Trading USA para importar.</p>}
       {error && <p role="alert" className="notice warn">{error}</p>}
@@ -202,7 +203,7 @@ export default function GbmImport({ onImported }) {
           </tr>)}</tbody>
         </table></div>
         {result.reconciliation.some((row) => row.status === "diferencia") && <p className="muted small">Una «Diferencia» con cantidades iguales es de costo: GBM promedia el costo y el libro usa FIFO.</p>}
-        {result.cash_reconciliation && <p className="muted small">Efectivo: {CASH_LABELS[result.cash_reconciliation.status] ?? result.cash_reconciliation.status}. Reportado {result.cash_reconciliation.reported ?? "—"} USD; {result.cash_reconciliation.reason ?? (result.cash_reconciliation.ledger_complete ? `libro ${result.cash_reconciliation.ledger} USD` : "saldo del libro no verificable con el historial disponible")}.</p>}
+        {result.cash_reconciliation && <p className="muted small">Efectivo: {CASH_LABELS[result.cash_reconciliation.status] ?? result.cash_reconciliation.status}. Reportado {fmtMoney(result.cash_reconciliation.reported, "USD")}; {result.cash_reconciliation.reason ?? (result.cash_reconciliation.ledger_complete ? `libro ${fmtMoney(result.cash_reconciliation.ledger, "USD")}` : "saldo del libro no verificable con el historial disponible")}.</p>}
       </MotionPanel>}
       {account && <SyncPanel key={account} account={account} version={`${result?.id ?? ""}-${pdfResult ? "pdf" : ""}`} onApplied={async () => { await refreshSummary(); await loadPending(account); }} />}
       <section className="portfolio-reconciliation" aria-label="Anexar PDF de DriveWealth">
@@ -231,7 +232,7 @@ export default function GbmImport({ onImported }) {
               const trade = d.kind === "TRADE";
               return <tr key={row.row}>
                 <td>{d.trade_date}{d.time_inferred && <small className="src">Hora inferida</small>}</td><td>{OP_LABELS[d.operation] ?? d.operation}</td><th scope="row">{d.ticker ?? "—"}</th>
-                <td>{trade ? fmtQty(d.quantity) : "—"}</td><td>{trade ? d.price : "—"}</td><td>{trade ? d.fees : "—"}</td><td>{d.amount ?? "—"}</td>
+                <td>{trade ? fmtQty(d.quantity) : "—"}</td><td>{trade ? fmtExact(d.price, d.currency ?? "USD") : "—"}</td><td>{trade ? fmtExact(d.fees, d.currency ?? "USD") : "—"}</td><td>{fmtExact(d.amount, d.currency ?? "USD")}</td>
                 <td>{fixRates[d.trade_date]?.available ? `${fixRates[d.trade_date].rate} MXN/USD` : fixRates[d.trade_date]?.reason ?? <button type="button" className="ghost" disabled={fixRates[d.trade_date]?.loading} onClick={() => lookupFix(d.trade_date)}>{fixRates[d.trade_date]?.loading ? "Consultando…" : "Consultar"}</button>}</td>
                 <td>{STATUS_LABELS[row.status] ?? row.status}{row.errors?.[0] && <small className="src">{row.errors[0]}</small>}</td>
               </tr>;
@@ -243,8 +244,8 @@ export default function GbmImport({ onImported }) {
         </div>}
       </section>
       <div className="portfolio-export"><div><h3>Exportar movimientos</h3><p className="muted small">CSV para volver a importar o JSON para consulta. No sustituyen un respaldo completo.</p></div>
-        <div className="actions"><button type="button" className="ghost" disabled={!account} onClick={() => download("csv")}>Descargar CSV</button>
-          <button type="button" className="ghost" disabled={!account} onClick={() => download("json")}>Descargar JSON</button></div>
+        <div className="actions"><button type="button" className="ghost" disabled={!account} onClick={() => download("csv")}><Icon name="download" /> Descargar CSV</button>
+          <button type="button" className="ghost" disabled={!account} onClick={() => download("json")}><Icon name="download" /> Descargar JSON</button></div>
       </div>
     </MotionPanel>
   );

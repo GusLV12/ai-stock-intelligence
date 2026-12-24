@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createChart, LineSeries } from "lightweight-charts";
-import { api, ApiError, fmtAge, fmtDateTime, fmtDay, numText, plural, providerLabel, signClass } from "../lib/api";
+import { fmtAmount, api, ApiError, fmtAge, fmtDateTime, fmtDay, numText, plural, providerLabel, signClass } from "../lib/api";
 import { axisMoney, chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import Loading from "../lib/Loading";
 
-const money = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const money = (v) => fmtAmount(v, "USD"); // las cuentas virtuales siempre se crean en dólares
 const pct = (v, d = 2) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)} %`);
 const qty = (v) => (v == null ? "—" : String(v).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, ""));
 const STATUS = { FILLED: "Ejecutada", REJECTED: "Rechazada", PENDING: "Pendiente", CANCELLED: "Cancelada", EXPIRED: "Vencida" };

@@ -109,8 +109,8 @@ test("Movimientos marca lo estimado y lo revertido", async ({ page }) => {
   await expect(page.getByText("3 movimientos · importes en USD")).toBeVisible();
   await expect(page.getByText(/Los marcados como estimados/)).toBeVisible();
   // Una compra no se pinta como pérdida: el efectivo lleva signo, no color.
-  const buy = page.getByRole("row", { name: /AAA 2\.5 130\.1234/ });
-  await expect(buy).toContainText("−325.31");
+  const buy = page.getByRole("row", { name: /AAA 2\.5 \$130\.1234/ });
+  await expect(buy).toContainText("−$325.31");
   await expect(buy.locator(".neg, .pos")).toHaveCount(0);
   // La razón de un split no se confunde con títulos.
   await expect(page.getByRole("row", { name: /CCC/ })).toContainText("×2");
@@ -164,7 +164,7 @@ test("Movimientos permite capturar, evita duplicados y revierte (base temporal)"
   const revert = page.getByRole("button", { name: /^Revertir Depósito/ }).first();
   const dialog = page.getByRole("dialog", { name: "¿Revertir este movimiento?" });
   await revert.click();
-  await expect(dialog).toContainText("+123.45 USD");
+  await expect(dialog).toContainText("+$123.45 USD");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(revert).toBeFocused();

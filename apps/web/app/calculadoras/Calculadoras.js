@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, apiDownload, ApiError, numText as num, pctToDecimal as pct } from "../lib/api";
+import { api, apiDownload, ApiError, numText as num, pctToDecimal as pct, fmtAmount } from "../lib/api";
+import Icon from "../lib/Icon";
 import Comparar from "./Comparar";
 
 const list = (v) => String(v ?? "").split(/[,\s]+/).filter(Boolean).map((x) => x.replace(",", "."));
@@ -77,19 +78,19 @@ function Result({ mode, data }) {
         {mode === "projected" && !r.scenarios && (
           <>
             <Stat label="CAGR del precio" value={pctOut(r.cagr_price)} />
-            <Stat label="Precio futuro" value={money(r.price_future)} />
+            <Stat label="Precio futuro" value={fmtAmount(r.price_future, "USD")} />
             <Stat label="Múltiplo de entrada → salida" value={`${money(r.entry_multiple)} → ${money(r.exit_multiple)}`} sub={`${pctOut(r.multiple_change)} de cambio`} />
             {r.total_irr != null && <Stat label="TIR total (con dividendos)" value={pctOut(r.total_irr)} />}
           </>
         )}
         {mode === "projected" && r.scenarios && Object.entries(r.cagr_price).map(([name, v]) => (
-          <Stat key={name} label={`CAGR del precio · ${name}`} value={pctOut(v)} sub={`Precio futuro ${money(r.scenarios[name].price_future)}`} />
+          <Stat key={name} label={`CAGR del precio · ${name}`} value={pctOut(v)} sub={`Precio futuro ${fmtAmount(r.scenarios[name].price_future, "USD")}`} />
         ))}
         {mode === "target" && (
           <>
-            <Stat label="Precio máximo por rentabilidad" value={money(r.max_price_by_return)} />
-            {r.max_price_by_margin_of_safety && <Stat label="Precio máximo por margen de seguridad" value={money(r.max_price_by_margin_of_safety)} />}
-            {r.conservative_max_price && <Stat label="Precio conservador (exige ambos)" value={money(r.conservative_max_price)} />}
+            <Stat label="Precio máximo por rentabilidad" value={fmtAmount(r.max_price_by_return, "USD")} />
+            {r.max_price_by_margin_of_safety && <Stat label="Precio máximo por margen de seguridad" value={fmtAmount(r.max_price_by_margin_of_safety, "USD")} />}
+            {r.conservative_max_price && <Stat label="Precio conservador (exige ambos)" value={fmtAmount(r.conservative_max_price, "USD")} />}
           </>
         )}
       </div>
@@ -217,7 +218,7 @@ export default function Calculadoras() {
         )}
         <div className="row-actions">
           <button type="submit" disabled={state.status === "loading"}>{state.status === "loading" ? "Calculando…" : "Calcular"}</button>
-          {state.status === "ready" && <button type="button" className="ghost" onClick={exportCsv}>Exportar hipótesis (CSV)</button>}
+          {state.status === "ready" && <button type="button" className="ghost" onClick={exportCsv}><Icon name="download" /> Exportar hipótesis (CSV)</button>}
           {state.status === "ready" && <button type="button" className="ghost" onClick={keep} disabled={cases.length >= 8}>Agregar a la comparación</button>}
         </div>
       </form>

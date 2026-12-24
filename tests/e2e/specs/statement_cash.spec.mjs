@@ -33,7 +33,7 @@ test("sube los estados y dice qué mes no cuadra y por qué", async ({ page }) =
   await expect(page.getByRole("heading", { name: "1 mes no cuadra" })).toBeVisible();
   const june = page.getByRole("row", { name: /junio de 2026/ });
   await expect(june).toContainText("No cuadra");
-  await expect(june).toContainText("Retiros: el estado dice -1,240.50 y tu libro 0.00.");
+  await expect(june).toContainText("Retiros: el estado dice −$1,240.50 y tu libro $0.00.");
   await expect(page.getByRole("row", { name: /julio de 2026/ })).toContainText("Explican la diferencia");
   await expect(page.getByRole("row", { name: /marzo de 2026/ })).toContainText("No evaluable");
   await expect(page.getByText(/Sin estado de mayo de 2026/)).toBeVisible();

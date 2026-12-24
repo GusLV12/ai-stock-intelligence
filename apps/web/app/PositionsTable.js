@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { fmtAge, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
+import { fmtAge, fmtAmount, fmtGain, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
+import Icon from "./lib/Icon";
 import Live from "./lib/Live";
 import Value from "./lib/Value";
 
@@ -65,9 +66,7 @@ export default function PositionsTable({ positions, currency, origin }) {
                   >
                     <button type="button" className="sort" onClick={() => toggle(c)}>
                       {c.label}
-                      <svg viewBox="0 0 10 6" aria-hidden="true" data-dir={active ? sort.dir : undefined}>
-                        <path d="M1 1l4 4 4-4" />
-                      </svg>
+                      <Icon name="sort" size={14} />
                     </button>
                   </th>
                 );
@@ -79,27 +78,27 @@ export default function PositionsTable({ positions, currency, origin }) {
               <tr key={`${p.ticker}-${index}`}>
                 <th scope="row"><Link href={`/accion/${encodeURIComponent(p.ticker)}`}>{p.ticker}</Link>{p.split_ratio && <small className="src">Ajustada por un split posterior al reporte</small>}</th>
                 <td className="num col-wide">{fmtQty(p.quantity)}</td>
-                <td className="num col-wide">{fmtNumber(p.average_cost)}</td>
+                <td className="num col-wide">{fmtAmount(p.average_cost, currency)}</td>
                 <td className="num col-wide">
-                  <Live value={p.market_price} scope={origin}>{fmtNumber(p.market_price)}</Live>
+                  <Live value={p.market_price} scope={origin}>{fmtAmount(p.market_price, currency)}</Live>
                   {!shared && p.price_provider && (
                     <small className="src">{providerLabel(p.price_provider)} · {fmtAge(p.price_age_hours)}</small>
                   )}
                 </td>
                 <td className="num">
-                  <Live value={p.market_value} scope={origin}>{fmtNumber(p.market_value)}</Live>
-                  <small className="src col-narrow"><span className="nowrap">{fmtQty(p.quantity)}</span> <span className="nowrap">× {fmtNumber(p.market_price)}</span></small>
-                  <small className="src col-narrow">costo {fmtNumber(p.average_cost)}</small>
+                  <Live value={p.market_value} scope={origin}>{fmtAmount(p.market_value, currency)}</Live>
+                  <small className="src col-narrow"><span className="nowrap">{fmtQty(p.quantity)}</span> <span className="nowrap">× {fmtAmount(p.market_price, currency)}</span></small>
+                  <small className="src col-narrow">costo {fmtAmount(p.average_cost, currency)}</small>
                   {!shared && p.price_provider && (
                     <small className="src col-narrow">{providerLabel(p.price_provider)} · {fmtAge(p.price_age_hours)}</small>
                   )}
                 </td>
                 <td className={`num ${signClass(p.unrealized_pnl)}`}>
-                  <Value>{fmtSigned(p.unrealized_pnl)}</Value>
-                  <small className="col-narrow"><Value>{fmtSigned(p.unrealized_pct, "%")}</Value></small>
+                  <Value>{fmtGain(p.unrealized_pnl, currency)}</Value>
+                  <small className="col-narrow">{fmtSigned(p.unrealized_pct, "%")}</small>
                 </td>
                 <td className={`num col-wide ${signClass(p.unrealized_pct)}`}>
-                  <Value>{fmtSigned(p.unrealized_pct, "%")}</Value>
+                  {fmtSigned(p.unrealized_pct, "%")}
                 </td>
                 <td className="num">{p.weight_pct == null ? "—" : `${p.weight_pct}%`}</td>
               </tr>

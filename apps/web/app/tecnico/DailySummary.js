@@ -1,4 +1,4 @@
-import { fmtDay, fmtPrice, providerLabel, signClass } from "../lib/api";
+import { fmtDay, fmtQuote, providerLabel, signClass } from "../lib/api";
 
 const LEVEL = { support: "soporte", resistance: "resistencia" };
 const plain = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { maximumFractionDigits: 4 }));
@@ -23,14 +23,14 @@ export function ChartHead({ ticker, currency, data }) {
       <div>
         <h2>{ticker}</h2>
         <p className="chart-price">
-          {fmtPrice(context.last_close)} <span>{currency}</span>
+          {fmtQuote(context.last_close, currency)} <span>{currency}</span>
           {change != null && <strong className={signClass(change)}>{change > 0 ? "+" : change < 0 ? "−" : ""}{Math.abs(change).toFixed(2)}%</strong>}
         </p>
         <p className="muted small">Cierre del {fmtDay(f.last_bar)}, hace {f.age_days} {f.age_days === 1 ? "día" : "días"} · {providerLabel(f.provider)}</p>
       </div>
       <dl>
         <div><dt>RSI 14</dt><dd>{context.rsi == null ? "—" : Number(context.rsi).toFixed(1)}</dd></div>
-        <div><dt>ATR 14</dt><dd>{context.atr == null ? "—" : fmtPrice(context.atr)}</dd></div>
+        <div><dt>ATR 14</dt><dd>{context.atr == null ? "—" : fmtQuote(context.atr, currency)}</dd></div>
       </dl>
     </div>
   );

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, fmtNumber, fmtPrice, fmtQty } from "../lib/api";
+import { api, ApiError, fmtAmount, fmtQty, fmtQuote } from "../lib/api";
 import MovimientoForm, { TYPES } from "./MovimientoForm";
 import ConfirmDialog from "../lib/ConfirmDialog";
 import Loading from "../lib/Loading";
@@ -13,10 +13,10 @@ const ORIGINS = { MANUAL: "Manual", IMPORT: "PDF / CSV", OPENING: "Saldo de aper
 const mxDate = (date) => new Date(date).toLocaleDateString("es-MX", { timeZone: "America/Mexico_City", year: "numeric", month: "short", day: "numeric" });
 
 // Entradas y salidas de efectivo: solo signo, sin verde ni rojo. Una compra no es una pérdida ni un depósito una ganancia.
-function fmtCash(value) {
+function fmtCash(value, currency) {
   if (value == null) return "—";
   const n = Number(value);
-  return `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmtNumber(Math.abs(n))}`;
+  return `${n > 0 ? "+" : ""}${fmtAmount(n, currency)}`;
 }
 
 export default function Movimientos() {
@@ -118,8 +118,8 @@ function ReverseDialog({ row, onConfirm, onClose }) {
     ["Movimiento", [typeLabel(row), row.ticker ?? row.instrument_name].filter(Boolean).join(" · ")],
     ["Fecha", mxDate(row.date)],
     row.quantity != null && [row.type === "SPLIT" ? "Razón" : "Títulos", quantityText(row)],
-    row.price != null && ["Precio", `${fmtPrice(row.price)}${unit}`],
-    row.amount != null && ["Efectivo", `${fmtCash(row.amount)}${unit}`],
+    row.price != null && ["Precio", `${fmtQuote(row.price, row.currency)}${unit}`],
+    row.amount != null && ["Efectivo", `${fmtCash(row.amount, row.currency)}${unit}`],
     ["Origen", ORIGINS[row.origin] ?? row.origin],
   ].filter(Boolean);
   return <ConfirmDialog title="¿Revertir este movimiento?" confirmLabel="Revertir" onConfirm={onConfirm} onClose={onClose}>
@@ -159,12 +159,12 @@ function History({ rows, count, busy, accountName, onReverse, onMore }) {
           </td>
           <th scope="row">{m.ticker ?? m.instrument_name ?? "—"}</th>
           <td className="num col-wide figure">{quantity}</td>
-          <td className="num col-wide figure">{m.price != null ? `${fmtPrice(m.price)}${unit(m)}` : "—"}</td>
-          <td className="num col-wide figure">{m.fees != null ? `${fmtNumber(m.fees)}${unit(m)}` : "—"}</td>
+          <td className="num col-wide figure">{m.price != null ? `${fmtQuote(m.price, m.currency)}${unit(m)}` : "—"}</td>
+          <td className="num col-wide figure">{m.fees != null ? `${fmtAmount(m.fees, m.currency)}${unit(m)}` : "—"}</td>
           <td className="num">
-            <span className="figure">{m.amount != null ? `${fmtCash(m.amount)}${unit(m)}` : "—"}</span>
-            {m.quantity != null && <small className="src col-narrow">{quantity}{m.price != null && ` × ${fmtPrice(m.price)}`}</small>}
-            {Number(m.fees) > 0 && <small className="src col-narrow">comisión {fmtNumber(m.fees)}</small>}
+            <span className="figure">{m.amount != null ? `${fmtCash(m.amount, m.currency)}${unit(m)}` : "—"}</span>
+            {m.quantity != null && <small className="src col-narrow">{quantity}{m.price != null && ` × ${fmtQuote(m.price, m.currency)}`}</small>}
+            {Number(m.fees) > 0 && <small className="src col-narrow">comisión {fmtAmount(m.fees, m.currency)}</small>}
           </td>
           <td className="col-wide">{origin}{owner && <small className="src">{owner}</small>}</td>
           <td className="row-action">{!reversed && !m.historical && <button type="button" className="quiet" onClick={() => onReverse(m)} aria-label={`Revertir ${label} ${m.ticker ?? ""} del ${mxDate(m.date)}`}>Revertir</button>}</td>

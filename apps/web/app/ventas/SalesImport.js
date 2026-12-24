@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { api, apiUpload } from "../lib/api";
+import { api, apiUpload, fmtExact } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 
 const LABELS = { VALID: "Lista para importar", DUPLICATE: "Duplicada", MATCH_MANUAL: "Coincide con captura manual", INVALID: "Inválida", DISCREPANCY: "Discrepancia", CONFIRMED: "Importada", LINKED: "Vinculada" };
@@ -54,7 +54,7 @@ export default function SalesImport({ accounts, initialAccount, onConfirmed, onC
     {batch?.rows && <section aria-label="Vista previa de importación">
       <h3>Vista previa</h3><p className="muted small">La revisión guarda el lote, pero todavía no crea movimientos. Cuenta del lote: {accounts.find((a) => String(a.id) === String(batch.account))?.name ?? batch.account}.</p>
       <div className="tablewrap"><table><caption className="sr">Filas del archivo</caption><thead><tr><th>Fila</th><th>Operación</th><th>Emisora</th><th>Cantidad</th><th>Precio</th><th>Comisión</th><th>Moneda</th><th>Fecha y zona horaria</th><th>Estado</th><th>Detalle</th></tr></thead>
-        <tbody>{batch.rows.map((row) => <tr key={row.row}><td>{row.row}</td><td>{row.data?.operation ?? "—"}</td><td>{row.ticker || "—"}</td><td>{row.data?.quantity ?? "—"}</td><td>{row.data?.price ?? "—"}</td><td>{row.data?.fees ?? "—"}</td><td>{row.data?.currency ?? "—"}</td><td>{row.data?.executed_at ?? "—"}</td><td>{LABELS[row.status] ?? row.status}</td><td>{row.errors.join("; ") || "—"}</td></tr>)}</tbody>
+        <tbody>{batch.rows.map((row) => <tr key={row.row}><td>{row.row}</td><td>{row.data?.operation ?? "—"}</td><td>{row.ticker || "—"}</td><td>{row.data?.quantity ?? "—"}</td><td>{fmtExact(row.data?.price, row.data?.currency)}</td><td>{fmtExact(row.data?.fees, row.data?.currency)}</td><td>{row.data?.currency ?? "—"}</td><td>{row.data?.executed_at ?? "—"}</td><td>{LABELS[row.status] ?? row.status}</td><td>{row.errors.join("; ") || "—"}</td></tr>)}</tbody>
       </table></div>
       {blocking && <p className="notice warn">Corrige las filas inválidas o con discrepancias en el archivo y vuelve a cargarlo.</p>}
       <button type="button" onClick={confirm} disabled={busy || blocking || String(batch.account) !== String(account) || batch.status !== "PREVIEW" || !batch.rows.length}>Confirmar movimientos</button>

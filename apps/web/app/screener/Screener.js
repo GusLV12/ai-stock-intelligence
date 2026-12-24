@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { api, apiDownloadGet, apiUpload, ApiError, numText as num, pctToDecimal as pct } from "../lib/api";
+import { api, apiDownloadGet, apiUpload, ApiError, fmtExact, numText as num, pctToDecimal as pct } from "../lib/api";
+import Icon from "../lib/Icon";
 import { MotionPanel } from "../lib/Motion";
 import ResultGuide from "../lib/ResultGuide";
 import SavedFilters from "./SavedFilters";
 import "./screener.css";
 
 const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toFixed(1)}%`);
-const fmtNum = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { maximumFractionDigits: 2 }));
 
 const TEMPLATE =
   "ticker,fiscal_year,period_end,published_at,currency,revenue,gross_profit,operating_income,net_income,cfo,capex,ebitda,total_assets,current_assets,current_liabilities,long_term_debt,total_debt,cash,shares_outstanding\n" +
@@ -207,7 +207,7 @@ export default function Screener() {
 
           <div className="row-actions screener-results-actions">
             <label className="check"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Mostrar también las no aprobadas</label>
-            <div className="row-actions"><button type="button" className="ghost" onClick={() => exportResults("csv")}>Exportar CSV</button><button type="button" className="ghost" onClick={() => exportResults("xlsx")}>Exportar Excel</button></div>
+            <div className="row-actions"><button type="button" className="ghost" onClick={() => exportResults("csv")}><Icon name="download" /> Exportar CSV</button><button type="button" className="ghost" onClick={() => exportResults("xlsx")}><Icon name="download" /> Exportar Excel</button></div>
           </div>
 
           {rows.length === 0 ? (
@@ -231,7 +231,7 @@ export default function Screener() {
                       <td><span className={`screener-status ${r.passed ? "is-passed" : "is-failed"}`}>{r.passed ? "Aprobada" : "No aprobada"}</span></td>
                       <td className="num">{r.fscore.score ?? "—"}{r.fscore.status === "parcial" ? ` /${r.fscore.evaluable_criteria}` : ""}</td>
                       <td className="num">{fmtPct(r.metrics.margin_of_safety)}</td>
-                      <td className="num">{fmtNum(r.metrics.free_cash_flow)}</td>
+                      <td className="num">{fmtExact(r.metrics.free_cash_flow, r.data_refs.currency)}</td>
                       <td><Rating rating={r.ratings.valuation} /></td>
                       <td><Rating rating={r.ratings.financial_quality} /></td>
                       <td><Rating rating={r.ratings.growth} /></td>

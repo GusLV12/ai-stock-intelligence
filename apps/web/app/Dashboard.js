@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, fmtAge, fmtDate, fmtDateTime, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
+import { api, ApiError, fmtAge, fmtAmount, fmtDate, fmtDateTime, fmtGain, fmtMoney, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
 import { MotionPanel } from "./lib/Motion";
+import Icon from "./lib/Icon";
 import Live from "./lib/Live";
 import Value from "./lib/Value";
 import GbmImport from "./GbmImport";
@@ -20,7 +21,7 @@ function Figure({ label, value, sub, tone }) {
     <div className="portfolio-figure">
       <dt>{label}</dt>
       <dd className={tone ?? ""}><Value>{value}</Value></dd>
-      {sub && <dd className="portfolio-figure-sub"><Value>{sub}</Value></dd>}
+      {sub && <dd className="portfolio-figure-sub">{sub}</dd>}
     </div>
   );
 }
@@ -44,13 +45,13 @@ function Summary({ data, currency }) {
       <div className="portfolio-total">
         <h2>{t.total_value != null ? "Valor total con efectivo" : "Valor de las posiciones"}</h2>
         <p className="portfolio-total-value">
-          <Live value={total} scope={`${data.report?.as_of ?? "libro"}-${inMxn ? "MXN" : currency}`}>{fmtNumber(total)}</Live> <span className="unit">{inMxn ? "MXN" : currency}</span>
+          <Live value={total} scope={`${data.report?.as_of ?? "libro"}-${inMxn ? "MXN" : currency}`}>{fmtAmount(total, inMxn ? "MXN" : currency)}</Live> <span className="unit">{inMxn ? "MXN" : currency}</span>
         </p>
-        {inMxn && <p className="portfolio-total-alt">{fmtNumber(t.total_value)} {currency}</p>}
+        {inMxn && <p className="portfolio-total-alt">{fmtMoney(t.total_value, currency)}</p>}
         <dl className="portfolio-result">
           <Figure
             label="Ganancia no realizada"
-            value={`${fmtSigned(t.unrealized_pnl)}${t.unrealized_pnl != null ? ` ${currency}` : ""}`}
+            value={`${fmtGain(t.unrealized_pnl, currency)}${t.unrealized_pnl != null ? ` ${currency}` : ""}`}
             sub={t.unrealized_pct != null ? `${fmtSigned(t.unrealized_pct, "%")} sobre el costo` : null}
             tone={signClass(t.unrealized_pnl)}
           />
@@ -66,18 +67,18 @@ function Summary({ data, currency }) {
       <div className="portfolio-breakdown">
         <h3>Detalle en {currency}</h3>
         <dl>
-          <Figure label="Posiciones" value={fmtNumber(t.market_value)} />
+          <Figure label="Posiciones" value={fmtAmount(t.market_value, currency)} />
           <Figure
             label="Efectivo"
-            value={fmtNumber(t.cash)}
+            value={fmtAmount(t.cash, currency)}
             sub={data.report?.cash_conflict ? "Los archivos de la misma fecha difieren sobre el efectivo; revisa ambas fuentes." : t.cash_observed_at
               ? `${t.cash_complete ? "" : "Parcial. "}Reporte del ${fmtDate(t.cash_observed_at)}; no incluye movimientos posteriores.`
               : "Sin reporte de efectivo."}
           />
-          <Figure label={data.report ? "Costo aproximado" : "Costo"} value={fmtNumber(t.cost_basis)} />
+          <Figure label={data.report ? "Costo aproximado" : "Costo"} value={fmtAmount(t.cost_basis, currency)} />
           <Figure
             label="Ganancia realizada"
-            value={fmtSigned(t.realized_pnl)}
+            value={fmtGain(t.realized_pnl, currency)}
             sub={t.realized_pnl == null && data.report ? "El reporte no la incluye; consulta el libro contable." : null}
             tone={signClass(t.realized_pnl)}
           />
@@ -107,10 +108,10 @@ function CashFlows({ flows, currency }) {
         </p>
       </div>
       <dl>
-        <Figure label="Dividendos netos" value={fmtNumber(flows.net_dividends)} sub={`${fmtNumber(flows.dividends)} cobrados`} />
-        <Figure label="Retenciones" value={fmtNumber(flows.withholdings)} />
-        <Figure label="Depósitos" value={fmtNumber(flows.deposits)} />
-        {Number(flows.withdrawals) > 0 && <Figure label="Retiros" value={fmtNumber(flows.withdrawals)} />}
+        <Figure label="Dividendos netos" value={fmtAmount(flows.net_dividends, currency)} sub={`${fmtAmount(flows.dividends, currency)} cobrados`} />
+        <Figure label="Retenciones" value={fmtAmount(flows.withholdings, currency)} />
+        <Figure label="Depósitos" value={fmtAmount(flows.deposits, currency)} />
+        {Number(flows.withdrawals) > 0 && <Figure label="Retiros" value={fmtAmount(flows.withdrawals, currency)} />}
       </dl>
       {flows.by_issuer.length > 0 && (
         <details className="report-changes">
@@ -119,7 +120,7 @@ function CashFlows({ flows, currency }) {
             {flows.by_issuer.map((row) => (
               <li key={row.ticker}>
                 <b>{row.ticker}</b>
-                <span>{fmtNumber(row.net)}</span>
+                <span>{fmtAmount(row.net, currency)}</span>
               </li>
             ))}
           </ul>
@@ -364,7 +365,7 @@ export default function Dashboard() {
             <div className="card empty">
               <h2>Aún no hay posiciones</h2>
               <p>Carga tu reporte XLSX de GBM y tus PDF de compras y ventas para ver tu portafolio aquí.</p>
-              <button type="button" onClick={() => setView("gbm")}>Importar de GBM</button>
+              <button type="button" onClick={() => setView("gbm")}><Icon name="upload" /> Importar de GBM</button>
             </div>
           ) : (
             <>

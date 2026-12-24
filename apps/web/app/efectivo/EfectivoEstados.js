@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, apiUpload, fmtNumber, plural } from "../lib/api";
+import { api, ApiError, apiUpload, fmtAmount, plural } from "../lib/api";
 
 const PATH = "/api/v1/imports/statement-cash";
 const monthFmt = new Intl.DateTimeFormat("es-MX", { month: "long", year: "numeric", timeZone: "UTC" });
 const monthName = new Intl.DateTimeFormat("es-MX", { month: "long", timeZone: "UTC" });
 const month = (iso) => monthFmt.format(new Date(`${iso}T00:00:00Z`));
-const signed = (v) => `${Number(v) > 0 ? "+" : ""}${fmtNumber(v)}`;
+const signed = (v, currency) => `${Number(v) > 0 ? "+" : ""}${fmtAmount(v, currency)}`;
 
 function badge(row) {
   if (row.status === "ok") return ["Cuadra", "badge"];
@@ -18,13 +18,13 @@ function badge(row) {
   return row.pending?.explains ? ["Falta cargar", "badge is-off"] : ["No cuadra", "badge is-fail"];
 }
 
-function Detail({ row }) {
+function Detail({ row, currency }) {
   const wait = row.pending;
   return <>
     {row.reason && <small className="src">{row.reason}</small>}
-    {row.parts.map((p) => <small key={p.name} className="src">{p.name}: el estado dice {fmtNumber(p.statement)} y tu libro {fmtNumber(p.book)}.</small>)}
-    {wait?.explains && wait.awaits && <small className="src">Este estado ya está cargado. Tu libro tiene de {wait.tickers.join(" y ")} una cifra estimada que junta compras de este mes con otras posteriores. Las {wait.count} operaciones de este mes ({fmtNumber(wait.amount)}, justo la diferencia) entrarán cuando subas el estado de {month(wait.awaits)}.</small>}
-    {wait && !(wait.explains && wait.awaits) && <small className="src">{plural(wait.count, "operación de tus PDF sigue", "operaciones de tus PDF siguen")} sin cargar ({wait.tickers.join(", ")}): {fmtNumber(wait.amount)}{wait.explains ? ". Explican la diferencia." : "."}</small>}
+    {row.parts.map((p) => <small key={p.name} className="src">{p.name}: el estado dice {fmtAmount(p.statement, currency)} y tu libro {fmtAmount(p.book, currency)}.</small>)}
+    {wait?.explains && wait.awaits && <small className="src">Este estado ya está cargado. Tu libro tiene de {wait.tickers.join(" y ")} una cifra estimada que junta compras de este mes con otras posteriores. Las {wait.count} operaciones de este mes ({fmtAmount(wait.amount, currency)}, justo la diferencia) entrarán cuando subas el estado de {month(wait.awaits)}.</small>}
+    {wait && !(wait.explains && wait.awaits) && <small className="src">{plural(wait.count, "operación de tus PDF sigue", "operaciones de tus PDF siguen")} sin cargar ({wait.tickers.join(", ")}): {fmtAmount(wait.amount, currency)}{wait.explains ? ". Explican la diferencia." : "."}</small>}
     {row.estimated > 0 && <small className="src">Incluye {plural(row.estimated, "movimiento estimado", "movimientos estimados")}.</small>}
   </>;
 }
@@ -117,12 +117,12 @@ export default function EfectivoEstados() {
               const [label, tone] = badge(row);
               return <tr key={row.period}>
                 <th scope="row">{month(row.period)}</th>
-                <td className="num col-wide">{fmtNumber(row.statement)}</td>
-                <td className="num col-wide">{fmtNumber(row.book)}</td>
-                <td className="num">{row.difference == null ? "—" : signed(row.difference)}
-                  <small className="src col-narrow">Estado {fmtNumber(row.statement)}</small>
-                  <small className="src col-narrow">Libro {fmtNumber(row.book)}</small></td>
-                <td><span className={tone}>{label}</span><Detail row={row} /></td>
+                <td className="num col-wide">{fmtAmount(row.statement, data.currency)}</td>
+                <td className="num col-wide">{fmtAmount(row.book, data.currency)}</td>
+                <td className="num">{row.difference == null ? "—" : signed(row.difference, data.currency)}
+                  <small className="src col-narrow">Estado {fmtAmount(row.statement, data.currency)}</small>
+                  <small className="src col-narrow">Libro {fmtAmount(row.book, data.currency)}</small></td>
+                <td><span className={tone}>{label}</span><Detail row={row} currency={data.currency} /></td>
               </tr>;
             })}</tbody>
           </table>

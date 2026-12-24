@@ -1,15 +1,22 @@
-const PATHS = {
-  search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
-  close: <path d="M6 6l12 12M18 6L6 18" />,
-  flask: <><path d="M9 3h6M10 3v6l-5.5 9.5A1.5 1.5 0 0 0 5.8 21h12.4a1.5 1.5 0 0 0 1.3-2.5L14 9V3" /><path d="M7.5 15h9" /></>,
-  info: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></>,
-  star: <path d="M12 4l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z" />,
+import {
+  ArrowDownRight, ArrowLeftRight, ArrowUpRight, Banknote, BookText, Calculator, ChartCandlestick, ChartPie, ChevronDown, Download, FileText, FlaskConical,
+  Funnel, Info, LayoutDashboard, LogOut, Menu, MessageSquare, Monitor, Moon, Printer, ReceiptText, Scale, Search, SlidersHorizontal, Star, Sun,
+  Upload, X,
+} from "lucide-react";
+
+/** Todos los iconos de la app salen de aquí, con el mismo trazo; el logo es aparte (lib/Brand.js). */
+const ICONS = {
+  // Menú
+  portafolio: LayoutDashboard, movimientos: ArrowLeftRight, libro: BookText, efectivo: Banknote, ventas: ReceiptText, tecnico: ChartCandlestick,
+  fairValue: Scale, screener: Funnel, inteligencia: ChartPie, quant: FlaskConical, paper: FileText, calculadoras: Calculator,
+  asistente: MessageSquare, ajustes: SlidersHorizontal, system: Monitor, light: Sun, dark: Moon, logout: LogOut, menu: Menu,
+  // Acciones y estados
+  search: Search, close: X, info: Info, star: Star, upload: Upload, download: Download, print: Printer,
+  sort: ChevronDown, up: ArrowUpRight, down: ArrowDownRight,
 };
 
-/** Icono decorativo: el nombre accesible lo pone siempre el botón que lo contiene. */
-export default function Icon({ name, size = 16, filled = false }) {
-  return (
-    <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{PATHS[name]}</svg>
-  );
+/** Icono decorativo: el nombre accesible lo pone siempre el texto o el botón que lo acompaña. */
+export default function Icon({ name, size = 16, filled = false, className = "" }) {
+  const Drawing = ICONS[name];
+  return <Drawing className={`icon ${className}`.trim()} size={size} strokeWidth={1.8} fill={filled ? "currentColor" : "none"} aria-hidden="true" />;
 }

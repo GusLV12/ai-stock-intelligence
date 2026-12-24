@@ -1,4 +1,4 @@
-import { fmtDay, fmtPrice, fmtQty } from "../lib/api";
+import { fmtDay, fmtPrice, fmtQty, fmtQuote } from "../lib/api";
 
 // Capas que el usuario enciende o apaga sobre el gráfico (todas salen de sus propios datos).
 export const LAYERS = [
@@ -206,18 +206,18 @@ export function buildLayers({ events, drawings, candles, currency, layers, palet
   if (events && layers.trades) {
     for (const t of events.trades) {
       const verb = t.side === "BUY" ? "Compra" : "Venta";
-      items.push({ day: t.date, type: t.side, text: `${verb} de ${fmtQty(t.quantity)} a ${fmtPrice(t.price)} ${t.currency} · ${t.account}${t.historical ? " (PDF; no sumada al libro)" : t.estimated ? " (estimada)" : ""}` });
+      items.push({ day: t.date, type: t.side, text: `${verb} de ${fmtQty(t.quantity)} a ${fmtQuote(t.price, t.currency)} ${t.currency} · ${t.account}${t.historical ? " (PDF; no sumada al libro)" : t.estimated ? " (estimada)" : ""}` });
     }
   }
   if (events && layers.income) {
     for (const d of events.dividends) {
       const what = d.kind === "DIVIDEND" ? "Dividendo" : "Retención";
-      items.push({ day: d.date, type: d.kind === "DIVIDEND" ? "DIVIDEND" : null, text: `${what} de ${fmtPrice(d.amount)} ${d.currency} · ${d.account}` });
+      items.push({ day: d.date, type: d.kind === "DIVIDEND" ? "DIVIDEND" : null, text: `${what} de ${fmtQuote(d.amount, d.currency)} ${d.currency} · ${d.account}` });
     }
     for (const s of events.splits) items.push({ day: s.date, type: "SPLIT", text: `Split ×${fmtQty(s.ratio)} · ${s.account}` });
   }
   if (layers.notes) {
-    for (const t of events?.theses ?? []) items.push({ day: t.date, type: "THESIS", text: `Tesis: ${t.title}${t.price ? ` (precio ${fmtPrice(t.price)})` : ""}` });
+    for (const t of events?.theses ?? []) items.push({ day: t.date, type: "THESIS", text: `Tesis: ${t.title}${t.price ? ` (precio ${fmtQuote(t.price, currency)})` : ""}` });
     for (const n of drawings.filter((d) => d.kind === "note")) items.push({ day: n.points[0].time, type: "NOTE", text: `Nota: ${n.text}` });
   }
 
@@ -268,12 +268,12 @@ export function describeEvents(events) {
   if (!events) return [];
   const lines = [];
   const { position: pos, fair_value: fv } = events;
-  if (pos) lines.push(`Tu costo promedio: ${pos.average_cost == null ? "no disponible" : `${fmtPrice(pos.average_cost)} ${pos.currency}`} por ${fmtQty(pos.quantity)} títulos${pos.accounts > 1 ? ` en ${pos.accounts} cuentas` : ""}, del ${pos.source ?? "libro contable"}${pos.report_as_of ? ` (reporte ${fmtDay(pos.report_as_of)})` : ""}${pos.split_ratio ? ", ajustado por un split posterior" : ""}.`);
+  if (pos) lines.push(`Tu costo promedio: ${pos.average_cost == null ? "no disponible" : `${fmtQuote(pos.average_cost, pos.currency)} ${pos.currency}`} por ${fmtQty(pos.quantity)} títulos${pos.accounts > 1 ? ` en ${pos.accounts} cuentas` : ""}, del ${pos.source ?? "libro contable"}${pos.report_as_of ? ` (reporte ${fmtDay(pos.report_as_of)})` : ""}${pos.split_ratio ? ", ajustado por un split posterior" : ""}.`);
   if (!fv) lines.push("Sin Fair Value guardado para esta emisora: calcúlalo en Fair Value para verlo aquí.");
   else if (!fv.evaluable) lines.push(`Tu última valuación (${fmtDay(fv.created_at)}) no fue evaluable: no hay Fair Value que dibujar.`);
   else {
-    const range = fv.low && fv.high ? `, rango ${fmtPrice(fv.low)} a ${fmtPrice(fv.high)}` : "";
-    const central = fv.central_value ? `${fmtPrice(fv.central_value)} ${fv.currency ?? ""}`.trim() : "sin valor central (los métodos difieren mucho)";
+    const range = fv.low && fv.high ? `, rango ${fmtQuote(fv.low, fv.currency)} a ${fmtQuote(fv.high, fv.currency)}` : "";
+    const central = fv.central_value ? `${fmtQuote(fv.central_value, fv.currency)} ${fv.currency ?? ""}`.trim() : "sin valor central (los métodos difieren mucho)";
     lines.push(`Fair Value: ${central}${range}. Valuación${fv.label ? ` «${fv.label}»` : ""} del ${fmtDay(fv.created_at)}${fv.split_ratio ? "; ajustada por un split posterior" : ""}; es una estimación con tus supuestos, no una recomendación.`);
   }
   const buys = events.trades.filter((t) => t.side === "BUY").length;

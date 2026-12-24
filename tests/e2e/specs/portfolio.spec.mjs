@@ -13,9 +13,10 @@ test("el portafolio muestra las posiciones ficticias sin errores", async ({ page
   await expect(summary).toContainText("Valor total con efectivo");
   await expect(summary.getByRole("heading", { name: "Detalle en USD" })).toBeVisible();
   await expect(summary).toContainText("Ganancia no realizada");
-  // La moneda se declara una vez y cada fila lleva solo la cifra.
+  // La moneda se declara una vez y cada fila lleva el $, sin repetir USD.
   await expect(page.getByRole("region", { name: "Posiciones" })).toContainText("importes en USD");
-  await expect(page.getByRole("row", { name: /AAA/ })).toContainText("112.40");
+  await expect(page.getByRole("row", { name: /AAA/ })).toContainText("$112.40");
+  await expect(page.getByRole("button", { name: "Menú", exact: true })).toBeHidden(); // solo existe en el teléfono
   await page.screenshot({ path: testInfo.outputPath("portafolio-escritorio.png"), fullPage: true });
   expect(errors).toEqual([]);
 });
@@ -82,6 +83,25 @@ test("si las fuentes discrepan sobre el efectivo no se presenta un total", async
   const summary = page.getByRole("region", { name: "Resumen" });
   await expect(summary.getByRole("heading", { name: "Valor de las posiciones" })).toBeVisible();
   await expect(summary).toContainText("los archivos difieren sobre el efectivo");
+});
+
+test("solo dólares y pesos llevan $, y un residuo no sale como −$0.00", async ({ page }) => {
+  await page.route(/\/api\/v1\/portfolio\/dashboard\?source=report$/, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const row = { ...data.positions[0], ticker: "AAA", average_cost: "10", market_price: "11", market_value: "1234.5", unrealized_pnl: "-0.001", unrealized_pct: "-0.001" };
+    data.positions = [{ ...row, currency: "USD" }, { ...row, currency: "EUR" }];
+    data.totals_by_currency.EUR = data.totals_by_currency.USD;
+    await route.fulfill({ response, json: data });
+  });
+  await login(page);
+  const row = page.getByRole("table", { name: "Posiciones" }).getByRole("row", { name: /AAA/ });
+  await expect(row).toContainText("$1,234.50");
+  await expect(row).toContainText("$0.00");
+  await expect(row).not.toContainText("−");
+  await page.getByLabel("Moneda del resumen").selectOption("EUR");
+  await expect(row).toContainText("1,234.50");
+  await expect(row).not.toContainText("$");
 });
 
 test("la tabla de posiciones se ordena por columna", async ({ page }) => {
@@ -169,7 +189,7 @@ test("la evolución compara tus acciones con el mismo dinero en el S&P 500", asy
   await login(page);
   const card = page.getByRole("region", { name: "Evolución de tus acciones" });
   await expect(card.getByText("Mismo dinero en VOO (S&P 500)")).toBeVisible();
-  await expect(card.getByText("tus acciones: 60.00 más")).toBeVisible();
+  await expect(card.getByText("tus acciones: $60.00 más")).toBeVisible();
   await expect(card.getByText(/su TWR es .*4\.00/)).toBeVisible();
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
@@ -199,12 +219,12 @@ test("la evolución en pesos trae el INPC que falta y separa tipo de cambio e in
   });
   await login(page);
   const card = page.getByRole("region", { name: "Evolución de tus acciones" });
-  await expect(card.getByText("▲ +160.00")).toBeVisible();
-  await expect(card.getByText("▼ −200.00")).toBeVisible();
+  await expect(card.getByText("+$160.00")).toBeVisible();
+  await expect(card.getByText("−$200.00")).toBeVisible();
   await expect(card.getByText(/Falta el INPC de mayo de 2026/)).toBeVisible();
   await expect(card.getByText("Después de la inflación")).toHaveCount(0); // sin el dato no se enseña una cifra
   await card.getByRole("button", { name: "Traer de Banxico" }).click();
-  await expect(card.getByText("▼ −40.00")).toBeVisible();
+  await expect(card.getByText("−$40.00")).toBeVisible();
   await expect(card.getByText(/inflación de México en el periodo fue de 10\.00%/)).toBeVisible();
   await expect(card.getByRole("button", { name: "Traer de Banxico" })).toHaveCount(0);
   for (const width of [390, 1280]) {

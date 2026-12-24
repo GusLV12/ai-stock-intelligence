@@ -2,9 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, ApiError, fmtDateTime, fmtPrice, fmtQty } from "./lib/api";
+import { api, ApiError, fmtDateTime, fmtQuote, fmtQty } from "./lib/api";
 
-const describe = (t) => `${fmtDateTime(t.executed_at)}: ${fmtQty(t.quantity)} a ${fmtPrice(t.price)} USD`;
+const describe = (t) => `${fmtDateTime(t.executed_at)}: ${fmtQty(t.quantity)} a ${fmtQuote(t.price, "USD")} USD`;
 
 /** Indicar a mano qué operación del libro explica un cambio entre reportes. No crea ni modifica operaciones. */
 export default function DifferenceLink({ item, account, title, onChanged }) {

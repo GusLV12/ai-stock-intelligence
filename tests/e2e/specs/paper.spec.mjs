@@ -11,7 +11,7 @@ test("paper trading: crear cuenta, simular una compra y dejar una nota en el dia
   await page.getByLabel("Capital inicial (USD)").fill("10,000"); // la coma separa miles
   await page.getByRole("button", { name: "Crear cuenta virtual" }).click();
   await expect(page.getByLabel("Cuenta virtual")).toHaveValue(/\d+/);
-  await expect(page.getByText("Inicial: 10,000.00 USD")).toBeVisible();
+  await expect(page.getByText("Inicial: $10,000.00 USD")).toBeVisible();
 
   await page.getByLabel("Emisora").fill("AAA");
   await page.getByLabel("Cantidad").fill("5");
@@ -20,12 +20,12 @@ test("paper trading: crear cuenta, simular una compra y dejar una nota en el dia
 
   // Compra a mercado: se ejecuta con deslizamiento adverso (más cara que la referencia) y queda como posición.
   const aviso = await page.getByRole("status").textContent();
-  const [, ejecutada, referencia] = aviso.match(/Ejecutada a ([\d.]+) \(referencia ([\d.]+)\)/);
+  const [, ejecutada, referencia] = aviso.match(/Ejecutada a \$([\d.]+) \(referencia \$([\d.]+)\)/);
   expect(Number(ejecutada)).toBeGreaterThan(Number(referencia));
   expect(Number(ejecutada) / Number(referencia) - 1).toBeCloseTo(0.0005, 4); // 5 pb por defecto
-  await expect(page.getByRole("row", { name: new RegExp(`^AAA 5 ${ejecutada} ${referencia}`) })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(`^AAA 5 \\$${ejecutada} \\$${referencia}`) })).toBeVisible();
   await page.getByRole("button", { name: /Órdenes \(/ }).click();
-  await expect(page.getByRole("row", { name: new RegExp(`Compra 5 Mercado Ejecutada ${referencia} ${ejecutada}`) })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(`Compra 5 Mercado Ejecutada \\$${referencia} \\$${ejecutada}`) })).toBeVisible();
 
   await page.getByRole("button", { name: /Diario \(/ }).click();
   await page.getByLabel(/Qué piensas y qué esperas/).fill("Entrada de práctica e2e");

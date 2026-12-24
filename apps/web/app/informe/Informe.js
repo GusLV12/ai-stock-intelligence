@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, fmtAge, fmtDateTime, fmtDay, fmtNumber, fmtQty, fmtSigned, plural, providerLabel } from "../lib/api";
+import { api, ApiError, fmtAge, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtQty, fmtSigned, plural, providerLabel } from "../lib/api";
+import Icon from "../lib/Icon";
 import Loading from "../lib/Loading";
 import { ASSET_CLASSES, pct, SECTOR_KINDS } from "../inteligencia/shared";
 import "./informe.css";
@@ -34,11 +35,11 @@ function Totals({ data }) {
   return entries.map(([cur, t]) => {
     const mxn = cur === "USD" ? data.fx?.total_value_mxn : null;
     return <Facts key={cur} items={[
-      [t.total_value != null ? "Valor total con efectivo" : "Valor de las posiciones", `${fmtNumber(t.total_value ?? t.market_value)} ${cur}`, mxn != null && `${fmtNumber(mxn)} MXN`],
-      ["Costo", fmtNumber(t.cost_basis)],
-      ["Ganancia no realizada", fmtSigned(t.unrealized_pnl), t.unrealized_pct != null && `${fmtSigned(t.unrealized_pct, "%")} sobre el costo`],
-      ["Ganancia realizada", t.realized_pnl == null ? "No disponible" : fmtSigned(t.realized_pnl), t.realized_pnl == null && "el reporte de GBM no la incluye"],
-      ["Efectivo", t.cash == null ? "Sin reporte" : fmtNumber(t.cash), !t.cash_complete && "incompleto"],
+      [t.total_value != null ? "Valor total con efectivo" : "Valor de las posiciones", fmtMoney(t.total_value ?? t.market_value, cur), mxn != null && fmtMoney(mxn, "MXN")],
+      ["Costo", fmtAmount(t.cost_basis, cur)],
+      ["Ganancia no realizada", fmtGain(t.unrealized_pnl, cur), t.unrealized_pct != null && `${fmtSigned(t.unrealized_pct, "%")} sobre el costo`],
+      ["Ganancia realizada", t.realized_pnl == null ? "No disponible" : fmtGain(t.realized_pnl, cur), t.realized_pnl == null && "el reporte de GBM no la incluye"],
+      ["Efectivo", t.cash == null ? "Sin reporte" : fmtAmount(t.cash, cur), !t.cash_complete && "incompleto"],
     ]} />;
   });
 }
@@ -50,16 +51,16 @@ function Performance({ data }) {
   return <>
     <p className="muted">Del {fmtDay(d.from)} al {fmtDay(d.to)}, con los movimientos de tu libro, en {data.currency}.</p>
     <Facts items={[
-      ["Resultado del periodo", fmtSigned(d.gain), `incluye ${fmtNumber(d.income)} de dividendos netos`],
+      ["Resultado del periodo", fmtGain(d.gain, data.currency), `incluye ${fmtAmount(d.income, data.currency)} de dividendos netos`],
       [d.annualized ? "Anual de tu dinero (XIRR)" : "Rendimiento de tu dinero", d.money_pct == null ? "No evaluable" : fmtSigned(d.money_pct, "%")],
       ["Rendimiento del periodo (TWR)", d.twr_pct == null ? "No evaluable" : fmtSigned(d.twr_pct, "%")],
-      b && !b.reason && [`Mismo dinero en ${b.ticker} (S&P 500)`, fmtSigned(b.gain), b.money_pct != null && `${fmtSigned(b.money_pct, "%")}${d.annualized ? " anual" : ""}`],
+      b && !b.reason && [`Mismo dinero en ${b.ticker} (S&P 500)`, fmtGain(b.gain, data.currency), b.money_pct != null && `${fmtSigned(b.money_pct, "%")}${d.annualized ? " anual" : ""}`],
     ]} />
     {b?.reason && <p className="muted">{b.reason}</p>}
     {d.mxn && <><h3>En pesos</h3><Facts items={[
-      ["Resultado en pesos", d.mxn.gain == null ? "No evaluable" : fmtSigned(d.mxn.gain), d.mxn.gain == null ? "faltan tipos de cambio" : d.mxn.money_pct != null && `${fmtSigned(d.mxn.money_pct, "%")}${d.annualized ? " anual" : ""}`],
-      d.mxn.fx_effect != null && ["De eso, por el tipo de cambio", fmtSigned(d.mxn.fx_effect)],
-      ["Después de la inflación", d.mxn.real_gain == null ? "No evaluable" : fmtSigned(d.mxn.real_gain), d.mxn.real_gain == null ? "falta algún INPC o tipo de cambio" : d.mxn.real_money_pct != null && `${fmtSigned(d.mxn.real_money_pct, "%")}${d.annualized ? " anual" : ""}`],
+      ["Resultado en pesos", d.mxn.gain == null ? "No evaluable" : fmtGain(d.mxn.gain, "MXN"), d.mxn.gain == null ? "faltan tipos de cambio" : d.mxn.money_pct != null && `${fmtSigned(d.mxn.money_pct, "%")}${d.annualized ? " anual" : ""}`],
+      d.mxn.fx_effect != null && ["De eso, por el tipo de cambio", fmtGain(d.mxn.fx_effect, "MXN")],
+      ["Después de la inflación", d.mxn.real_gain == null ? "No evaluable" : fmtGain(d.mxn.real_gain, "MXN"), d.mxn.real_gain == null ? "falta algún INPC o tipo de cambio" : d.mxn.real_money_pct != null && `${fmtSigned(d.mxn.real_money_pct, "%")}${d.annualized ? " anual" : ""}`],
     ]} /></>}
   </>;
 }
@@ -70,7 +71,7 @@ function Positions({ data }) {
     <caption className="sr">Posiciones</caption>
     <thead><tr><th scope="col">Emisora</th><th scope="col" className="num">Títulos</th><th scope="col" className="num">Costo prom.</th><th scope="col" className="num">Precio</th><th scope="col" className="num">Valor</th><th scope="col" className="num">Ganancia</th><th scope="col" className="num">%</th><th scope="col" className="num">Peso</th></tr></thead>
     <tbody>{data.positions.map((p, i) => <tr key={`${p.ticker}-${i}`}>
-      <th scope="row">{p.ticker}{p.currency !== "USD" && ` (${p.currency})`}</th><td className="num">{fmtQty(p.quantity)}</td><td className="num">{fmtNumber(p.average_cost)}</td><td className="num">{fmtNumber(p.market_price)}</td><td className="num">{fmtNumber(p.market_value)}</td><td className="num">{fmtSigned(p.unrealized_pnl)}</td><td className="num">{fmtSigned(p.unrealized_pct)}</td><td className="num">{p.weight_pct == null ? "—" : `${Number(p.weight_pct).toFixed(1)}%`}</td>
+      <th scope="row">{p.ticker}{p.currency !== "USD" && ` (${p.currency})`}</th><td className="num">{fmtQty(p.quantity)}</td><td className="num">{fmtAmount(p.average_cost, p.currency)}</td><td className="num">{fmtAmount(p.market_price, p.currency)}</td><td className="num">{fmtAmount(p.market_value, p.currency)}</td><td className="num">{fmtGain(p.unrealized_pnl, p.currency)}</td><td className="num">{fmtSigned(p.unrealized_pct)}</td><td className="num">{p.weight_pct == null ? "—" : `${Number(p.weight_pct).toFixed(1)}%`}</td>
     </tr>)}</tbody>
   </table></div>;
 }
@@ -100,8 +101,8 @@ function Risk({ data }) {
     <Facts items={[
       ["Volatilidad anual", pct(p.annualized_volatility)],
       ["Beta frente al S&P 500", p.beta == null ? "No evaluable" : Number(p.beta).toFixed(2)],
-      loss && ["Un día malo (VaR 95%)", `${fmtNumber(loss.var_95_usd)} USD`, `${pct(loss.var_95)}: 1 de cada 20 días perdió eso o más`],
-      loss && ["Promedio de los peores días", `${fmtNumber(loss.expected_shortfall_95_usd)} USD`, pct(loss.expected_shortfall_95)],
+      loss && ["Un día malo (VaR 95%)", fmtMoney(loss.var_95_usd, "USD"), `${pct(loss.var_95)}: 1 de cada 20 días perdió eso o más`],
+      loss && ["Promedio de los peores días", fmtMoney(loss.expected_shortfall_95_usd, "USD"), pct(loss.expected_shortfall_95)],
       loss && ["Peor día", pct(loss.worst_day.return), fmtDay(loss.worst_day.date)],
     ]} />
     <p className="muted">Cambios diarios del {fmtDay(p.from)} al {fmtDay(p.to)} aplicados a la cartera de hoy. Describe el pasado; una pérdida futura puede ser mayor.</p>
@@ -125,7 +126,7 @@ function Valuations({ data }) {
     <div className="tablewrap"><table>
       <caption className="sr">Última valuación de cada emisora</caption>
       <thead><tr><th scope="col">Emisora</th><th scope="col">Fecha</th><th scope="col" className="num">Valor central</th><th scope="col" className="num">Precio de ese día</th><th scope="col" className="num">Margen de seguridad</th></tr></thead>
-      <tbody>{rows.map((v) => <tr key={v.id}><th scope="row">{v.ticker ?? (v.label || "Sin emisora")}</th><td>{fmtDateTime(v.created_at)}</td><td className="num">{v.evaluable ? fmtNumber(v.central_value) : "No evaluable"}</td><td className="num">{fmtNumber(v.market_price)}</td><td className="num">{pct(v.margin_of_safety_base)}</td></tr>)}</tbody>
+      <tbody>{rows.map((v) => <tr key={v.id}><th scope="row">{v.ticker ?? (v.label || "Sin emisora")}</th><td>{fmtDateTime(v.created_at)}</td><td className="num">{v.evaluable ? fmtMoney(v.central_value, v.currency) : "No evaluable"}</td><td className="num">{fmtMoney(v.market_price, v.currency)}</td><td className="num">{pct(v.margin_of_safety_base)}</td></tr>)}</tbody>
     </table></div>
     <p className="muted">Estimaciones con los supuestos que guardaste ese día; el precio puede haber cambiado.</p>
   </>;
@@ -177,7 +178,7 @@ export default function Informe() {
       <div><h1>Informe de cartera</h1>
         <p className="muted">{report ? `Generado: ${fmtDateTime(report.at)} · ` : ""}No es asesoría de inversión</p></div>
       <div className="report-actions">
-        <button type="button" disabled={!report} onClick={print}>Guardar como PDF</button>
+        <button type="button" disabled={!report} onClick={print}><Icon name="print" /> Guardar como PDF</button>
         <Link className="btn ghost" href="/">Volver al portafolio</Link>
       </div>
     </header>

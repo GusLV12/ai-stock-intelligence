@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, apiUpload, plural } from "../lib/api";
+import { api, ApiError, apiUpload, fmtAmount, plural } from "../lib/api";
 
 const PATH = "/api/v1/imports/statement-history";
 
@@ -69,7 +69,7 @@ export default function HistorialDesdeEstado() {
         {result.unreadable.length > 0 && <p className="muted small">Sin operaciones legibles: {result.unreadable.join(", ")}.</p>}
         <div className="tablewrap"><table><caption className="sr">Posiciones iniciales</caption>
           <thead><tr><th>Emisora</th><th className="num">Títulos al inicio</th><th className="num">Costo total (USD)</th><th>De dónde sale el costo</th></tr></thead>
-          <tbody>{result.openings.map((o) => <tr key={o.ticker}><th scope="row">{o.ticker}</th><td className="num">{o.quantity}</td><td className="num">{o.cost_basis}</td><td>{o.basis}</td></tr>)}</tbody>
+          <tbody>{result.openings.map((o) => <tr key={o.ticker}><th scope="row">{o.ticker}</th><td className="num">{o.quantity}</td><td className="num">{fmtAmount(o.cost_basis, "USD")}</td><td>{o.basis}</td></tr>)}</tbody>
         </table></div>
         <p className="muted small">Lo anterior al primer estado queda sin fecha de compra, así que el rendimiento anualizado no se calcula. Lo operado después del último estado no está en tus PDF.</p>
         {preview && <div className="actions"><button type="button" disabled={busy} onClick={() => send(true)}>{busy ? "Guardando…" : "Guardar en mi libro"}</button></div>}

@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { api, apiDownloadGet, ApiError, fmtMoney, fmtSigned, signClass } from "../lib/api";
+import { api, apiDownloadGet, ApiError, fmtAmount, fmtGain, fmtMoney, signClass } from "../lib/api";
 import CostoPromedio from "./CostoPromedio";
 import SalesImport from "./SalesImport";
+import Icon from "../lib/Icon";
 import Loading from "../lib/Loading";
 import Value from "../lib/Value";
 
@@ -58,7 +59,7 @@ function SaleDetail({ sale, close }) {
       <div><dt>Ingreso bruto</dt><dd>{fmtMoney(sale.gross_proceeds, sale.currency)}</dd></div>
       <div><dt>Comisión de venta</dt><dd>{fmtMoney(sale.fees, sale.currency)}</dd></div>
       <div><dt>Costo contable FIFO</dt><dd>{fmtMoney(sale.cost_basis_book, sale.currency)}</dd></div>
-      <div><dt>Resultado contable</dt><dd className={signClass(sale.realized_pnl_book)}><Value>{fmtSigned(sale.realized_pnl_book)}</Value> {sale.currency}</dd></div>
+      <div><dt>Resultado contable</dt><dd className={signClass(sale.realized_pnl_book)}><Value>{fmtGain(sale.realized_pnl_book, sale.currency)}</Value> {sale.currency}</dd></div>
     </dl>
     <p className="muted small">Ingreso bruto − comisión − costo contable = resultado. No es ganancia fiscal ni cálculo de impuestos.</p>
     {sale.result_mxn != null && <><h3>En pesos, de referencia</h3>
@@ -77,7 +78,7 @@ function PrintSheet({ year, account, sales }) {
   return <section className="print-only" aria-hidden="true">
     <h2>Ventas del ejercicio {year} · {account ?? "Todas las cuentas"}</h2>
     {sales.length > 0 && <table><thead><tr><th>Fecha</th><th>Emisora</th><th className="num">Títulos</th><th className="num">Ingreso bruto</th><th className="num">Comisión</th><th className="num">Costo FIFO</th><th className="num">Resultado</th><th className="num">Resultado MXN</th><th>Pendientes</th></tr></thead>
-      <tbody>{sales.map((s) => <tr key={s.id}><td>{mxDate(s.executed_at)}</td><td>{s.ticker || s.instrument}</td><td className="num">{quantityText(s.quantity)}</td><td className="num">{fmtMoney(s.gross_proceeds, s.currency)}</td><td className="num">{fmtMoney(s.fees, s.currency)}</td><td className="num">{fmtMoney(s.cost_basis_book, s.currency)}</td><td className="num">{fmtSigned(s.realized_pnl_book)} {s.currency}</td><td className="num">{mxn(s.result_mxn)}</td><td>{s.pending.join("; ")}</td></tr>)}</tbody></table>}
+      <tbody>{sales.map((s) => <tr key={s.id}><td>{mxDate(s.executed_at)}</td><td>{s.ticker || s.instrument}</td><td className="num">{quantityText(s.quantity)}</td><td className="num">{fmtMoney(s.gross_proceeds, s.currency)}</td><td className="num">{fmtMoney(s.fees, s.currency)}</td><td className="num">{fmtMoney(s.cost_basis_book, s.currency)}</td><td className="num">{fmtGain(s.realized_pnl_book, s.currency)} {s.currency}</td><td className="num">{fmtAmount(s.result_mxn, "MXN")}</td><td>{s.pending.join("; ")}</td></tr>)}</tbody></table>}
   </section>;
 }
 
@@ -150,13 +151,13 @@ export default function Ventas() {
 
   return <main className="wrap sales-page">
     <header className="top"><div><h1>Ventas por ejercicio</h1><p className="muted">Resumen contable preliminar; no es declaración ni cálculo de impuestos.</p></div>
-      <div className="actions"><button type="button" className="ghost" onClick={() => setImporting((value) => !value)} aria-expanded={importing} aria-controls="sales-import-region">Importar movimientos</button>
-        <button type="button" className="ghost" onClick={() => download("csv")} disabled={state.status !== "ready"}>Exportar resumen CSV</button>
-        <button type="button" className="ghost" onClick={() => window.print()} disabled={state.status !== "ready"}>Imprimir o guardar PDF</button>
-        <button type="button" onClick={() => download("xlsx")} disabled={state.status !== "ready"}>Exportar a Excel</button></div></header>
+      <div className="actions"><button type="button" className="ghost" onClick={() => setImporting((value) => !value)} aria-expanded={importing} aria-controls="sales-import-region"><Icon name="upload" /> Importar movimientos</button>
+        <button type="button" className="ghost" onClick={() => download("csv")} disabled={state.status !== "ready"}><Icon name="download" /> Exportar resumen CSV</button>
+        <button type="button" className="ghost" onClick={() => window.print()} disabled={state.status !== "ready"}><Icon name="print" /> Imprimir o guardar PDF</button>
+        <button type="button" onClick={() => download("xlsx")} disabled={state.status !== "ready"}><Icon name="download" /> Exportar a Excel</button></div></header>
     <section className="card sales-accountant" aria-labelledby="accountant-title"><div className="sales-section-head"><div><h2 id="accountant-title">Resumen para tu contador</h2>
       <p className="muted small">Un Excel con todos los ejercicios y todas las cuentas: ventas, compras de cada venta, dividendos y dudas por resolver. Incluye todas tus ventas; no lleva tu nombre ni el de tus cuentas.</p></div>
-      <button type="button" className="ghost" onClick={downloadForAccountant} disabled={preparing}>{preparing ? "Preparando…" : "Descargar resumen"}</button></div></section>
+      <button type="button" className="ghost" onClick={downloadForAccountant} disabled={preparing}><Icon name="download" /> {preparing ? "Preparando…" : "Descargar resumen"}</button></div></section>
     <div className="sales-filters"><label>Cuenta <select value={account} onChange={(e) => resetFilter(setAccount, e.target.value)}><option value="">Todas las cuentas</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       <label>Ejercicio (hora de México) <select value={year} onChange={(e) => resetFilter(setYear, Number(e.target.value))}>{YEARS.map((y) => <option key={y}>{y}</option>)}</select></label></div>
     {accountsError && <p role="alert" className="notice warn">No se pudieron cargar las cuentas: {accountsError}</p>}
@@ -174,13 +175,13 @@ export default function Ventas() {
           {Object.entries(state.summary.by_currency).map(([cur, t]) => <div className="sales-summary-currency" key={cur}>
             <div><span>Ventas · {cur}</span><strong>{fmtMoney(t.gross_proceeds, cur)}</strong></div>
             <div><span>Costo contable · {cur}</span><strong>{fmtMoney(t.cost_basis_book, cur)}</strong></div>
-            <div><span>Resultado contable · {cur}</span><strong className={signClass(t.realized_pnl_book)}><Value>{fmtSigned(t.realized_pnl_book)}</Value> {cur}</strong></div>
+            <div><span>Resultado contable · {cur}</span><strong className={signClass(t.realized_pnl_book)}><Value>{fmtGain(t.realized_pnl_book, cur)}</Value> {cur}</strong></div>
           </div>)}<div className="sales-count"><span>Operaciones</span><strong>{state.summary.sales_count}</strong><small>{state.summary.unreconciled_manual_sales} sin conciliar · {state.summary.tax_pending_count} con revisión fiscal</small></div>
         </section>
         <section className="sales-table-section"><div className="sales-section-head"><div><h2>Mesa de ventas</h2><p className="muted small">Selecciona una operación para ver su desglose.</p></div>
           <label>Buscar emisora <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nombre o símbolo" /></label></div>
           <div className="tablewrap"><table><caption className="sr">Ventas del ejercicio {year}</caption><thead><tr><th>Fecha</th><th>Emisora</th><th className="num">Títulos</th><th className="num">Ingreso bruto</th><th className="num">Comisión</th><th className="num">Costo FIFO</th><th className="num">Resultado contable</th><th>Pendientes</th><th>Detalle</th></tr></thead>
-          <tbody>{sales.map((s) => <tr key={s.id}><td>{mxDate(s.executed_at)}</td><th scope="row"><button type="button" className="sales-row-trigger" onClick={(event) => { triggerRef.current = event.currentTarget; setSelected(s); }} aria-label={`Abrir detalle de ${s.ticker || s.instrument} del ${mxDate(s.executed_at)}`}>{s.ticker && s.ticker !== s.instrument ? `${s.ticker} · ${s.instrument}` : s.instrument}</button></th><td className="num">{quantityText(s.quantity)}</td><td className="num">{fmtMoney(s.gross_proceeds, s.currency)}</td><td className="num">{fmtMoney(s.fees, s.currency)}</td><td className="num">{fmtMoney(s.cost_basis_book, s.currency)}</td><td className={`num ${signClass(s.realized_pnl_book)}`}><Value>{fmtSigned(s.realized_pnl_book)}</Value> {s.currency}</td><td>{s.pending.length} por revisar</td><td><button type="button" className="ghost" onClick={(event) => { triggerRef.current = event.currentTarget; setSelected(s); }} aria-label={`Ver detalle de ${s.ticker || s.instrument} del ${mxDate(s.executed_at)}`}>Ver detalle</button></td></tr>)}</tbody></table></div>
+          <tbody>{sales.map((s) => <tr key={s.id}><td>{mxDate(s.executed_at)}</td><th scope="row"><button type="button" className="sales-row-trigger" onClick={(event) => { triggerRef.current = event.currentTarget; setSelected(s); }} aria-label={`Abrir detalle de ${s.ticker || s.instrument} del ${mxDate(s.executed_at)}`}>{s.ticker && s.ticker !== s.instrument ? `${s.ticker} · ${s.instrument}` : s.instrument}</button></th><td className="num">{quantityText(s.quantity)}</td><td className="num">{fmtMoney(s.gross_proceeds, s.currency)}</td><td className="num">{fmtMoney(s.fees, s.currency)}</td><td className="num">{fmtMoney(s.cost_basis_book, s.currency)}</td><td className={`num ${signClass(s.realized_pnl_book)}`}><Value>{fmtGain(s.realized_pnl_book, s.currency)}</Value> {s.currency}</td><td>{s.pending.length} por revisar</td><td><button type="button" className="ghost" onClick={(event) => { triggerRef.current = event.currentTarget; setSelected(s); }} aria-label={`Ver detalle de ${s.ticker || s.instrument} del ${mxDate(s.executed_at)}`}>Ver detalle</button></td></tr>)}</tbody></table></div>
           {!sales.length && <p className="muted">No hay ventas que coincidan con la búsqueda.</p>}
         </section></>}
     </>}

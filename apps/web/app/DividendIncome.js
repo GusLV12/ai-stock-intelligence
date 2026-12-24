@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, fmtDay, fmtNumber } from "./lib/api";
+import { api, fmtAmount, fmtDay, fmtNumber, fmtQuote } from "./lib/api";
 
 const pct = (value) => (value == null ? "—" : `${fmtNumber(value)}%`);
 
@@ -29,10 +29,10 @@ export default function DividendIncome({ currency }) {
         </p>
       </div>
       <dl>
-        <div className="portfolio-figure"><dt>En 12 meses</dt><dd>{fmtNumber(data.income)}</dd><dd className="portfolio-figure-sub">{payers.length} de {payers.length + none.length + unknown.length} emisoras pagan{unknown.length > 0 && "; faltan datos de otras"}</dd></div>
+        <div className="portfolio-figure"><dt>En 12 meses</dt><dd>{fmtAmount(data.income, currency)}</dd><dd className="portfolio-figure-sub">{payers.length} de {payers.length + none.length + unknown.length} emisoras pagan{unknown.length > 0 && "; faltan datos de otras"}</dd></div>
         <div className="portfolio-figure"><dt>Sobre lo que te costaron</dt><dd>{pct(data.yield_on_cost_pct)}</dd><dd className="portfolio-figure-sub">de todas tus posiciones</dd></div>
         <div className="portfolio-figure"><dt>Sobre lo que valen hoy</dt><dd>{pct(data.yield_pct)}</dd><dd className="portfolio-figure-sub">de todas tus posiciones</dd></div>
-        {collected[0] && <div className="portfolio-figure"><dt>Cobrado en {collected[0].year}</dt><dd>{fmtNumber(collected[0].net)}</dd><dd className="portfolio-figure-sub">neto, según tu libro</dd></div>}
+        {collected[0] && <div className="portfolio-figure"><dt>Cobrado en {collected[0].year}</dt><dd>{fmtAmount(collected[0].net, currency)}</dd><dd className="portfolio-figure-sub">neto, según tu libro</dd></div>}
       </dl>
       {payers.length > 0 && (
         <details>
@@ -43,8 +43,8 @@ export default function DividendIncome({ currency }) {
             <tbody>{payers.map((r) => (
               <tr key={r.ticker}>
                 <th scope="row"><Link href={`/accion/${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link></th>
-                <td className="num col-wide">{r.per_share}</td><td className="num col-wide">{r.payments}</td><td className="num col-wide">{fmtDay(r.last_ex)}</td>
-                <td className="num">{fmtNumber(r.income)}</td><td className="num">{pct(r.yield_on_cost_pct)}</td><td className="num col-wide">{pct(r.yield_pct)}</td>
+                <td className="num col-wide">{fmtQuote(r.per_share, currency)}</td><td className="num col-wide">{r.payments}</td><td className="num col-wide">{fmtDay(r.last_ex)}</td>
+                <td className="num">{fmtAmount(r.income, currency)}</td><td className="num">{pct(r.yield_on_cost_pct)}</td><td className="num col-wide">{pct(r.yield_pct)}</td>
               </tr>
             ))}</tbody>
           </table></div></div>
@@ -56,7 +56,7 @@ export default function DividendIncome({ currency }) {
           <div className="data-table"><div className="tablewrap"><table>
             <caption className="sr">Dividendos cobrados por año</caption>
             <thead><tr><th scope="col">Año</th><th scope="col" className="num">Dividendos</th><th scope="col" className="num">Retención</th><th scope="col" className="num">Neto</th></tr></thead>
-            <tbody>{collected.map((r) => <tr key={r.year}><th scope="row">{r.year}</th><td className="num">{fmtNumber(r.gross)}</td><td className="num">{fmtNumber(r.withheld)}</td><td className="num">{fmtNumber(r.net)}</td></tr>)}</tbody>
+            <tbody>{collected.map((r) => <tr key={r.year}><th scope="row">{r.year}</th><td className="num">{fmtAmount(r.gross, currency)}</td><td className="num">{fmtAmount(r.withheld, currency)}</td><td className="num">{fmtAmount(r.net, currency)}</td></tr>)}</tbody>
           </table></div></div>
         </details>
       )}

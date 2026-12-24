@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, fmtDate, fmtDay, numText as num, plural, providerLabel } from "../lib/api";
+import { api, fmtAmount, fmtDate, fmtDay, fmtMoney, numText as num, plural, providerLabel } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./inteligencia.css";
 import Loading from "../lib/Loading";
@@ -302,8 +302,8 @@ function Shocks() {
             <Stat label="Antes" value={usd(d.before_usd)} />
             <Stat label="Después" value={usd(d.after_usd)} sub={`${usd(d.change_usd)} (${pctRaw(d.change_pct)})`} />
             {d.mxn_view && (
-              <Stat label="En MXN" value={Number(d.mxn_view.change_mxn).toLocaleString("es-MX", { style: "currency", currency: "MXN" })}
-                sub={`activo ${Number(d.mxn_view.asset_component_mxn).toLocaleString("es-MX", { maximumFractionDigits: 0 })} · cambiario ${Number(d.mxn_view.fx_component_mxn).toLocaleString("es-MX", { maximumFractionDigits: 0 })}`} />
+              <Stat label="En MXN" value={fmtMoney(d.mxn_view.change_mxn, "MXN")}
+                sub={`activo ${fmtAmount(d.mxn_view.asset_component_mxn, "MXN")} · cambiario ${fmtAmount(d.mxn_view.fx_component_mxn, "MXN")}`} />
             )}
           </div>
           <div className="tablewrap">
@@ -531,7 +531,7 @@ function Theses() {
           <p><strong>Tesis:</strong> {open.thesis}</p>
           <p><strong>Riesgos:</strong> {open.risks}</p>
           <p><strong>La invalidaría:</strong> {open.invalidation}</p>
-          <p className="muted">Precio al escribirla: {open.price ? `${Number(open.price).toFixed(2)} (${providerLabel(open.price_source.provider)}, ${fmtDate(open.price_source.observed_at)})` : "sin precio"}</p>
+          <p className="muted">Precio al escribirla: {open.price ? `${fmtMoney(open.price, open.currency)} (${providerLabel(open.price_source.provider)}, ${fmtDate(open.price_source.observed_at)})` : "sin precio"}</p>
           <ul className="pending-list">
             {open.follow_ups.map((f) => (
               <li key={f.id}>{THESIS_STATUS[f.status] ?? f.status}: {f.note}{f.change_since_thesis != null ? ` — ${pct(f.change_since_thesis)} desde la tesis` : ""}</li>

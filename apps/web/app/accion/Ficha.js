@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createChart, LineSeries } from "lightweight-charts";
-import { api, ApiError, fmtDateTime, fmtDay, fmtMoney, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "../lib/api";
+import { api, ApiError, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "../lib/api";
 import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import Loading from "../lib/Loading";
@@ -108,9 +108,9 @@ export default function Ficha({ ticker }) {
       <h2 id="sheet-position">Tu posición</h2>
       {held ? <dl className="sales-breakdown">
         <div><dt>Títulos</dt><dd>{fmtQty(held.quantity)}</dd></div>
-        <div><dt>Costo promedio</dt><dd>{fmtNumber(held.average_cost)}</dd></div>
-        <div><dt>Valor</dt><dd>{fmtNumber(held.market_value)}</dd></div>
-        <div><dt>Ganancia no realizada</dt><dd className={signClass(held.unrealized_pnl)}><Value>{fmtSigned(held.unrealized_pnl)}</Value> (<Value>{fmtSigned(held.unrealized_pct, "%")}</Value>)</dd></div>
+        <div><dt>Costo promedio</dt><dd>{fmtAmount(held.average_cost, held.currency)}</dd></div>
+        <div><dt>Valor</dt><dd>{fmtAmount(held.market_value, held.currency)}</dd></div>
+        <div><dt>Ganancia no realizada</dt><dd className={signClass(held.unrealized_pnl)}><Value>{fmtGain(held.unrealized_pnl, held.currency)}</Value> ({fmtSigned(held.unrealized_pct, "%")})</dd></div>
         <div><dt>Peso</dt><dd>{held.weight_pct == null ? "—" : `${held.weight_pct}%`}</dd></div>
       </dl> : <p className="muted">No tienes esta emisora.</p>}
       <p className="muted small">{d.position.source === "reporte" ? `Según tu reporte de GBM: ${fmtDateTime(d.position.as_of)}` : "Según tu libro contable"}</p>
@@ -130,7 +130,7 @@ export default function Ficha({ ticker }) {
 
     <section className="card" aria-labelledby="sheet-valuations">
       <h2 id="sheet-valuations">Valuaciones y tesis</h2>
-      {d.valuations.length ? <ul className="pending-list">{d.valuations.map((v) => <li key={v.id}>{v.label || v.method} · {fmtDateTime(v.created_at)}: {v.evaluable ? `valor central ${fmtNumber(v.central_value)}` : "no evaluable"}</li>)}</ul> : <p className="muted">Sin valuaciones guardadas. <Link href="/fair-value">Crear una en Fair Value</Link></p>}
+      {d.valuations.length ? <ul className="pending-list">{d.valuations.map((v) => <li key={v.id}>{v.label || v.method} · {fmtDateTime(v.created_at)}: {v.evaluable ? `valor central ${fmtMoney(v.central_value, v.currency)}` : "no evaluable"}</li>)}</ul> : <p className="muted">Sin valuaciones guardadas. <Link href="/fair-value">Crear una en Fair Value</Link></p>}
       {d.theses.length ? <ul className="pending-list">{d.theses.map((t) => <li key={t.id}>{t.title} · {STATUS[t.status] ?? t.status}</li>)}</ul> : <p className="muted">Sin tesis escrita. <Link href="/inteligencia">Escribirla en Inteligencia</Link></p>}
     </section>
 

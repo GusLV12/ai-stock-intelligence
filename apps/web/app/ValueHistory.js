@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createChart, LineSeries } from "lightweight-charts";
-import { api, fmtDay, fmtNumber, fmtSigned, plural, signClass } from "./lib/api";
+import { api, fmtAmount, fmtDay, fmtGain, fmtSigned, plural, signClass } from "./lib/api";
+import Value from "./lib/Value";
 import { chartOptions, chartPalette } from "./lib/chartTheme";
 import { useResolvedTheme } from "./lib/theme";
 
@@ -71,9 +72,9 @@ function Pesos({ data, annualized, onData }) {
   return <div className="value-pesos">
     <h3>En pesos</h3>
     {data.gain != null && <dl>
-      <div><dt className="muted small">Resultado en pesos</dt><dd className={signClass(data.gain)}>{fmtSigned(data.gain)}</dd><dd className="muted small">{yearly(data.money_pct)}</dd></div>
-      <div><dt className="muted small">De eso, por el tipo de cambio</dt><dd className={signClass(data.fx_effect)}>{fmtSigned(data.fx_effect)}</dd><dd className="muted small">el resto lo hicieron tus acciones</dd></div>
-      {data.real_gain != null && <div><dt className="muted small">Después de la inflación</dt><dd className={signClass(data.real_gain)}>{fmtSigned(data.real_gain)}</dd><dd className="muted small">{yearly(data.real_money_pct)}</dd></div>}
+      <div><dt className="muted small">Resultado en pesos</dt><dd className={signClass(data.gain)}><Value>{fmtGain(data.gain, "MXN")}</Value></dd><dd className="muted small">{yearly(data.money_pct)}</dd></div>
+      <div><dt className="muted small">De eso, por el tipo de cambio</dt><dd className={signClass(data.fx_effect)}><Value>{fmtGain(data.fx_effect, "MXN")}</Value></dd><dd className="muted small">el resto lo hicieron tus acciones</dd></div>
+      {data.real_gain != null && <div><dt className="muted small">Después de la inflación</dt><dd className={signClass(data.real_gain)}><Value>{fmtGain(data.real_gain, "MXN")}</Value></dd><dd className="muted small">{yearly(data.real_money_pct)}</dd></div>}
     </dl>}
     {missing && <p className="muted small">Falta {missing}. El INPC de un mes se publica hacia el día 10 del siguiente. <button type="button" className="ghost" disabled={busy} onClick={fetchMissing}>{busy ? "Consultando Banxico…" : "Traer de Banxico"}</button></p>}
     {message && <p className="notice warn" role="status">{message}</p>}
@@ -116,19 +117,19 @@ export default function ValueHistory({ currency }) {
       </div>
       {doc.points && (
         <dl>
-          <div><dt className="muted small">Rendimiento del periodo (TWR)</dt><dd className={signClass(doc.twr_pct)}>{percent(doc.twr_pct)}</dd><dd className="muted small">sin el efecto de tus aportaciones</dd></div>
-          <div><dt className="muted small">{doc.annualized ? "Anual de tu dinero (XIRR)" : "Rendimiento de tu dinero (XIRR)"}</dt><dd className={signClass(doc.money_pct)}>{percent(doc.money_pct)}</dd><dd className="muted small">{doc.annualized ? "promedio por año" : "del periodo, sin anualizar"}</dd></div>
-          <div><dt className="muted small">Resultado del periodo</dt><dd className={signClass(doc.gain)}>{fmtSigned(doc.gain)}</dd><dd className="muted small">incluye {fmtNumber(doc.income)} de dividendos netos</dd></div>
-          {index?.points && <div><dt className="muted small">Mismo dinero en {index.ticker} (S&amp;P 500)</dt><dd className={signClass(index.gain)}>{fmtSigned(index.gain)}</dd><dd className="muted small">{Number(index.difference) === 0 ? "igual que tus acciones" : `tus acciones: ${fmtNumber(Math.abs(index.difference))} ${Number(index.difference) > 0 ? "más" : "menos"}`}{index.money_pct != null && ` · XIRR ${percent(index.money_pct)}`}</dd></div>}
+          <div><dt className="muted small">Rendimiento del periodo (TWR)</dt><dd className={signClass(doc.twr_pct)}><Value>{percent(doc.twr_pct)}</Value></dd><dd className="muted small">sin el efecto de tus aportaciones</dd></div>
+          <div><dt className="muted small">{doc.annualized ? "Anual de tu dinero (XIRR)" : "Rendimiento de tu dinero (XIRR)"}</dt><dd className={signClass(doc.money_pct)}><Value>{percent(doc.money_pct)}</Value></dd><dd className="muted small">{doc.annualized ? "promedio por año" : "del periodo, sin anualizar"}</dd></div>
+          <div><dt className="muted small">Resultado del periodo</dt><dd className={signClass(doc.gain)}><Value>{fmtGain(doc.gain, currency)}</Value></dd><dd className="muted small">incluye {fmtAmount(doc.income, currency)} de dividendos netos</dd></div>
+          {index?.points && <div><dt className="muted small">Mismo dinero en {index.ticker} (S&amp;P 500)</dt><dd className={signClass(index.gain)}><Value>{fmtGain(index.gain, currency)}</Value></dd><dd className="muted small">{Number(index.difference) === 0 ? "igual que tus acciones" : `tus acciones: ${fmtAmount(Math.abs(index.difference), currency)} ${Number(index.difference) > 0 ? "más" : "menos"}`}{index.money_pct != null && ` · XIRR ${percent(index.money_pct)}`}</dd></div>}
         </dl>
       )}
-      {single && <dl><div><dt className="muted small">Único reporte de GBM</dt><dd>{fmtNumber(last.value)}</dd><dd className="muted small">al {fmtDay(last.date)}</dd></div></dl>}
+      {single && <dl><div><dt className="muted small">Único reporte de GBM</dt><dd>{fmtAmount(last.value, currency)}</dd><dd className="muted small">al {fmtDay(last.date)}</dd></div></dl>}
       {!single && <><Chart documented={doc} reports={reports} />
       <p className="muted small">
-        {doc.points && `Valor: de ${fmtNumber(doc.start_value)} a ${fmtNumber(doc.end_value)}. Aportado: el valor inicial más lo comprado (${fmtNumber(doc.bought)}) menos lo vendido (${fmtNumber(doc.sold)}). `}
+        {doc.points && `Valor: de ${fmtAmount(doc.start_value, currency)} a ${fmtAmount(doc.end_value, currency)}. Aportado: el valor inicial más lo comprado (${fmtAmount(doc.bought, currency)}) menos lo vendido (${fmtAmount(doc.sold, currency)}). `}
         {index?.points && `${index.ticker}: aporta lo mismo cada día y retira la misma proporción, con sus dividendos reinvertidos antes de impuestos; su TWR es ${percent(index.twr_pct)}. `}
         {index?.reason && `${index.reason} `}
-        {last && `Último reporte de GBM: ${fmtNumber(last.value)} el ${fmtDay(last.date)}.`}
+        {last && `Último reporte de GBM: ${fmtAmount(last.value, currency)} el ${fmtDay(last.date)}.`}
       </p></>}
       {doc.mxn && <Pesos data={doc.mxn} annualized={doc.annualized} onData={setData} />}
     </section>

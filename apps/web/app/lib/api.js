@@ -50,29 +50,38 @@ export async function api(path, { method = "GET", body } = {}) {
   return data;
 }
 
-const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "USD" });
-
-export function fmtMoney(value, currency = "USD") {
+// El $ distingue el dinero de los títulos y los porcentajes. Vale para dólares y pesos, así que cada bloque dice cuál es;
+// otra moneda, o una desconocida, va sin símbolo para no confundirla. Por eso ninguna función supone dólares.
+const symbol = (currency) => (currency === "USD" || currency === "MXN" ? "$" : "");
+const amount = (value, currency, format) => {
   if (value == null) return "—";
-  const n = Number(value);
-  return currency === "USD"
-    ? money.format(n)
-    : new Intl.NumberFormat("es-MX", { style: "currency", currency }).format(n);
+  const text = format(Math.abs(Number(value)));
+  return `${Number(value) < 0 && /[1-9]/.test(text) ? "−" : ""}${symbol(currency)}${text}`; // sin «−$0.00»
+};
+
+/** Importe con $ y sin código: el bloque ya declara la moneda. */
+export const fmtAmount = (value, currency) => amount(value, currency, fmtNumber);
+
+/** Precio por título con $: hasta cuatro decimales. */
+export const fmtQuote = (value, currency) => amount(value, currency, fmtPrice);
+/** Importe tal como viene en un archivo o un balance: con $ y sin redondear ni añadir decimales. */
+export const fmtExact = (value, currency) => amount(value, currency, fmtQty);
+
+/** Importe suelto, con su moneda: "$1,234.50 USD". */
+export const fmtMoney = (value, currency) => (value == null ? "—" : `${fmtAmount(value, currency)} ${currency ?? ""}`.trim());
+
+// Signo explícito: la ganancia o pérdida no depende solo del color. La flecha la pone <Value>.
+export function fmtSigned(value, suffix = "", prefix = "") {
+  if (value == null) return "—";
+  const text = fmtNumber(Math.abs(Number(value)));
+  const sign = /[1-9]/.test(text) ? (Number(value) > 0 ? "+" : "−") : "";
+  return `${sign}${prefix}${text}${suffix}`;
 }
 
-// Signo explícito + flecha: la ganancia/pérdida no depende solo del color.
-export function fmtSigned(value, suffix = "") {
-  if (value == null) return "—";
-  const n = Number(value);
-  const arrow = n > 0 ? "▲" : n < 0 ? "▼" : "•";
-  const sign = n > 0 ? "+" : n < 0 ? "−" : "";
-  return `${arrow} ${sign}${Math.abs(n).toLocaleString("es-MX", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}${suffix}`;
-}
+/** Ganancia o pérdida en dinero: "+$160.00". */
+export const fmtGain = (value, currency) => fmtSigned(value, "", symbol(currency));
 
-// Importe sin símbolo: la moneda se declara una vez en el encabezado del bloque, no en cada cifra.
+// Cifra sin símbolo: múltiplos, porcentajes y lo que no es dinero.
 export function fmtNumber(value) {
   if (value == null) return "—";
   return Number(value).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

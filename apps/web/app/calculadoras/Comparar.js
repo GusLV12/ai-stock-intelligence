@@ -1,5 +1,7 @@
 "use client";
 
+import Icon from "../lib/Icon";
+
 // Casos guardados mientras la pantalla está abierta, lado a lado y exportables con sus supuestos.
 const FIELDS = {
   initial: ["Valor inicial"], final: ["Valor final"], years: ["Años"],
@@ -76,7 +78,7 @@ export default function Comparar({ cases, onRemove, onClear }) {
           <td><button type="button" className="ghost" onClick={() => onRemove(r.id)} aria-label={`Quitar ${r.name}`}>Quitar</button></td></tr>)}</tbody>
       </table></div>
       <div className="row-actions">
-        <button type="button" onClick={download}>Exportar comparación (CSV)</button>
+        <button type="button" onClick={download}><Icon name="download" /> Exportar comparación (CSV)</button>
         <button type="button" className="ghost" onClick={onClear}>Vaciar</button>
       </div>
     </section>

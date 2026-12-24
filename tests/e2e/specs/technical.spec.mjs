@@ -164,16 +164,16 @@ test("tus operaciones, costo, Fair Value y notas aparecen sobre el gráfico", as
   }));
   await page.goto("/tecnico");
   const mine = page.getByRole("region", { name: "Tus datos sobre el gráfico" });
-  await expect(mine).toContainText("Tu costo promedio: 100.50 USD por 2 títulos, del reporte GBM");
-  await expect(mine).toContainText("Fair Value: 120.00 USD, rango 110.00 a 130.00. Valuación «Base»");
+  await expect(mine).toContainText("Tu costo promedio: $100.50 USD por 2 títulos, del reporte GBM");
+  await expect(mine).toContainText("Fair Value: $120.00 USD, rango $110.00 a $130.00. Valuación «Base»");
   await expect(mine).toContainText("2 compras y 1 venta en el libro o documentadas en PDF; 1 revertidos no se muestran.");
   await expect(mine).toContainText("1 evento es anterior al primer cierre guardado");
   // Sin cursor, la leyenda muestra la última vela y lo que pasó ese día.
-  await expect(page.locator(".chart-legend")).toContainText("Venta de 1 a 112.00 USD · GBM");
+  await expect(page.locator(".chart-legend")).toContainText("Venta de 1 a $112.00 USD · GBM");
   await mine.getByText(/Eventos en el gráfico/).click();
   const list = mine.locator(".chart-event-list");
   await expect(list.getByRole("listitem")).toHaveCount(2);
-  await expect(list).toContainText("Compra de 3 a 100.50 USD · GBM (PDF; no sumada al libro) · Dividendo de 1.25 USD · GBM");
+  await expect(list).toContainText("Compra de 3 a $100.50 USD · GBM (PDF; no sumada al libro) · Dividendo de $1.25 USD · GBM");
   await page.getByRole("group", { name: "Tus datos en el gráfico" }).getByLabel("Compras y ventas").uncheck();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list).not.toContainText("Compra");
@@ -198,7 +198,7 @@ test("tus operaciones, costo, Fair Value y notas aparecen sobre el gráfico", as
   await manual.getByLabel("Texto", { exact: true }).fill("Zona donde compraría");
   await page.getByRole("button", { name: "Guardar texto" }).click();
   await expect(page.getByText("Texto guardado.")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Texto del .* en .*105\.5: Zona donde compraría$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Texto del .* en \$105\.50: Zona donde compraría$/ })).toBeVisible();
   await page.getByRole("button", { name: /Eliminar dibujo/ }).click();
   await expect(page.getByText("Dibujo eliminado.")).toBeVisible();
   expect(errors).toEqual([]);

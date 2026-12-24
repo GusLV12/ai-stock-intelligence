@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, numText as num, pctToDecimal as pct, plural, providerLabel } from "../lib/api";
+import { api, ApiError, fmtAmount, fmtMoney, numText as num, pctToDecimal as pct, plural, providerLabel } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./fair-value.css";
 
@@ -54,13 +54,13 @@ function buildPayload(f) {
   return body;
 }
 
-const fmt = (v, d = 2) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const MULTIPLES = { pe: "P/E", p_fcf: "P/FCF", p_s: "P/S", p_b: "P/B" };
 const METHODS = { dcf: "Flujo de caja descontado (DCF)", ddm: "Dividendos descontados (DDM)" };
 const methodName = (method) => METHODS[method] ?? (method.startsWith("relative:") ? `Múltiplo ${MULTIPLES[method.slice(9)] ?? method.slice(9)}` : method);
 const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toFixed(1)}%`);
 
 function Result({ r, saved }) {
+  const value = (v) => fmtAmount(v, r.currency);
   const dcf = r.methods.find((m) => m.method === "dcf" && m.applicable);
   return (
     <section className="stack" aria-label="Resultado">
@@ -68,10 +68,10 @@ function Result({ r, saved }) {
       {!r.evaluable && <p className="notice warn" role="alert">No evaluable con estos supuestos y este tipo de instrumento.</p>}
 
       <div className="stats">
-        <div className="card stat"><span className="label">Precio de mercado</span><strong>{fmt(r.market_price)} {r.currency}</strong></div>
+        <div className="card stat"><span className="label">Precio de mercado</span><strong>{value(r.market_price)} {r.currency}</strong></div>
         <div className="card stat">
           <span className="label">Valor central</span>
-          <strong>{r.central_value != null ? fmt(r.central_value) : "Sin valor central"}</strong>
+          <strong>{r.central_value != null ? value(r.central_value) : "Sin valor central"}</strong>
           {!r.compatible && r.evaluable && <span className="sub">Los métodos no son compatibles entre sí</span>}
         </div>
         <div className="card stat">
@@ -80,12 +80,12 @@ function Result({ r, saved }) {
           <span className="sub">Potencial hasta el valor: {fmtPct(r.upside_to_value)}</span>
         </div>
         {r.valuation_range && (
-          <div className="card stat"><span className="label">Rango entre métodos</span><strong>{fmt(r.valuation_range.low)} – {fmt(r.valuation_range.high)}</strong></div>
+          <div className="card stat"><span className="label">Rango entre métodos</span><strong>{value(r.valuation_range.low)} – {value(r.valuation_range.high)}</strong></div>
         )}
         {r.scenario_range && (
           <div className="card stat">
             <span className="label">Escenarios DCF</span>
-            <strong>{fmt(r.scenario_range.bear)} · {fmt(r.scenario_range.base)} · {fmt(r.scenario_range.bull)}</strong>
+            <strong>{value(r.scenario_range.bear)} · {value(r.scenario_range.base)} · {value(r.scenario_range.bull)}</strong>
             <span className="sub">pesimista · base · optimista</span>
           </div>
         )}
@@ -106,7 +106,7 @@ function Result({ r, saved }) {
             {r.methods.map((m) => (
               <tr key={m.method}>
                 <th scope="row">{methodName(m.method)}</th>
-                <td className="num">{m.applicable ? fmt(m.value_per_share) : "—"}</td>
+                <td className="num">{m.applicable ? value(m.value_per_share) : "—"}</td>
                 <td>{m.applicable ? "Aplica" : <span className="muted">{m.reason}</span>}</td>
               </tr>
             ))}
@@ -125,7 +125,7 @@ function Result({ r, saved }) {
               {dcf.sensitivity.wacc.map((w, i) => (
                 <tr key={w}>
                   <th scope="row">{fmtPct(w)}</th>
-                  {dcf.sensitivity.value_per_share[i].map((v, j) => (<td key={j} className="num">{fmt(v)}</td>))}
+                  {dcf.sensitivity.value_per_share[i].map((v, j) => (<td key={j} className="num">{value(v)}</td>))}
                 </tr>
               ))}
             </tbody>
@@ -325,7 +325,7 @@ export default function FairValueLab({ multiples }) {
 
       {state.status === "error" && <p role="alert" className="error">{state.message}</p>}
       {state.status === "ready" && <MotionPanel><Result r={state.data} saved={state.saved} />{state.detail && <details><summary>Supuestos guardados</summary><pre className="fv-inputs">{JSON.stringify(state.detail.inputs, null, 2)}</pre></details>}</MotionPanel>}
-      <section className="card fv-history"><h2>Historial de valoraciones</h2>{history.length ? <ul>{history.map((v) => <li key={v.id}><span>{v.label || `Valoración #${v.id}`} · {new Date(v.created_at).toLocaleString("es-MX")} · {v.model_version} · {v.central_value == null ? "Sin valor central" : fmt(v.central_value)}</span><button className="ghost" type="button" disabled={state.status === "loading" || state.saving} onClick={() => openHistory(v.id)}>Ver detalle</button></li>)}</ul> : <p className="muted">Aún no hay valoraciones guardadas.</p>}</section>
+      <section className="card fv-history"><h2>Historial de valoraciones</h2>{history.length ? <ul>{history.map((v) => <li key={v.id}><span>{v.label || `Valoración #${v.id}`} · {new Date(v.created_at).toLocaleString("es-MX")} · {v.model_version} · {v.central_value == null ? "Sin valor central" : fmtMoney(v.central_value, v.currency)}</span><button className="ghost" type="button" disabled={state.status === "loading" || state.saving} onClick={() => openHistory(v.id)}>Ver detalle</button></li>)}</ul> : <p className="muted">Aún no hay valoraciones guardadas.</p>}</section>
     </main>
   );
 }

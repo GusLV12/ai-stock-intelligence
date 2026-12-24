@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api, fmtDay, fmtNumber, providerLabel } from "../lib/api";
+import { api, fmtAmount, fmtDay, providerLabel } from "../lib/api";
 import { motion } from "motion/react";
 
 const initial = { universe: "portfolio", currency: "USD", min_price: "", max_price: "", min_volume: "", rsi_min: "", rsi_max: "", ema: "", max_age: "" };
@@ -61,7 +61,7 @@ export default function Explorer({ symbols, selectedId, onSelect, refreshVersion
         {!result.rows.length && <p className="muted small">Ninguna emisora coincide con estos filtros.</p>}
         <motion.ul className="technical-result-list" initial={{ opacity: 0.85 }} animate={{ opacity: 1 }}>{result.rows.map((r) => <li key={r.instrument_id}>
           <button className="technical-result" type="button" aria-pressed={String(r.instrument_id) === selectedId} onClick={() => onSelect(r.instrument_id)}>
-            <strong>{r.ticker}</strong><span>{fmtNumber(r.last_close)} {r.currency}</span>
+            <strong>{r.ticker}</strong><span>{fmtAmount(r.last_close, r.currency)} {r.currency}</span>
             <small className={r.freshness.stale ? "technical-stale" : "muted"}>{fmtDay(r.freshness.last_bar)} · {providerLabel(r.freshness.provider)}{r.freshness.stale ? ` · desactualizado, ${r.freshness.age_days} días` : ""}</small>
             <span className={r.change_pct == null ? "" : r.change_pct >= 0 ? "pos" : "neg"}>{r.change_pct == null ? "—" : `${r.change_pct >= 0 ? "+" : "−"}${Math.abs(r.change_pct).toFixed(2)}%`}</span>
           </button>
