@@ -25,3 +25,23 @@ test("asistente: cargar un documento, ver la cita y borrarlo", async ({ page }, 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("asistente: muestra los datos que recibió el modelo", async ({ page }, testInfo) => {
+  const errors = watchErrors(page);
+  await page.route("**/api/v1/assistant/chat", (route) => route.fulfill({ json: {
+    answer: "Vendiste AAA.", model: "simulado", tool_calls: [{ name: "get_transactions", ok: true }], unverified_numbers: [],
+    sources: [{ tool: "get_transactions" }],
+    facts: [{ tool: "get_transactions", text: "Periodo del 2025-01-01 al 2025-12-31: 1 operaciones: 0 compras y 1 ventas.\n- 2025-07-15 venta AAA: 6.55341237 títulos a 53.86 USD, comisión 0.88 USD (en 2 partes)" }],
+  } }));
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/asistente");
+  await page.getByLabel("Pregunta").fill("¿Qué vendí en 2025?");
+  await page.getByRole("button", { name: "Enviar" }).click();
+  const detail = page.getByText("6.55341237 títulos");
+  await expect(detail).toBeHidden();
+  await page.getByText("Datos consultados").click();
+  await expect(detail).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("datos.png"), fullPage: true });
+  expect(errors).toEqual([]);
+});

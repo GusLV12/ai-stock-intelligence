@@ -88,6 +88,13 @@ export default function Asistente() {
                     Cifras no verificadas con tus datos: {m.meta.unverified_numbers.join(", ")}. No las tomes como válidas.
                   </p>
                 )}
+                {m.meta.facts?.length > 0 && (
+                  <details>
+                    <summary>Datos consultados</summary>
+                    <p className="muted">Lo que recibió el modelo. Si la respuesta no coincide o deja algo fuera, vale esto.</p>
+                    {m.meta.facts.map((f, k) => <p key={k}>{f.text}</p>)}
+                  </details>
+                )}
                 {m.meta.sources.flatMap((s) => s.passages ?? []).length > 0 && (
                   <details>
                     <summary>Fragmentos consultados</summary>
