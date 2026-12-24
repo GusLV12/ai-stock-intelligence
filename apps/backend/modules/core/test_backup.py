@@ -6,11 +6,14 @@ from types import SimpleNamespace
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
+from django.db import connection
 
 from modules.instruments.models import Instrument, InstrumentIdentifier
 
 from . import backup as bk
 
+# El respaldo de PostgreSQL usa pg_dump: se comprueba con contenedores (docs/runbooks/despliegue-remoto.md).
+solo_sqlite = pytest.mark.skipif(connection.vendor != "sqlite", reason="prueba el respaldo de SQLite")
 KEY = bk.generate_key()
 OTRA = bk.generate_key()
 
@@ -34,6 +37,7 @@ def test_clave_valida_e_invalida(monkeypatch):
             bk.load_key(mala)
 
 
+@solo_sqlite
 def test_respaldo_cifrado_se_restaura_con_los_mismos_datos(datos, tmp_path):
     out = bk.create_backup(tmp_path / "bk", KEY, now=datetime(2026, 11, 15, 12, 0, tzinfo=UTC))
     assert out.name == "asi-backup-20261115T120000Z.asibak" and out.read_bytes().startswith(bk.MAGIC)
@@ -56,6 +60,7 @@ def test_respaldo_cifrado_se_restaura_con_los_mismos_datos(datos, tmp_path):
         con.close()
 
 
+@solo_sqlite
 def test_el_respaldo_refleja_el_momento_de_la_copia_no_datos_posteriores(datos, tmp_path):
     out = bk.create_backup(tmp_path, KEY)
     Instrument.objects.create(asset_class="STOCK", name="Nueva", quantity_scale=2)  # después del respaldo
@@ -67,6 +72,7 @@ def test_el_respaldo_refleja_el_momento_de_la_copia_no_datos_posteriores(datos, 
         con.close()
 
 
+@solo_sqlite
 def test_clave_incorrecta_archivo_alterado_o_truncado_fallan_con_mensaje_claro(datos, tmp_path):
     out = bk.create_backup(tmp_path, KEY)
     with pytest.raises(bk.BackupError, match="clave incorrecta o archivo alterado"):
@@ -87,6 +93,7 @@ def test_clave_incorrecta_archivo_alterado_o_truncado_fallan_con_mensaje_claro(d
         bk.verify_backup(ajeno, KEY)
 
 
+@solo_sqlite
 def test_la_verificacion_detecta_un_respaldo_con_datos_distintos_al_manifiesto(datos, tmp_path, monkeypatch):
     monkeypatch.setattr(
         bk, "_sqlite_counts", lambda path: {"instruments_instrument": 999}
@@ -97,6 +104,7 @@ def test_la_verificacion_detecta_un_respaldo_con_datos_distintos_al_manifiesto(d
     assert res["ok"] is False and any("filas distintas" in p for p in res["problems"])
 
 
+@solo_sqlite
 def test_nunca_pisa_la_base_en_uso_ni_un_archivo_existente(datos, tmp_path, monkeypatch):
     out = bk.create_backup(tmp_path, KEY)
     en_uso = tmp_path / "en_uso.sqlite3"
@@ -115,6 +123,7 @@ def test_nunca_pisa_la_base_en_uso_ni_un_archivo_existente(datos, tmp_path, monk
     assert existente.read_bytes()[:6] == b"SQLite"
 
 
+@solo_sqlite
 def test_retencion_conserva_solo_los_mas_recientes_y_no_toca_otros_archivos(datos, tmp_path):
     base = datetime(2026, 11, 1, tzinfo=UTC)
     for d in range(5):
@@ -132,11 +141,13 @@ def test_retencion_conserva_solo_los_mas_recientes_y_no_toca_otros_archivos(dato
         bk.prune(tmp_path, 0)
 
 
+@solo_sqlite
 def test_no_quedan_archivos_parciales(datos, tmp_path):
     bk.create_backup(tmp_path, KEY)
     assert not list(tmp_path.glob("*.part"))
 
 
+@solo_sqlite
 def test_comandos_de_extremo_a_extremo(datos, tmp_path, monkeypatch):
     monkeypatch.setenv("BACKUP_KEY", KEY)
     out = StringIO()
@@ -249,6 +260,7 @@ def test_restaurar_postgres_crea_base_nueva_en_orden_y_nunca_toca_la_en_uso(tmp_
     assert all(c[2] == "pw" for c in llamadas)
 
 
+@solo_sqlite
 def test_un_respaldo_de_postgres_no_se_restaura_como_sqlite_ni_al_reves(tmp_path, monkeypatch, datos):
     pg = respaldo_pg(tmp_path, monkeypatch)
     with pytest.raises(bk.BackupError, match="restore_db --pg-database"):

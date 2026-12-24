@@ -199,6 +199,7 @@ def test_si_el_respaldo_falla_no_se_escribe_y_se_explica(account, monkeypatch):
     assert not Transaction.objects.exists()
 
 
+@pytest.mark.skipif(connection.vendor != "sqlite", reason="la copia previa solo existe para SQLite")
 def test_el_respaldo_no_se_omite_por_el_nombre_de_la_carpeta(tmp_path, monkeypatch, db):
     folder = tmp_path / "memory"
     folder.mkdir()
