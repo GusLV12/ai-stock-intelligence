@@ -9,6 +9,7 @@ import Live from "./lib/Live";
 import Value from "./lib/Value";
 import GbmImport from "./GbmImport";
 import PositionsTable from "./PositionsTable";
+import DividendIncome from "./DividendIncome";
 import ValueHistory from "./ValueHistory";
 
 const STALE_HOURS = 48;
@@ -374,6 +375,7 @@ export default function Dashboard() {
               <Summary data={data} currency={cur} />
               <ValueHistory currency={cur} />
               <CashFlows flows={data.cash_flows?.[cur]} currency={cur} />
+              <DividendIncome currency={cur} />
               <Omitted report={data.report} />
               <ReportChanges report={data.report} />
               <Allocation positions={positions} currency={cur} />

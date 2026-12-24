@@ -214,3 +214,33 @@ test("la evolución en pesos trae el INPC que falta y separa tipo de cambio e in
   }
   expect(errors).toEqual([]);
 });
+
+test("los dividendos de 12 meses se comparan con el costo y dicen lo que no se puede evaluar", async ({ page }) => {
+  const errors = watchErrors(page);
+  const payer = { ticker: "XYZ", per_share: "2.500", payments: 4, last_ex: "2026-06-01", income: "25.00", yield_on_cost_pct: "5.00", yield_pct: "2.50" };
+  const data = {
+    currency: "USD", as_of: "2026-06-30", income: "25.00", yield_on_cost_pct: "2.50", yield_pct: "1.67", payers: [payer], without_dividends: ["ABC"], not_evaluable: [],
+    collected: [{ year: 2026, gross: "10.00", withheld: "1.00", net: "9.00" }, { year: 2025, gross: "4.00", withheld: "0.00", net: "4.00" }],
+  };
+  await page.route("**/api/v1/portfolio/dividends", (route) => route.fulfill({ json: data }));
+  await login(page);
+  const card = page.getByRole("region", { name: "Lo que pagan tus acciones" });
+  await expect(card.getByText("1 de 2 emisoras pagan")).toBeVisible();
+  await expect(card.getByText("2.50%", { exact: true }).first()).toBeVisible();
+  await expect(card.getByText("Cobrado en 2026")).toBeVisible();
+  await card.getByText("Ver cada emisora (1)").click();
+  await card.getByText("Cobrado cada año (2)").click();
+  await expect(card.getByRole("row", { name: /XYZ/ })).toContainText("5.00%");
+  await expect(card.getByText(/Sin dividendos en ese periodo: ABC/)).toBeVisible();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/div${width}.png` });
+  }
+  data.not_evaluable = [{ ticker: "DEF", reason: "falta un año de cierres" }];
+  data.yield_on_cost_pct = data.yield_pct = null; // incompleto: sin porcentaje del total
+  await page.reload();
+  await expect(card.getByText(/No evaluable: DEF \(falta un año de cierres\)/)).toBeVisible();
+  await expect(card.getByText("—", { exact: true })).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
