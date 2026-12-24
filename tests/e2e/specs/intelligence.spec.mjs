@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { watchErrors } from "./helpers.mjs";
 
 test("guía, exposición y secciones con teclado y movimiento reducido", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -87,4 +88,31 @@ test("la composición de un fondo se carga y se suma a lo que se tiene directame
   await expect(page.getByText("2.10% en fondos")).toBeVisible();
   const table = page.getByRole("region", { name: /^Empresas directas/ });
   expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("simular una compra muestra el antes y el después sin registrar nada", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/inteligencia");
+  await expect(page.getByRole("table", { name: "Por emisora" })).toBeVisible();
+  const names = await page.getByRole("table", { name: "Por emisora" }).getByRole("rowheader").allTextContents();
+  const ticker = names.find((n) => n !== "Efectivo");
+  await page.getByRole("tab", { name: "Simular operación" }).click();
+  await page.getByLabel("Emisora", { exact: true }).fill(ticker);
+  await page.getByLabel("Cantidad").fill("100");
+  await page.getByLabel("Se paga").selectOption({ label: "Con una aportación nueva" });
+  await page.getByRole("button", { name: "Simular" }).click();
+  const table = page.getByRole("table", { name: "Cartera antes y después de la operación" });
+  await expect(table.getByRole("rowheader", { name: `Peso de ${ticker}` })).toBeVisible();
+  await expect(page.getByText(/No registra ni envía operaciones/)).toBeVisible();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await table.evaluate((el) => el.parentElement.scrollWidth - el.parentElement.clientWidth)).toBeLessThanOrEqual(0);
+    if (process.env.VER) await page.screenshot({ path: `${process.env.VER}/imp${width}.png`, fullPage: true });
+  }
+  await page.getByRole("combobox", { name: "Operación" }).selectOption("sell");
+  await page.getByLabel("Cantidad").fill("99999999");
+  await page.getByRole("button", { name: "Simular" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Solo tienes" })).toBeVisible();
+  expect(errors.filter((e) => !/400/.test(e))).toEqual([]);
 });

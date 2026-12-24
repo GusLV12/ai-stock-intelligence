@@ -1,18 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, fmtDate, numText as num, plural, providerLabel } from "../lib/api";
+import { api, fmtDate, numText as num, providerLabel } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./inteligencia.css";
 import Loading from "../lib/Loading";
 import FundComposition from "./FundComposition";
+import { ASSET_CLASSES, Notes, pct, Provenance, SECTOR_KINDS, Stat, usd, useGuard } from "./shared";
+import TradeImpact from "./TradeImpact";
 
 const TABS = [
   ["exposure", "Exposición"],
   ["rebalance", "Rebalanceo"],
   ["shocks", "Escenarios"],
+  ["trade", "Simular operación"],
   ["risk", "Riesgo histórico"],
   ["theses", "Tesis"],
 ];
@@ -21,20 +23,17 @@ const GUIDE = [
   ["Exposición", "Distribución por emisora, clase, tipo de sector y moneda."],
   ["Rebalanceo", "Propuesta teórica según objetivos y aportaciones."],
   ["Escenarios", "Impacto de cambios hipotéticos en la cartera."],
+  ["Simular operación", "Qué cambia en tu cartera si compras o vendes."],
   ["Riesgo histórico", "Volatilidad, caídas y correlaciones históricas."],
   ["Tesis", "Ideas de inversión, riesgos y seguimientos."],
 ];
 const CHART_COLORS = [1, 2, 3, 4, 5, 6, 7].map((n) => `var(--cat-${n})`).concat("var(--cat-rest)");
-const SECTOR_KINDS = { non_financial: "No financiero", bank: "Banco / financiero", unclassified: "Sin clasificar" };
 const THESIS_STATUS = { OPEN: "Abierta", CONFIRMED: "Confirmada", INVALIDATED: "Invalidada", CLOSED: "Cerrada" };
 const STRATEGIES = { long_term: "Largo plazo", swing: "Swing", day_trading: "Day trading" };
-const ASSET_CLASSES = { STOCK: "Acciones", ADR: "ADR", ETF: "ETF", CRYPTO: "Cripto", CASH: "Efectivo", UNKNOWN: "Sin clasificar" };
 // Se decide por la clase y no por el símbolo: existe una emisora que cotiza como CASH.
 const holdingName = (p) => (p.asset_class === "CASH" ? "Efectivo" : p.display_name ?? p.ticker);
 
-const pct = (v, d = 1) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)}%`);
 const pctRaw = (v, d = 2) => (v == null ? "—" : `${Number(v).toFixed(d)}%`);
-const usd = (v) => (v == null ? "—" : Number(v).toLocaleString("es-MX", { style: "currency", currency: "USD" }));
 
 function reconciliationNote({ comparable, difference, reason }) {
   if (reason) return reason;
@@ -54,57 +53,6 @@ function parsePairs(value) {
     parsed[key] = amount;
   }
   return parsed;
-}
-
-function useGuard() {
-  const router = useRouter();
-  return useCallback(
-    (err) => {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-        router.replace("/login");
-        return true;
-      }
-      return false;
-    },
-    [router],
-  );
-}
-
-function Stat({ label, value, sub }) {
-  return (
-    <div className="card stat">
-      <span className="label">{label}</span>
-      <strong>{value}</strong>
-      {sub && <span className="sub">{sub}</span>}
-    </div>
-  );
-}
-
-function Notes({ items }) {
-  const list = (items ?? []).filter(Boolean);
-  if (!list.length) return null;
-  return (
-    <div className="card">
-      <h2>Avisos</h2>
-      <ul className="pending-list">{list.map((w) => (<li key={w}>{w}</li>))}</ul>
-    </div>
-  );
-}
-
-function Provenance({ data }) {
-  if (!data?.provenance) return null;
-  const { prices = [], cash_reports: cash = [] } = data.provenance;
-  const missingCash = cash.filter((c) => !c.available);
-  const stalePrices = prices.filter((p) => p.age_hours != null && p.age_hours > 48);
-  return <div className="intel-provenance-wrap">
-    {missingCash.length > 0 && <p className="notice warn" role="note">Efectivo incompleto: {missingCash.map((c) => c.account).join(", ")} sin saldo reportado. Los totales pueden ser parciales.</p>}
-    {stalePrices.length > 0 && <p className="notice warn" role="note">Hay {plural(stalePrices.length, "precio", "precios")} con más de 48 horas. Revisa la fecha antes de interpretar el análisis.</p>}
-    <details className="card intel-provenance"><summary>Fuentes y antigüedad de los datos</summary>
-    <p className="muted small">Precios observados, no tiempo real. El efectivo procede del último reporte disponible y no incorpora movimientos posteriores.</p>
-    {prices.length > 0 && <ul>{prices.map((p, i) => <li key={`${p.ticker}-${p.account}-${i}`}>{p.ticker} · {p.account}: {p.provider ? providerLabel(p.provider) : "sin precio"}{p.age_hours != null ? ` · hace ${p.age_hours} h` : ""}</li>)}</ul>}
-    {cash.length > 0 && <><h3>Efectivo reportado</h3><ul>{cash.map((c, i) => <li key={`${c.account}-${i}`}>{c.account}: {c.available ? `${c.source} · ${new Date(c.observed_at).toLocaleString("es-MX")} · ${c.currency}` : "sin saldo reportado"}</li>)}</ul></>}
-    {data.fx && <p className="muted small">Tipo de cambio {data.fx.pair}: {providerLabel(data.fx.provider)} · hace {data.fx.age_hours} h.</p>}
-    </details></div>;
 }
 
 function WeightTable({ title, column, groups, chart = false, note, compact = false, labels = {} }) {
@@ -594,7 +542,7 @@ function Theses() {
   );
 }
 
-const PANELS = { exposure: Exposure, rebalance: Rebalance, shocks: Shocks, risk: Risk, theses: Theses };
+const PANELS = { exposure: Exposure, rebalance: Rebalance, shocks: Shocks, trade: TradeImpact, risk: Risk, theses: Theses };
 
 export default function Inteligencia() {
   const [tab, setTab] = useState("exposure");
@@ -612,13 +560,13 @@ export default function Inteligencia() {
       <header className="top">
         <div>
           <h1>Inteligencia de portafolio</h1>
-          <p className="muted">Exposición, rebalanceo, shocks, riesgo histórico y diario de tesis. No es asesoría de inversión.</p>
+          <p className="muted">Exposición, rebalanceo, escenarios, simulación de operaciones, riesgo histórico y diario de tesis. No es asesoría de inversión.</p>
         </div>
         <nav className="actions" aria-label="Principal"><Link className="btn ghost" href="/">Portafolio</Link></nav>
       </header>
       <section className="card intel-guide" aria-labelledby="intel-guide-title">
         <h2 id="intel-guide-title">¿Para qué sirve esta vista?</h2>
-        <p>Explora la composición de tu cartera y analiza alternativas con cinco herramientas.</p>
+        <p>Explora la composición de tu cartera y analiza alternativas con seis herramientas.</p>
         <dl>{GUIDE.map(([title, description]) => <div key={title}><dt>{title}</dt><dd>{description}</dd></div>)}</dl>
         <p className="intel-disclaimer">Investigación personal · No es asesoría de inversión. Los escenarios son hipotéticos, no predicciones; el rebalanceo no ejecuta operaciones.</p>
       </section>

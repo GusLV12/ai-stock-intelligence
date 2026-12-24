@@ -20,13 +20,13 @@ Django 6 + DRF (`apps/backend`), Next.js 16 JS (`apps/web`, lee `apps/web/AGENTS
 | Módulo | Qué hace |
 |---|---|
 | `accounts`, `instruments` | Cuentas de inversión, emisoras (`Instrument.research_only` las oculta de API/screener) |
-| `portfolio` | Libro de transacciones, lotes FIFO, efectivo y dividendos (`CashEvent`), splits, reversas (nunca se borra), XIRR solo si es evaluable, centro fiscal preliminar |
+| `portfolio` | Libro de transacciones, lotes FIFO, efectivo y dividendos (`CashEvent`), splits, reversas (nunca se borra), XIRR solo si es evaluable, comparación con el S&P 500 (`benchmark.py`), centro fiscal preliminar |
 | `imports` | CSV canónico; XLSX de GBM como fotografía de posiciones y comparación de solo lectura; PDF de DriveWealth que se anexan (`drivewealth_ledger.py`); captura manual sin duplicados (`manual.py`). Al cargar el XLSX no se crean movimientos (ver «Reglas de diseño»). Efectivo del libro contra el de cada estado mensual, en `/efectivo` (`statement_cash.py`): solo compara, mes por mes. |
 | `pricing` | Precios/FX con procedencia y cadena de proveedores (Twelve Data/Banxico → Yahoo no oficial) con cortacircuito; `DailyClose` OHLCV + `adj_close` |
 | `valuations` | DCF, sensibilidad, DDM, múltiplos, Reverse DCF, ASI Fair Value |
 | `calculators` | CAGR, FX, TWR, dividendos, precio máximo de compra |
 | `fundamentals` | `FinancialYear` versionado, Piotroski, screener con corridas inmutables |
-| `intelligence` | Exposición, composición de fondos (archivo de la emisora que sube el usuario), rebalanceo teórico, shocks, riesgo histórico, diario de tesis |
+| `intelligence` | Exposición, composición de fondos (archivo de la emisora que sube el usuario), rebalanceo teórico, shocks, simulación de una compra o venta (`trade_impact.py`), riesgo histórico, diario de tesis |
 | `technical` | Indicadores, señales auditables, plan con motor de riesgo, alertas, liquidez (ADV, tamaño vs volumen, spread estimado) |
 | `quant` | Quant Lab: factores sin anticipación, walk-forward, backtest con costos, promoción con corrección por intentos, `QuantExperiment` inmutable |
 | `paper` | Paper trading (cuenta virtual); **no puede importar red/brokers/portfolio/imports** (hay prueba que lo verifica) |

@@ -46,6 +46,7 @@ from modules.intelligence.risk_api import RiskView
 from modules.intelligence.sheet_api import SheetView
 from modules.intelligence.shocks_api import PresetsView, ScenarioView
 from modules.intelligence.thesis_api import FollowUpView, ThesesView, ThesisDetailView
+from modules.intelligence.trade_impact_api import TradeImpactView
 from modules.mcp_access.api import McpKeysView, RevokeMcpKeyView
 from modules.paper import api as paper_api
 from modules.portfolio.api import (
@@ -136,6 +137,7 @@ urlpatterns = [
     path("api/v1/portfolio/rebalance-preview", RebalancePreviewView.as_view(), name="rebalance-preview"),
     path("api/v1/portfolio/scenarios/presets", PresetsView.as_view(), name="scenario-presets"),
     path("api/v1/portfolio/scenarios", ScenarioView.as_view(), name="scenarios"),
+    path("api/v1/portfolio/trade-impact", TradeImpactView.as_view(), name="trade-impact"),
     path("api/v1/portfolio/risk", RiskView.as_view(), name="portfolio-risk"),
     path("api/v1/portfolio/theses", ThesesView.as_view(), name="theses"),
     path("api/v1/portfolio/theses/<int:pk>", ThesisDetailView.as_view(), name="thesis-detail"),

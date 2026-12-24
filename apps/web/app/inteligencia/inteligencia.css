@@ -29,5 +29,8 @@
 .intel-funds tbody .src { font-weight: 400; }
 .intel-funds td .src { white-space: nowrap; }
 .intel-funds details .form { margin-top: 12px; }
+.intel-impact .intel-issuer-table { max-height: none; }
+.intel-impact p { margin: 12px 0 0; }
+.intel-impact td { white-space: nowrap; }
 .intel-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 7px; }
 @media (max-width: 760px) { .intel-exposure-grid { grid-template-columns: 1fr; } }
