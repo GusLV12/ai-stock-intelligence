@@ -84,6 +84,26 @@ def test_al_comprarla_deja_de_estar_oculta(client, instrument):
     assert not instrument.research_only
 
 
+def test_leer_solo_cierres_recientes_da_los_mismos_cierres(instrument):
+    """Split 2:1: las velas viejas conservan el cierre anterior y traen el ajustado. Recortar no cambia el factor."""
+    for n in range(80):
+        old = n >= 40
+        DailyClose.objects.create(
+            instrument=instrument, provider="YAHOO", date=TODAY - timedelta(days=n),
+            close=100 if old else 50, adj_close=50, volume=10,
+        )  # fmt: skip
+    closes(TechnicalClose, instrument, "OTRO", TODAY, 35, close=7)
+    since = TODAY - timedelta(days=60)
+    full, provider = _bulk_bars_for([instrument.id], 300, prefer_technical=False)[instrument.id]
+    short, same = _bulk_bars_for([instrument.id], 300, prefer_technical=False, since=since, closes_only=True)[
+        instrument.id
+    ]
+    assert provider == same == "YAHOO" and len(short) == 61
+    keys = ("date", "close", "split_factor")
+    assert short == [{k: b[k] for k in keys if k in b} for b in full if b["date"] >= since]
+    assert short[0]["close"] == 50 and short[0]["split_factor"] == 0.5
+
+
 @pytest.mark.django_db
 def test_leer_velas_en_bloque_no_crece_con_las_emisoras(django_assert_num_queries):
     ids = []

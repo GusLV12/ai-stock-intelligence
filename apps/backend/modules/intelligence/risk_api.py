@@ -21,7 +21,7 @@ def _series_for(instrument_ids, since):
     gana el de historial más largo: la ventana no se acorta. Devuelve las series y los proveedores usados."""
     series, providers = {}, set()
     for ins_id, (bars, provider) in _bulk_bars_for(
-        instrument_ids, MAX_WINDOW, prefer_technical=False
+        instrument_ids, MAX_WINDOW, prefer_technical=False, since=since, closes_only=True
     ).items():
         rows = [(bar["date"], bar["close"]) for bar in bars if bar["date"] >= since]
         if rows:

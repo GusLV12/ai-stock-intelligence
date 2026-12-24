@@ -7,7 +7,7 @@ ningún día. Para lo posterior quedan los totales que reportó GBM. No incluye 
 
 from bisect import bisect_right
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -25,6 +25,7 @@ ZERO = Decimal(0)
 ESTIMATED = ("SNAPSHOT",)
 QTY_TOLERANCE = Decimal("0.000001")
 MAX_BARS = 2000
+CLOSE_GAP = 7  # días que puede tener el último cierre para valorar un día
 
 
 def _day(moment):
@@ -91,7 +92,9 @@ def _documented(account, currency: str) -> dict:
     if start > end:
         return {"reason": "No hay operaciones documentadas después del saldo de apertura."}
 
-    bars = _bulk_bars_for({t.instrument_id for t in txs}, MAX_BARS)
+    # Desde unos días antes de la primera operación: un día sin cierre usa el último anterior.
+    since = min(start, _day(txs[0].executed_at)) - timedelta(days=CLOSE_GAP + 1)
+    bars = _bulk_bars_for({t.instrument_id for t in txs}, MAX_BARS, since=since, closes_only=True)
     closes = {
         ident: ([b["date"] for b in rows], [Decimal(str(b["close"])) for b in rows])
         for ident, (rows, _) in bars.items()
@@ -110,30 +113,28 @@ def _documented(account, currency: str) -> dict:
         }
     days = sorted({start, end} | {d for dates, _ in closes.values() for d in dates if start < d <= end})
 
-    def quantities(day):
-        """Títulos al cierre de `day`, en las unidades de hoy."""
-        held = defaultdict(lambda: ZERO)
-        for t in txs:
-            when = _day(t.executed_at)
-            if when > day:
-                break
-            factor = ratios.get(t.id, Decimal(1))
-            for s in splits:
-                if s.instrument_id == t.instrument_id and _day(s.effective_at) > when:
-                    factor *= s.ratio
-            sign = 1 if t.operation == Transaction.Operation.BUY else -1
-            held[t.instrument_id] += sign * t.quantity * factor
-        return held
+    changes = []  # (día, emisora, títulos que suma o resta), en las unidades de hoy y en orden
+    for t in txs:
+        when, factor = _day(t.executed_at), ratios.get(t.id, Decimal(1))
+        for s in splits:
+            if s.instrument_id == t.instrument_id and _day(s.effective_at) > when:
+                factor *= s.ratio
+        sign = 1 if t.operation == Transaction.Operation.BUY else -1
+        changes.append((when, t.instrument_id, sign * t.quantity * factor))
 
     values, missing = {}, set()
+    held, done = defaultdict(lambda: ZERO), 0  # títulos al cierre del día que se valora
     for day in days:
+        while done < len(changes) and changes[done][0] <= day:
+            held[changes[done][1]] += changes[done][2]
+            done += 1
         total = ZERO
-        for ident, quantity in quantities(day).items():
+        for ident, quantity in held.items():
             if quantity <= QTY_TOLERANCE:
                 continue
             dates, prices = closes.get(ident, ([], []))
             i = bisect_right(dates, day)
-            if not i or (day - dates[i - 1]).days > 7:
+            if not i or (day - dates[i - 1]).days > CLOSE_GAP:
                 missing.add(ident)
                 continue
             total += quantity * prices[i - 1]

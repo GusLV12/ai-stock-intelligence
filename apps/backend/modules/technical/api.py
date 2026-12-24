@@ -62,20 +62,27 @@ def _bar(r, factor=1.0):
     return bar
 
 
-def _bars_of(rows):
+def _close_bar(r, factor=1.0):
+    bar = {"date": r.date, "close": float(r.close) * factor}
+    return bar if factor == 1.0 else {**bar, "split_factor": factor}
+
+
+def _bars_of(rows, make=_bar):
     ordered = [rows[d] for d in sorted(rows)]
     factors = split_factors([(float(r.close), r.adj_close and float(r.adj_close)) for r in ordered])
-    return [_bar(r, k) for r, k in zip(ordered, factors, strict=True)]
+    return [make(r, k) for r, k in zip(ordered, factors, strict=True)]
 
 
+_CLOSE_FIELDS = ("instrument_id", "provider", "date", "close", "adj_close")
 _BAR_FIELDS = ("instrument_id", "provider", "date", "open", "high", "low", "close", "volume", "adj_close")
 
 
-def _bulk_bars_for(instrument_ids, days, prefer_technical=True):
+def _bulk_bars_for(instrument_ids, days, prefer_technical=True, since=None, closes_only=False):
     """Une por proveedor las dos tablas sin modificarlas; el mismo día manda la vela de Técnico.
 
     Primero elige el proveedor con las fechas y después lee solo las velas que se van a usar: convertir todo el
-    historial de cada emisora era casi todo el tiempo de la consulta."""
+    historial de cada emisora era casi todo el tiempo de la consulta. `since` y `closes_only` leen menos sin cambiar el
+    proveedor elegido ni el ajuste por split, que se calcula de la vela más reciente hacia atrás."""
     ids = list(instrument_ids)
     dates = {ident: defaultdict(set) for ident in ids}
     technical = defaultdict(set)
@@ -92,8 +99,10 @@ def _bulk_bars_for(instrument_ids, days, prefer_technical=True):
         if by_provider:
             ordered = {p: sorted(d) for p, d in by_provider.items()}
             provider = _pick_provider(ordered, technical[ident] if prefer_technical else ())
-            chosen[ident] = (provider, ordered[provider][-days:][0])
+            first = ordered[provider][-days:][0]
+            chosen[ident] = (provider, max(first, since) if since else first)
 
+    fields, make = (_CLOSE_FIELDS, _close_bar) if closes_only else (_BAR_FIELDS, _bar)
     rows = {ident: {} for ident in chosen}
     if chosen:
         wanted = {
@@ -102,12 +111,13 @@ def _bulk_bars_for(instrument_ids, days, prefer_technical=True):
             "date__gte": min(first for _, first in chosen.values()),
         }
         for model in (DailyClose, TechnicalClose):  # Técnico al final: reemplaza la vela del mismo día
-            for r in model.objects.filter(**wanted).values_list(*_BAR_FIELDS, named=True):
+            for r in model.objects.filter(**wanted).values_list(*fields, named=True):
                 provider, first = chosen[r.instrument_id]
                 if r.provider == provider and r.date >= first:
                     rows[r.instrument_id][r.date] = r
     return {
-        ident: (_bars_of(rows[ident]), chosen[ident][0]) if ident in chosen else ([], None) for ident in ids
+        ident: (_bars_of(rows[ident], make), chosen[ident][0]) if ident in chosen else ([], None)
+        for ident in ids
     }
 
 
