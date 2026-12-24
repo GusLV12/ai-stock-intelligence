@@ -97,4 +97,8 @@ class OllamaClient:
         msg = data.get("message")
         if not isinstance(msg, dict):
             raise OllamaError("Ollama no devolvió un mensaje.")
-        return {"content": str(msg.get("content") or ""), "tool_calls": msg.get("tool_calls") or []}
+        return {
+            "content": str(msg.get("content") or ""),
+            "tool_calls": msg.get("tool_calls") or [],
+            "cut": data.get("done_reason") == "length",
+        }

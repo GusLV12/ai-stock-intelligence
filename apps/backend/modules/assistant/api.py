@@ -62,6 +62,7 @@ class ChatView(APIView):
                 "model": client.model,
                 "tool_calls": result.tool_calls,
                 "sources": result.sources,
+                "facts": result.facts,
                 "unverified_numbers": result.unverified_numbers,
                 "guardrail": result.guardrail,
                 "verification_note": (

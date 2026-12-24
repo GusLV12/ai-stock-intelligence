@@ -8,9 +8,10 @@ from modules.accounts.models import InvestmentAccount
 from modules.mcp_access import tools
 from modules.mcp_access.services import McpError
 
+from .brief import brief
 from .documents import missing_words, search
 
-MAX_RESULT_CHARS = 12_000
+MAX_RESULT_CHARS = 4_500  # ~2,000 tokens: con las reglas y la respuesta caben en los 4,096 del modelo local
 
 TOOL_SPECS = [
     {
@@ -122,8 +123,10 @@ def execute_tool(user, name: str, arguments) -> dict:
         return {"ok": False, "error": str(exc)}
 
 
-def to_model_text(result: dict) -> str:
+def to_model_text(result: dict, name: str = "", room: int = MAX_RESULT_CHARS) -> str:
+    if result.get("ok") and (text := brief(name, result["data"], room)) is not None:
+        return text
     text = json.dumps(result, ensure_ascii=False, default=str)
-    if len(text) > MAX_RESULT_CHARS:
-        text = text[:MAX_RESULT_CHARS] + ' …[resultado truncado]"}'
+    if len(text) > room:
+        text = text[:room] + ' …[resultado truncado]"}'
     return text

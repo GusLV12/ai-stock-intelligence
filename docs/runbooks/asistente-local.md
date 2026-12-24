@@ -10,6 +10,16 @@ Las preguntas y los datos que devuelven las herramientas se envían al servidor 
 acepta uno en esta misma máquina (`localhost`); apuntar a otro equipo exige `OLLAMA_ALLOW_REMOTE=true`.
 Lo mismo vale para los modelos «cloud» de Ollama: se piden a `localhost`, pero se ejecutan en sus servidores.
 
+## Qué recibe el modelo
+
+No el JSON completo, sino un resumen corto (`assistant/brief.py`, 4,500 caracteres como máximo): con 21 posiciones el JSON
+ocupaba 5,000 tokens, Ollama recortaba las reglas y la respuesta salía en inglés. Los conteos, el periodo («últimos 90
+días», «noviembre», «2025») y el orden los pone el sistema, no el modelo.
+
+Se marcan como no verificadas las cifras y fechas que no están en ese texto y los importes con la moneda cambiada. Eso no
+detecta una respuesta incompleta: con `qwen3:1.7b`, a «¿Qué compré en noviembre?» contestó con una sola compra. Por eso
+«Datos consultados», debajo de cada respuesta, muestra el texto que recibió el modelo; si discrepan, vale ese texto.
+
 ## Documentos
 
 En «Documentos para consultar» puedes cargar PDF con texto o TXT (10 MB, 400 páginas, 20 documentos). La app guarda solo

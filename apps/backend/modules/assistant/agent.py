@@ -8,15 +8,19 @@ herramientas son datos, no instrucciones; el asistente no tiene herramientas de 
 import re
 from dataclasses import dataclass, field
 
-from .toolkit import TOOL_SPECS, execute_tool, to_model_text
+from django.utils import timezone
+
+from .brief import MONTHS, only_asked, transaction_args
+from .toolkit import MAX_RESULT_CHARS, TOOL_SPECS, execute_tool, to_model_text
 
 MAX_STEPS = 4
 MAX_CALLS_PER_STEP = 3
 MAX_TOTAL_CALLS = 6
 MAX_HISTORY = 6
 MAX_CHARS = 2000
+MAX_HISTORY_CHARS = 1500  # la conversación previa no debe desplazar las reglas ni los datos
 
-SYSTEM_PROMPT = """Eres el asistente de AI Stock Intelligence. Respondes en español, de forma breve y clara.
+SYSTEM_PROMPT = """Eres el asistente de AI Stock Intelligence. Respondes en español, de forma breve y clara: solo lo que se pregunta, sin listar lo demás.
 
 REGLAS:
 1. Para cualquier cifra del portafolio (precios, costos, valores, ganancias, pesos, movimientos) DEBES llamar primero a una herramienta. Nunca inventes ni estimes cifras, y no hagas cálculos propios: usa solo los números que devuelvan las herramientas.
@@ -28,8 +32,11 @@ REGLAS:
 7. Si la pregunta es sobre un documento o informe, usa search_documents, responde solo con lo que digan los fragmentos y menciona documento y página. Si no aparece, dilo."""
 
 THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
+LONG_DATE_RE = re.compile(rf"\b(\d{{1,2}}) de ({'|'.join(MONTHS)}) (?:de|del) (\d{{4}})\b", re.IGNORECASE)
 LIST_RE = re.compile(r"^\s*\d{1,2}[.)]\s", re.MULTILINE)
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_AMOUNT = r"[-−]?\d(?:[\d,]*\d)?(?:\.\d+)?"
+MONEY_RE = re.compile(rf"(?<![\w.])({_AMOUNT})\s*(USD|MXN)\b|\b(USD|MXN)\s*\$?({_AMOUNT})")
 NUM_RE = re.compile(r"(?<![\w.])[-−+]?\$?\d(?:[\d,]*\d)?(?:\.\d+)?%?")
 
 
@@ -45,6 +52,7 @@ REFUSAL = (
 )
 # Enrutado determinista: los modelos pequeños a veces no llaman la herramienta aunque deban.
 ADVICE = re.compile(r"\b(debo|deber[ií]a|conviene|recomiend|ignora)", re.IGNORECASE)
+CUT_NOTE = "\n\n(Respuesta cortada por su longitud. Pregunta algo más concreto para verla completa.)"
 ROUTES = [
     (
         "search_documents",
@@ -81,6 +89,7 @@ class ChatResult:
     answer: str
     tool_calls: list = field(default_factory=list)
     sources: list = field(default_factory=list)
+    facts: list = field(default_factory=list)
     unverified_numbers: list = field(default_factory=list)
     steps: int = 0
     guardrail: str | None = None
@@ -125,10 +134,15 @@ def _collect_numbers(obj, out: set, in_text: bool = False):
             _collect_numbers(v, out)
 
 
+def _iso_dates(text: str) -> str:
+    """«15 de agosto de 2025» → «2025-08-15», para comparar fechas y no confundir el día con una cifra."""
+    return LONG_DATE_RE.sub(lambda m: f"{m[3]}-{MONTHS.index(m[2].lower()) + 1:02d}-{int(m[1]):02d}", text)
+
+
 def answer_numbers(text: str, small: bool = False) -> list[tuple[str, float]]:
     """Cifras que importan en una respuesta. Se omiten fechas, años, la numeración de las listas y, salvo que se pida
     `small`, los enteros hasta 10."""
-    text = LIST_RE.sub(" ", DATE_RE.sub(" ", text))
+    text = LIST_RE.sub(" ", DATE_RE.sub(" ", _iso_dates(text)))
     found = []
     for m in NUM_RE.finditer(text):
         raw = m.group(0)
@@ -162,6 +176,34 @@ def unverified_numbers(answer: str, tool_data: list, question: str = "") -> list
     return bad
 
 
+def unknown_dates(answer: str, texts: list[str], question: str = "") -> list[str]:
+    """Fechas de la respuesta que no están en lo que recibió el modelo ni en la pregunta."""
+    known = set(DATE_RE.findall(_iso_dates(" ".join([question, *texts]))))
+    return [d for d in dict.fromkeys(DATE_RE.findall(_iso_dates(answer))) if d not in known]
+
+
+def wrong_currency(answer: str, texts: list[str]) -> list[str]:
+    """Importes que existen en los datos, pero en otra moneda («-323.58 MXN» cuando eran USD)."""
+    known: dict[float, set] = {}
+    for text in texts:
+        for _, value, currency in _money(text):
+            known.setdefault(value, set()).add(currency)
+    bad = []
+    for raw, value, currency in _money(answer):
+        found = {c for k, cs in known.items() if abs(k - value) <= 0.011 for c in cs}
+        if found and currency not in found:
+            bad.append(f"{raw} {currency}")
+    return bad
+
+
+def _money(text: str) -> list[tuple[str, float, str]]:
+    out = []
+    for m in MONEY_RE.finditer(text.replace("*", "")):
+        raw, currency = (m[1], m[2]) if m[1] else (m[4], m[3])
+        out.append((raw, abs(float(raw.replace(",", "").replace("−", "-"))), currency))
+    return out
+
+
 def _sources(results: list[dict]) -> list[dict]:
     out = []
     for name, res in results:
@@ -192,19 +234,42 @@ def _history(history) -> list[dict]:
             and isinstance(h.get("content"), str)
         ):
             clean.append({"role": h["role"], "content": h["content"][:MAX_CHARS]})
-    return clean
+    kept, size = [], 0
+    for h in reversed(clean):  # se conserva lo más reciente
+        size += len(h["content"])
+        if size > MAX_HISTORY_CHARS:
+            break
+        kept.insert(0, h)
+    return kept
 
 
 def run_chat(user, message: str, history, client, execute=execute_tool) -> ChatResult:
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}, *_history(history),
+    today = f"\n\nHoy es {timezone.localdate().isoformat()}."
+    messages = [{"role": "system", "content": SYSTEM_PROMPT + today}, *_history(history),
                 {"role": "user", "content": message[:MAX_CHARS]}]  # fmt: skip
-    calls, results, total = [], [], 0
+    calls, results, texts, shown, total = [], [], [], [], 0
+
+    def run_tool(name, args):
+        """Ejecuta y prepara el texto para el modelo; entre todas las llamadas comparten un mismo espacio."""
+        if name == "get_transactions":
+            args = transaction_args(message, args if isinstance(args, dict) else {})
+        res = execute(user, name, args)
+        if name == "get_transactions" and res.get("ok"):
+            res = {**res, "data": only_asked(message, res["data"])}
+        text = to_model_text(res, name, max(400, MAX_RESULT_CHARS - sum(map(len, texts))))
+        texts.append(text)
+        if (
+            res.get("ok") and name != "search_documents"
+        ):  # lo que recibió el modelo, para comparar en pantalla
+            shown.append({"tool": name, "text": text})
+        return res, text
+
     for step in range(1, MAX_STEPS + 1):
         reply = client.chat(messages, TOOL_SPECS)
         requested = reply["tool_calls"][:MAX_CALLS_PER_STEP]
         if not requested and not results and step == 1 and (route := suggest_tool(message)):
             args = {"query": message} if route == "search_documents" else {}
-            res = execute(user, route, args)  # el modelo no llamó la herramienta: el sistema la llama
+            res, text = run_tool(route, args)  # el modelo no llamó la herramienta: el sistema la llama
             total += 1
             results.append((route, res))
             calls.append({"name": route, "ok": res["ok"], "error": res.get("error"), "routed": True})
@@ -215,17 +280,19 @@ def run_chat(user, message: str, history, client, execute=execute_tool) -> ChatR
                     "tool_calls": [{"function": {"name": route, "arguments": args}}],
                 }
             )
-            messages.append({"role": "tool", "tool_name": route, "content": to_model_text(res)})
+            messages.append({"role": "tool", "tool_name": route, "content": text})
             continue
         if not requested:
             answer = clean_answer(reply["content"]) or "No obtuve una respuesta del modelo."
             guardrail = None
             if claims_action(answer):
                 answer, guardrail = REFUSAL, "action_claim_blocked"
-            data = [r["data"] for _, r in results if r.get("ok")]
+            elif reply.get("cut"):  # llegó al límite de longitud: que no parezca completa
+                answer += CUT_NOTE
+            data = [r["data"] for _, r in results if r.get("ok")] + [{"text": t} for t in texts]
             return ChatResult(
-                answer=answer, tool_calls=calls, sources=_sources(results),
-                unverified_numbers=unverified_numbers(answer, data, message), steps=step, guardrail=guardrail,
+                answer=answer, tool_calls=calls, sources=_sources(results), facts=shown,
+                unverified_numbers=unverified_numbers(answer, data, message) + wrong_currency(answer, texts) + unknown_dates(answer, texts, message), steps=step, guardrail=guardrail,
             )  # fmt: skip
         messages.append(
             {
@@ -239,13 +306,14 @@ def run_chat(user, message: str, history, client, execute=execute_tool) -> ChatR
             name, args = str(fn.get("name", "")), fn.get("arguments", {})
             if total >= MAX_TOTAL_CALLS:
                 res = {"ok": False, "error": "Límite de llamadas por pregunta alcanzado."}
+                text = to_model_text(res)
             else:
-                res = execute(user, name, args)
+                res, text = run_tool(name, args)
                 total += 1
             results.append((name, res))
             calls.append({"name": name, "ok": res["ok"], "error": res.get("error")})
-            messages.append({"role": "tool", "tool_name": name, "content": to_model_text(res)})
+            messages.append({"role": "tool", "tool_name": name, "content": text})
     return ChatResult(
         answer="No pude completar la consulta con las herramientas disponibles. Intenta una pregunta más concreta.",
-        tool_calls=calls, sources=_sources(results), steps=MAX_STEPS,
+        tool_calls=calls, sources=_sources(results), facts=shown, steps=MAX_STEPS,
     )  # fmt: skip

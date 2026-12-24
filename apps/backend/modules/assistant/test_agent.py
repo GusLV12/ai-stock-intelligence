@@ -130,7 +130,7 @@ def test_historial_se_sanea_y_se_acota(user):
     client = FakeClient(say("ok"))
     run_chat(user, "hola", hist, client)
     sent = client.seen[0]
-    assert sent[0] == {"role": "system", "content": SYSTEM_PROMPT}
+    assert sent[0]["role"] == "system" and sent[0]["content"].startswith(SYSTEM_PROMPT)
     assert [m["role"] for m in sent[1:-1]] and all(m["role"] in ("user", "assistant") for m in sent[1:])
     assert all(len(m["content"]) <= 2000 for m in sent) and len(sent) <= 8
 
@@ -166,7 +166,7 @@ def test_cliente_ollama_valida_url_y_formato():
         return {"message": {"content": "hola", "tool_calls": None}}
 
     out = OllamaClient(http=http, model="qwen3:1.7b").chat([{"role": "user", "content": "x"}], TOOL_SPECS)
-    assert out == {"content": "hola", "tool_calls": []}
+    assert out == {"content": "hola", "tool_calls": [], "cut": False}
     assert (
         seen["url"].endswith("/api/chat")
         and seen["payload"]["stream"] is False
