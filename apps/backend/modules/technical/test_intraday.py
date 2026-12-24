@@ -57,6 +57,22 @@ def test_solo_velas_completas_al_corte():
     assert len(c["bars"]) == 3 and c["hygiene"]["dropped_incomplete"] == 1
 
 
+def test_el_volumen_acumulado_del_dia_no_cuenta_en_el_vwap():
+    raw = session([FLAT] * 20 + [(110.0, 110.0, 110.0, 110.0)] + [FLAT] * 9)
+    raw[20]["volume"] = 20_500  # las 20 velas anteriores suman 20,000
+    c = intraday.clean(raw, "America/New_York", CUTOFF)
+    assert c["hygiene"]["volume_cumulative"] == 1 and c["bars"][20]["volume"] == 0 and c["usable"] is True
+    assert intraday.vwap(c["bars"])[-1] == pytest.approx(100.0)
+
+
+@pytest.mark.parametrize("position, volume", [(20, 8_000), (20, 60_000), (1, 1_000), (8, 4_900)])
+def test_una_operacion_grande_de_verdad_se_conserva(position, volume):
+    raw = session([FLAT] * 30)
+    raw[position]["volume"] = volume
+    c = intraday.clean(raw, "America/New_York", CUTOFF)
+    assert c["hygiene"]["volume_cumulative"] == 0 and c["bars"][position]["volume"] == volume
+
+
 def test_una_franja_faltante_hace_la_sesion_no_usable():
     raw = session([FLAT] * 6)
     del raw[3]  # falta la franja de las 9:45

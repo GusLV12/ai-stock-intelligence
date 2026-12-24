@@ -2,16 +2,21 @@
 
 Higiene (inspirada en las prácticas de la skill revisada, reimplementada aquí): solo velas del horario regular en la
 cuadrícula de 5 minutos, solo velas COMPLETAS al corte, una vela por franja (la posterior gana), volumen faltante
-= 0 (se informa). Una sesión solo es «usable» si no falta ninguna franja desde la apertura hasta el corte (si falta
-una, la acción pudo estar suspendida o sin operaciones). Los datos gratuitos pueden retrasarse o faltar: se
-informa su antigüedad. Es análisis descriptivo, no una recomendación."""
+= 0 (se informa), igual que el de una vela que trae el acumulado del día. Una sesión solo es «usable» si no
+falta ninguna franja desde la apertura hasta el corte (si falta una, la acción pudo estar suspendida o sin
+operaciones). Los datos gratuitos pueden retrasarse o faltar: se informa su antigüedad. Es análisis descriptivo,
+no una recomendación."""
 
 from datetime import UTC, datetime, time, timedelta
+from statistics import median
 from zoneinfo import ZoneInfo
 
 BAR_MINUTES = 5
 OPEN, CLOSE = time(9, 30), time(16, 0)
 DELAY_WARNING_MIN = 20
+# Yahoo pone a veces en una vela el volumen acumulado del día. Medido el 23/12/2026: 1.01 a 1.31 veces lo negociado antes.
+CUMULATIVE_RATIO = (0.9, 1.5)
+CUMULATIVE_VS_NEIGHBORS = 5
 
 
 class IntradayError(ValueError):
@@ -30,6 +35,7 @@ def clean(raw: list[dict], tz_name: str, cutoff: datetime | None = None) -> dict
         "dropped_extended_hours": 0,
         "dropped_incomplete": 0,
         "volume_missing": 0,
+        "volume_cumulative": 0,
     }
     for r in raw:
         if any(r.get(k) is None for k in ("open", "high", "low", "close")):
@@ -54,6 +60,7 @@ def clean(raw: list[dict], tz_name: str, cutoff: datetime | None = None) -> dict
         return {"session": None, "bars": [], "usable": False, "missing_slots": [], "hygiene": stats}
     session = max(k.date() for k in kept)
     bars = sorted((b for k, b in kept.items() if k.date() == session), key=lambda b: b["start"])
+    stats["volume_cumulative"] = _drop_cumulative_volume(bars)
     first = datetime.combine(session, OPEN, tzinfo=tz)
     last_start = bars[-1]["start"]
     expected = int((last_start - first).total_seconds() // (BAR_MINUTES * 60)) + 1
@@ -65,6 +72,26 @@ def clean(raw: list[dict], tz_name: str, cutoff: datetime | None = None) -> dict
     ]
     return {"session": session, "bars": bars, "usable": not missing and bars[0]["start"] == first,
             "missing_slots": [m.strftime("%H:%M") for m in missing], "hygiene": stats}  # fmt: skip
+
+
+def _drop_cumulative_volume(bars: list[dict]) -> int:
+    """Pone en 0 el volumen de las velas que traen el acumulado del día y devuelve cuántas son. El suyo propio no se
+    conoce: contarlo entero desplazaría el VWAP hacia el precio de esa vela."""
+    volumes = [b["volume"] for b in bars]
+    before, found = 0.0, 0
+    low, high = CUMULATIVE_RATIO
+    for i, volume in enumerate(volumes):
+        near = volumes[max(0, i - 6) : i] + volumes[i + 1 : i + 7]
+        if (
+            i >= 3
+            and low * before <= volume <= high * before
+            and volume >= CUMULATIVE_VS_NEIGHBORS * median(near) > 0
+        ):
+            bars[i]["volume"] = 0.0
+            found += 1
+        else:
+            before += volume
+    return found
 
 
 def vwap(bars: list[dict]) -> list[float | None]:

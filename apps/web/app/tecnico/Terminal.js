@@ -625,7 +625,7 @@ const exchangeTime = (iso) => Date.parse(`${iso.slice(0, 19)}Z`) / 1000;
 const zoneLabel = (tz) => (tz === "America/New_York" ? "hora de Nueva York" : `hora de ${tz}`);
 const HYGIENE = {
   dropped_null: "velas sin precio", dropped_off_grid: "cotizaciones fuera de la cuadrícula de 5 min", dropped_extended_hours: "velas fuera de horario",
-  dropped_incomplete: "velas sin terminar", volume_missing: "velas sin volumen",
+  dropped_incomplete: "velas sin terminar", volume_missing: "velas sin volumen", volume_cumulative: "velas con el volumen de todo el día, que no cuentan en el VWAP",
 };
 const minutesAgo = (min) => (min == null ? "—" : min < 60 ? `${Math.round(min)} min` : fmtAge(min / 60));
 
@@ -674,7 +674,7 @@ function Intraday({ ticker, instrumentId }) {
             <div className="card stat"><span className="label">VWAP final</span><strong>{d.vwap.length ? fmtPrice(d.vwap[d.vwap.length - 1].value) : "—"}</strong></div>
           </div>
           <p className="muted small">{d.orb.rule}</p>
-          <Notes items={[d.note, `Limpieza de datos: ${Object.entries(d.hygiene).filter(([, v]) => v).map(([k, v]) => `${v} ${HYGIENE[k] ?? k}`).join(", ") || "nada que descartar"}.`]} />
+          <Notes items={[d.note, `Limpieza de datos: ${Object.entries(d.hygiene).filter(([, v]) => v).map(([k, v]) => `${HYGIENE[k] ?? k} (${v})`).join(", ") || "nada que descartar"}.`]} />
         </>
       )}
     </div>
