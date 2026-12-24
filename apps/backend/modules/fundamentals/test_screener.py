@@ -167,6 +167,7 @@ def test_as_of_no_ve_datos_aun_no_publicados(world):
     res = run_screen(user, {"as_of": "2025-06-01"})  # solo el 2024 (publicado 2025-02-20) era público
     aaa = by_ticker(res)["AAA"]
     assert aaa["data_refs"]["fiscal_year"] == 2024 and aaa["fscore"]["status"] == "parcial"
+    assert aaa["data_refs"]["currency"] == "USD"
     assert run_screen(user, {"as_of": "2024-01-01"})["coverage"]["with_financials"] == 0
 
 

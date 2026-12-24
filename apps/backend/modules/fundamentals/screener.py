@@ -309,6 +309,7 @@ def _evaluate_instrument(user, instrument, f, today):
         ),
         "data_refs": {
             "fiscal_year": cur.fiscal_year,
+            "currency": cur.currency,
             "version": cur.version,
             "published_at": cur.published_at,
             "source": cur.source,

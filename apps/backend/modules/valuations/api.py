@@ -31,7 +31,7 @@ def _summary(v: Valuation) -> dict:
     return {
         "id": v.id, "label": v.label, "method": v.method, "model_version": v.model_version,
         "instrument": v.instrument_id, "created_at": v.created_at,
-        "evaluable": out.get("evaluable"), "central_value": out.get("central_value"),
+        "evaluable": out.get("evaluable"), "currency": out.get("currency"), "central_value": out.get("central_value"),
         "market_price": out.get("market_price"), "margin_of_safety_base": out.get("margin_of_safety_base"),
     }  # fmt: skip
 

@@ -35,7 +35,7 @@ def test_alerta_de_precio_se_dispara_una_sola_vez_con_el_detalle(ctx):
     c, _, ins = ctx
     record_price(ins, D(90), "MANUAL", datetime.now(UTC) - timedelta(hours=3))
     a = post(c, {"ticker": "aaa", "kind": "PRICE_ABOVE", "threshold": "100", "note": "romper 100"}).json()
-    assert a["active"] is True and a["threshold"] == "100.000000"
+    assert a["active"] is True and a["threshold"] == "100.000000" and a["currency"] == ins.currency
     assert c.post("/api/v1/technical/alerts/evaluate").json()["triggered"] == []  # 90 < 100: aún no
     record_price(ins, D(101), "YAHOO_UNOFFICIAL", datetime.now(UTC) - timedelta(hours=2))
     r = c.post("/api/v1/technical/alerts/evaluate").json()

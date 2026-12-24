@@ -54,14 +54,21 @@ def _follow_data(f: ThesisFollowUp, thesis: InvestmentThesis) -> dict:
 def _summary(t: InvestmentThesis) -> dict:
     last = t.follow_ups.last()
     return {"id": t.id, "title": t.title, "instrument": t.instrument_id, "strategy": t.strategy, "horizon": t.horizon,
-            "price": t.price, "status": last.status if last else "OPEN", "follow_ups": t.follow_ups.count(),
+            "price": t.price, "currency": t.instrument.currency if t.instrument else None, "status": last.status if last else "OPEN", "follow_ups": t.follow_ups.count(),
             "created_at": t.created_at}  # fmt: skip
 
 
 class ThesesView(APIView):
     def get(self, request):
         return Response(
-            plain([_summary(t) for t in InvestmentThesis.objects.filter(user=request.user)[:100]])
+            plain(
+                [
+                    _summary(t)
+                    for t in InvestmentThesis.objects.filter(user=request.user).select_related("instrument")[
+                        :100
+                    ]
+                ]
+            )
         )
 
     def post(self, request):

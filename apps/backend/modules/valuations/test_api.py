@@ -40,6 +40,7 @@ def test_fair_value_se_guarda_como_instantanea_y_se_recupera(client):
     assert got["result"]["central_value"] == "100.000000"
     listing = client.get("/api/v1/valuations/fair-value").json()
     assert listing[0]["id"] == d["id"] and listing[0]["central_value"] == "100.000000"
+    assert listing[0]["currency"] == "USD"  # la pantalla no debe suponerla
 
 
 def test_usa_el_precio_observado_del_instrumento_con_su_procedencia(client):
