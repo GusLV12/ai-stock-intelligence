@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from django.db.models import Sum
 from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
@@ -17,6 +18,7 @@ from modules.pricing.models import PriceIndex
 from modules.pricing.providers import BanxicoFixProvider, ProviderError, reserve_provider
 from modules.pricing.services import record_fx
 
+from .accountant_export import build_accountant_xlsx
 from .average_cost import average_cost_year
 from .documented import covered_pdf_trades
 from .fiscal import FIX_MAX_GAP, needed_fix_dates, sales_for_year, year_summary
@@ -450,6 +452,20 @@ class TaxYearXlsxView(APIView):
             content, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
         response["Content-Disposition"] = f'attachment; filename="ventas-{year}.xlsx"'
+        return response
+
+
+class AccountantXlsxView(APIView):
+    """Un solo libro con todos los ejercicios y todas las cuentas, para enviarlo al contador."""
+
+    def get(self, request):
+        content = build_accountant_xlsx(request.user, timezone.localdate())
+        if content is None:
+            raise NotFound("Todavía no hay ventas ni dividendos que resumir.")
+        response = HttpResponse(
+            content, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+        response["Content-Disposition"] = 'attachment; filename="resumen-contador.xlsx"'
         return response
 
 

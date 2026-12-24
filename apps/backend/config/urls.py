@@ -49,6 +49,7 @@ from modules.intelligence.thesis_api import FollowUpView, ThesesView, ThesisDeta
 from modules.mcp_access.api import McpKeysView, RevokeMcpKeyView
 from modules.paper import api as paper_api
 from modules.portfolio.api import (
+    AccountantXlsxView,
     AverageCostView,
     MovementsView,
     PositionsView,
@@ -124,6 +125,7 @@ urlpatterns = [
     path("api/v1/portfolio/history", HistoryView.as_view(), name="portfolio-history"),
     path("api/v1/portfolio/summary", SummaryView.as_view(), name="summary"),
     path("api/v1/portfolio/sales", SalesView.as_view(), name="sales"),
+    path("api/v1/tax/accountant.xlsx", AccountantXlsxView.as_view(), name="tax-accountant"),
     path("api/v1/tax/years/<int:year>/summary", TaxYearSummaryView.as_view(), name="tax-summary"),
     path("api/v1/tax/years/<int:year>/sales", TaxYearSalesView.as_view(), name="tax-sales"),
     path("api/v1/tax/years/<int:year>/export", TaxYearExportView.as_view(), name="tax-export"),

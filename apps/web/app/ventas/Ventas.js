@@ -93,6 +93,7 @@ export default function Ventas() {
   const [importing, setImporting] = useState(false);
   const [revision, setRevision] = useState(0);
   const [exportError, setExportError] = useState("");
+  const [preparing, setPreparing] = useState(false);
   const triggerRef = useRef(null);
   const [fetching, setFetching] = useState(false);
   const [fxMessage, setFxMessage] = useState("");
@@ -137,6 +138,14 @@ export default function Ventas() {
       link.href = url; link.download = `ventas-${year}.${ext}`; link.click(); URL.revokeObjectURL(url);
     } catch (error) { setExportError(error.message); }
   }
+  async function downloadForAccountant() {
+    setExportError(""); setPreparing(true);
+    try {
+      const url = URL.createObjectURL(await apiDownloadGet("/api/v1/tax/accountant.xlsx")); const link = document.createElement("a");
+      link.href = url; link.download = "resumen-contador.xlsx"; link.click(); URL.revokeObjectURL(url);
+    } catch (error) { setExportError(error.message); }
+    setPreparing(false);
+  }
   const sales = state.status === "ready" ? state.sales.filter((s) => `${s.ticker} ${s.instrument}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) : [];
 
   return <main className="wrap sales-page">
@@ -145,6 +154,9 @@ export default function Ventas() {
         <button type="button" className="ghost" onClick={() => download("csv")} disabled={state.status !== "ready"}>Exportar resumen CSV</button>
         <button type="button" className="ghost" onClick={() => window.print()} disabled={state.status !== "ready"}>Imprimir o guardar PDF</button>
         <button type="button" onClick={() => download("xlsx")} disabled={state.status !== "ready"}>Exportar a Excel</button></div></header>
+    <section className="card sales-accountant" aria-labelledby="accountant-title"><div className="sales-section-head"><div><h2 id="accountant-title">Resumen para tu contador</h2>
+      <p className="muted small">Un Excel con todos los ejercicios y todas las cuentas: ventas, compras de cada venta, dividendos y dudas por resolver. Incluye todas tus ventas; no lleva tu nombre ni el de tus cuentas.</p></div>
+      <button type="button" className="ghost" onClick={downloadForAccountant} disabled={preparing}>{preparing ? "Preparando…" : "Descargar resumen"}</button></div></section>
     <div className="sales-filters"><label>Cuenta <select value={account} onChange={(e) => resetFilter(setAccount, e.target.value)}><option value="">Todas las cuentas</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       <label>Ejercicio (hora de México) <select value={year} onChange={(e) => resetFilter(setYear, Number(e.target.value))}>{YEARS.map((y) => <option key={y}>{y}</option>)}</select></label></div>
     {accountsError && <p role="alert" className="notice warn">No se pudieron cargar las cuentas: {accountsError}</p>}
