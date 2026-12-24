@@ -16,9 +16,9 @@ No el JSON completo, sino un resumen corto (`assistant/brief.py`, 4,500 caracter
 ocupaba 5,000 tokens, Ollama recortaba las reglas y la respuesta salía en inglés. Los conteos, el periodo («últimos 90
 días», «noviembre», «2025») y el orden los pone el sistema, no el modelo.
 
-Se marcan como no verificadas las cifras y fechas que no están en ese texto y los importes con la moneda cambiada. Eso no
-detecta una respuesta incompleta: con `qwen3:1.7b`, a «¿Qué compré en noviembre?» contestó con una sola compra. Por eso
-«Datos consultados», debajo de cada respuesta, muestra el texto que recibió el modelo; si discrepan, vale ese texto.
+Se marcan como no verificadas las cifras y fechas que no están en ese texto y los importes con la moneda cambiada. Si
+pides una lista y la respuesta omite emisoras, la pantalla dice cuáles; no detecta que falten operaciones de una emisora que
+sí menciona. Con `qwen3:1.7b`, a «¿Qué compré en noviembre?» contestó con una sola compra. Por eso «Datos consultados», debajo de cada respuesta, muestra el texto que recibió el modelo; si discrepan, vale ese texto.
 
 ## Documentos
 

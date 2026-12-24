@@ -88,6 +88,11 @@ export default function Asistente() {
                     Cifras no verificadas con tus datos: {m.meta.unverified_numbers.join(", ")}. No las tomes como válidas.
                   </p>
                 )}
+                {m.meta.omitted?.length > 0 && (
+                  <p className="notice warn" role="alert">
+                    Respuesta incompleta: no menciona {m.meta.omitted.join(", ")}. Revisa «Datos consultados».
+                  </p>
+                )}
                 {m.meta.facts?.length > 0 && (
                   <details>
                     <summary>Datos consultados</summary>

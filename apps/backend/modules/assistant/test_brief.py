@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from django.contrib.auth import get_user_model
 
-from .agent import run_chat, wrong_currency
+from .agent import omitted_issuers, run_chat, unknown_dates, unverified_numbers, wrong_currency
 from .brief import brief, only_asked, transaction_args
 from .ollama import OllamaClient
 from .test_agent import FakeClient, call, say
@@ -148,3 +148,37 @@ def test_una_respuesta_cortada_lo_dice(db):
     )
     http = lambda *_: {"message": {"content": "Puedo"}, "done_reason": "length"}
     assert OllamaClient(http=http).chat([], [])["cut"] is True
+
+
+@pytest.mark.parametrize(
+    ("pregunta", "respuesta", "faltan"),
+    [
+        ("¿Qué compré en noviembre?", "Lo más reciente fue AMD.", ["MU", "V"]),
+        ("¿Qué compré en noviembre?", "AMD, MU y V.", []),
+        ("¿Qué operaciones hice?", "Vi AMD y MUCHAS más.", ["MU", "V"]),  # MUCHAS no es MU
+        ("¿Qué compré de MU?", "Una compra.", ["MU"]),
+        ("¿Cuántas compras hice?", "3 compras.", []),
+        ("¿Cuál fue mi última compra?", "AMD.", []),
+        ("¿Qué compré más caro?", "AMD.", []),
+    ],
+)
+def test_avisa_de_las_emisoras_que_faltan(pregunta, respuesta, faltan):
+    data = {"transactions": [{"instrument": i} for i in ("AMD", "MU", "AMD", "V")]}
+    assert omitted_issuers(pregunta, respuesta, [("get_transactions", {"ok": True, "data": data})]) == faltan
+
+
+def test_las_posiciones_que_faltan_tambien_se_avisan(db):
+    user = get_user_model().objects.create_user("ana", password="x")
+    data = {"positions": [posicion("AAA", "2.00"), posicion("BBB", "1.00")]}
+
+    def ask(question):
+        model = FakeClient(call("list_positions"), say("Tienes AAA."))
+        return run_chat(user, question, [], model, execute=lambda *_: {"ok": True, "data": data}).omitted
+
+    assert ask("Lista mis posiciones") == ["BBB"] and ask("¿Cuál es mi posición más grande?") == []
+
+
+def test_las_fechas_sin_ano_se_comprueban_y_no_son_cifras():
+    data = ["- 2026-11-25 compra AMD: 1 títulos a 377.32 USD"]
+    answer = "AMD el 25 de noviembre y otra el 26 de noviembre."
+    assert unverified_numbers(answer, []) == [] and unknown_dates(answer, data) == ["26 de noviembre"]

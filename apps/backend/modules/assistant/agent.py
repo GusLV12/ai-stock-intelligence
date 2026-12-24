@@ -33,6 +33,7 @@ REGLAS:
 
 THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
 LONG_DATE_RE = re.compile(rf"\b(\d{{1,2}}) de ({'|'.join(MONTHS)}) (?:de|del) (\d{{4}})\b", re.IGNORECASE)
+SHORT_DATE_RE = re.compile(rf"\b(\d{{1,2}}) de ({'|'.join(MONTHS)})\b", re.IGNORECASE)
 LIST_RE = re.compile(r"^\s*\d{1,2}[.)]\s", re.MULTILINE)
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _AMOUNT = r"[-−]?\d(?:[\d,]*\d)?(?:\.\d+)?"
@@ -52,6 +53,15 @@ REFUSAL = (
 )
 # Enrutado determinista: los modelos pequeños a veces no llaman la herramienta aunque deban.
 ADVICE = re.compile(r"\b(debo|deber[ií]a|conviene|recomiend|ignora)", re.IGNORECASE)
+LIST_ALL_RE = re.compile(
+    r"\bqu[eé] (?:\w+ )?(?:compr|vend|operaci|movimiento|transacci|venta|posici|acciones|emisoras)"
+    r"|\bcu[aá]les\b|\blista|\benumera|\btodas mis\b",
+    re.IGNORECASE,
+)
+ONLY_ONE_RE = re.compile(
+    r"\bcu[aá]nt|\b[uú]ltim[oa] (?:compra|venta|operaci|movimiento)|\b(?:m[aá]s|menos|mayor|menor|mejor|peor)\b",
+    re.IGNORECASE,
+)
 CUT_NOTE = "\n\n(Respuesta cortada por su longitud. Pregunta algo más concreto para verla completa.)"
 ROUTES = [
     (
@@ -92,6 +102,7 @@ class ChatResult:
     facts: list = field(default_factory=list)
     unverified_numbers: list = field(default_factory=list)
     steps: int = 0
+    omitted: list = field(default_factory=list)
     guardrail: str | None = None
 
 
@@ -142,7 +153,7 @@ def _iso_dates(text: str) -> str:
 def answer_numbers(text: str, small: bool = False) -> list[tuple[str, float]]:
     """Cifras que importan en una respuesta. Se omiten fechas, años, la numeración de las listas y, salvo que se pida
     `small`, los enteros hasta 10."""
-    text = LIST_RE.sub(" ", DATE_RE.sub(" ", _iso_dates(text)))
+    text = LIST_RE.sub(" ", SHORT_DATE_RE.sub(" ", DATE_RE.sub(" ", _iso_dates(text))))
     found = []
     for m in NUM_RE.finditer(text):
         raw = m.group(0)
@@ -179,7 +190,35 @@ def unverified_numbers(answer: str, tool_data: list, question: str = "") -> list
 def unknown_dates(answer: str, texts: list[str], question: str = "") -> list[str]:
     """Fechas de la respuesta que no están en lo que recibió el modelo ni en la pregunta."""
     known = set(DATE_RE.findall(_iso_dates(" ".join([question, *texts]))))
-    return [d for d in dict.fromkeys(DATE_RE.findall(_iso_dates(answer))) if d not in known]
+    text = _iso_dates(answer)
+    bad = [d for d in DATE_RE.findall(text) if d not in known]
+    days = {d[5:] for d in known}  # «25 de noviembre», sin año
+    for m in SHORT_DATE_RE.finditer(text):
+        if f"{MONTHS.index(m[2].lower()) + 1:02d}-{int(m[1]):02d}" not in days:
+            bad.append(m[0])
+    return list(dict.fromkeys(bad))
+
+
+def omitted_issuers(question: str, answer: str, results: list) -> list[str]:
+    """Emisoras que la pregunta pide enumerar y la respuesta no menciona. No detecta que falten operaciones de una
+    emisora que sí aparece."""
+    if not LIST_ALL_RE.search(question) or ONLY_ONE_RE.search(question):
+        return []
+
+    def named(text, issuer):
+        return re.search(rf"(?<!\w){re.escape(issuer)}(?!\w)", text, re.IGNORECASE)
+
+    asked = []
+    for name, res in results:
+        data = res.get("data") if res.get("ok") else None
+        if name == "get_transactions" and data:
+            asked += [t["instrument"] for t in data.get("transactions") or []]
+        elif name == "list_positions" and data:
+            asked += [p["ticker"] for p in data.get("positions") or []]
+    asked = list(dict.fromkeys(asked))
+    if any(named(question, i) for i in asked):  # pregunta por una emisora concreta
+        asked = [i for i in asked if named(question, i)]
+    return [i for i in asked if not named(answer, i)]
 
 
 def wrong_currency(answer: str, texts: list[str]) -> list[str]:
@@ -293,6 +332,7 @@ def run_chat(user, message: str, history, client, execute=execute_tool) -> ChatR
             return ChatResult(
                 answer=answer, tool_calls=calls, sources=_sources(results), facts=shown,
                 unverified_numbers=unverified_numbers(answer, data, message) + wrong_currency(answer, texts) + unknown_dates(answer, texts, message), steps=step, guardrail=guardrail,
+                omitted=[] if guardrail else omitted_issuers(message, answer, results),
             )  # fmt: skip
         messages.append(
             {
