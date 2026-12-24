@@ -120,3 +120,54 @@ def test_la_api_exige_sesion(world):
     client = APIClient()
     client.force_authenticate(user)
     assert client.get(url).json()["documented"]["reason"]
+
+
+def fund(ticker, *rows):
+    ins = Instrument.objects.create(asset_class="ETF", name=ticker, quantity_scale=8)
+    InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value=ticker)
+    for day, adjusted in rows:
+        # El cierre sin ajustar no debe usarse: ignora los dividendos del fondo.
+        DailyClose.objects.create(
+            instrument=ins, date=at(*day).date(), close=D(999), adj_close=D(adjusted), currency="USD", provider="T"
+        )  # fmt: skip
+
+
+def test_el_mismo_dinero_en_el_indice(world):
+    user, account, ins = world
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(6, 1))
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(7, 1))
+    record_sell(account=account, instrument=ins, quantity=D(1), price=D(150), executed_at=at(7, 10))
+    closes(ins, ((6, 1), 100), ((7, 1), 100), ((7, 10), 150))
+    fund("VOO", ((6, 1), 50), ((7, 1), 100), ((7, 10), 110))
+    doc = value_history(user)["documented"]
+    b = doc["benchmark"]
+    # 100 a 50 son 2 títulos; 100 más a 100, otro: 3 × 110 = 330. Se vende la mitad de la cartera: salen y quedan 165.
+    assert [p["value"] for p in b["points"]] == ["100.00", "300.00", "165.00"]
+    assert (b["end_value"], b["gain"], b["twr_pct"]) == ("165.00", "130.00", "120.00")
+    assert (doc["gain"], b["difference"], b["ticker"]) == ("100.00", "-30.00", "VOO")
+    assert (
+        b["money_pct"] is None and "flows" not in b
+    )  # +65 % en un mes: anualizado no es una cifra razonable
+
+
+def test_vender_todo_y_volver_a_comprar_no_deja_el_indice_en_negativo(world):
+    user, account, ins = world
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(6, 1))
+    record_sell(account=account, instrument=ins, quantity=D(1), price=D(300), executed_at=at(6, 10))
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(300), executed_at=at(7, 1))
+    closes(ins, ((6, 1), 100), ((6, 10), 300), ((7, 1), 300))
+    fund("VOO", ((6, 1), 100), ((6, 10), 100), ((7, 1), 100))
+    b = value_history(user)["documented"]["benchmark"]
+    assert [p["value"] for p in b["points"]] == ["100.00", "0.00", "300.00"] and b["gain"] == "0.00"
+
+
+def test_sin_cierres_del_fondo_se_dice_y_se_prueba_con_el_siguiente(world):
+    user, account, ins = world
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(6, 1))
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(7, 1))
+    closes(ins, ((6, 1), 100), ((7, 1), 100))
+    fund("VOO", ((7, 1), 100))
+    doc = value_history(user)["documented"]
+    assert "faltan cierres de VOO" in doc["benchmark"]["reason"] and doc["gain"] == "0.00"
+    fund("SPY", ((6, 1), 100), ((7, 1), 101))
+    assert value_history(user)["documented"]["benchmark"]["ticker"] == "SPY"

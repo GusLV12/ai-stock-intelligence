@@ -8,6 +8,7 @@ from django.utils import timezone
 from modules.core.preferences import yahoo_enabled
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.intelligence.holdings import load_holdings
+from modules.portfolio.benchmark import FUNDS
 from modules.pricing.history import refresh_history
 from modules.pricing.history_models import DailyClose
 from modules.pricing.providers import ProviderError, ProviderRateLimit, YahooProvider
@@ -42,6 +43,9 @@ def _portfolio(user):
         for holding in load_holdings(user)["holdings"]
         if holding.instrument_id is not None
     }
+    if ids:  # y el fondo con el que se compara tu evolución, aunque no lo tengas
+        funds = InstrumentIdentifier.objects.filter(kind="TICKER", value=FUNDS[0], instrument__currency="USD")
+        ids |= set(funds.values_list("instrument_id", flat=True)[:1])
     return list(
         Instrument.objects.filter(id__in=ids, asset_class__in=["STOCK", "ETF", "ADR"])
         .order_by("id")

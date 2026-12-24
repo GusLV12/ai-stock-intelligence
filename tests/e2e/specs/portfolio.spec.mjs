@@ -156,3 +156,29 @@ test("todas las pantallas cargan con sesión y sin errores de JavaScript", async
   }
   expect(errors).toEqual([]);
 });
+
+test("la evolución compara tus acciones con el mismo dinero en el S&P 500", async ({ page }) => {
+  const errors = watchErrors(page);
+  const points = (values) => values.map((value, i) => ({ date: `2026-06-0${i + 1}`, value, invested: "1000.00" }));
+  const documented = {
+    from: "2026-06-01", to: "2026-06-03", points: points(["1000.00", "1050.00", "1100.00"]), start_value: "1000.00", end_value: "1100.00",
+    bought: "0.00", sold: "0.00", income: "0.00", gain: "100.00", twr_pct: "10.00", money_pct: null, split_adjusted: "", annualized: false, reason: null,
+    benchmark: { ticker: "VOO", points: points(["1000.00", "1010.00", "1040.00"]), end_value: "1040.00", gain: "40.00", twr_pct: "4.00", difference: "60.00", money_pct: null, reason: null },
+  };
+  await page.route("**/api/v1/portfolio/history", (route) => route.fulfill({ json: { available: true, currency: "USD", documented, reports: [] } }));
+  await login(page);
+  const card = page.getByRole("region", { name: "Evolución de tus acciones" });
+  await expect(card.getByText("Mismo dinero en VOO (S&P 500)")).toBeVisible();
+  await expect(card.getByText("tus acciones: 60.00 más")).toBeVisible();
+  await expect(card.getByText(/su TWR es .*4\.00/)).toBeVisible();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await card.scrollIntoViewIfNeeded();
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/evo${width}.png` });
+  }
+  documented.benchmark = { reason: "Sin comparación con el S&P 500: faltan cierres de VOO en el periodo." };
+  await page.reload();
+  await expect(card.getByText(/faltan cierres de VOO/)).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -34,6 +34,7 @@ function Chart({ documented, reports }) {
     };
     add(documented.points ?? [], "value", { color: p.a, title: "Valor" });
     add(documented.points ?? [], "invested", { color: p.c, lineWidth: 1, title: "Aportado" });
+    add(documented.benchmark?.points ?? [], "value", { color: p.text, lineWidth: 1, lineStyle: 2, title: documented.benchmark?.ticker });
     const byDate = new Map(calendar(documented, reports).map((date) => [date, { time: date }]));
     for (const r of reports) byDate.set(r.date, { time: r.date, value: Number(r.value) });
     if (reports.length) {
@@ -63,6 +64,7 @@ export default function ValueHistory({ currency }) {
   if (!data?.available || data.currency !== currency) return null;
   const { documented: doc, reports } = data;
   if (!doc.points && !reports.length) return null;
+  const index = doc.benchmark;
   const last = reports[reports.length - 1];
   const single = !doc.points && reports.length === 1; // un punto no es una evolución: se da la cifra, sin gráfico
   return (
@@ -82,12 +84,15 @@ export default function ValueHistory({ currency }) {
           <div><dt className="muted small">Rendimiento del periodo (TWR)</dt><dd className={signClass(doc.twr_pct)}>{percent(doc.twr_pct)}</dd><dd className="muted small">sin el efecto de tus aportaciones</dd></div>
           <div><dt className="muted small">{doc.annualized ? "Anual de tu dinero (XIRR)" : "Rendimiento de tu dinero (XIRR)"}</dt><dd className={signClass(doc.money_pct)}>{percent(doc.money_pct)}</dd><dd className="muted small">{doc.annualized ? "promedio por año" : "del periodo, sin anualizar"}</dd></div>
           <div><dt className="muted small">Resultado del periodo</dt><dd className={signClass(doc.gain)}>{fmtSigned(doc.gain)}</dd><dd className="muted small">incluye {fmtNumber(doc.income)} de dividendos netos</dd></div>
+          {index?.points && <div><dt className="muted small">Mismo dinero en {index.ticker} (S&amp;P 500)</dt><dd className={signClass(index.gain)}>{fmtSigned(index.gain)}</dd><dd className="muted small">{Number(index.difference) === 0 ? "igual que tus acciones" : `tus acciones: ${fmtNumber(Math.abs(index.difference))} ${Number(index.difference) > 0 ? "más" : "menos"}`}{index.money_pct != null && ` · XIRR ${percent(index.money_pct)}`}</dd></div>}
         </dl>
       )}
       {single && <dl><div><dt className="muted small">Único reporte de GBM</dt><dd>{fmtNumber(last.value)}</dd><dd className="muted small">al {fmtDay(last.date)}</dd></div></dl>}
       {!single && <><Chart documented={doc} reports={reports} />
       <p className="muted small">
         {doc.points && `Valor: de ${fmtNumber(doc.start_value)} a ${fmtNumber(doc.end_value)}. Aportado: el valor inicial más lo comprado (${fmtNumber(doc.bought)}) menos lo vendido (${fmtNumber(doc.sold)}). `}
+        {index?.points && `${index.ticker}: aporta lo mismo cada día y retira la misma proporción, con sus dividendos reinvertidos antes de impuestos; su TWR es ${percent(index.twr_pct)}. `}
+        {index?.reason && `${index.reason} `}
         {last && `Último reporte de GBM: ${fmtNumber(last.value)} el ${fmtDay(last.date)}.`}
       </p></>}
     </section>

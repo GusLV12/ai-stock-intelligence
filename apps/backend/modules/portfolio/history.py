@@ -17,6 +17,7 @@ from modules.instruments.models import InstrumentIdentifier
 from modules.technical.api import _bulk_bars_for
 from modules.technical.split_view import trade_split_ratio
 
+from .benchmark import compare
 from .models import CashEvent, StockSplit, Transaction
 from .performance import MIN_DAYS, xirr
 
@@ -180,9 +181,23 @@ def _documented(account, currency: str) -> dict:
     flows.append((end, float(values[end])))
 
     span = (end - start).days
-    rate = xirr([(_midnight(d), amount) for d, amount in flows]) if span >= MIN_DAYS else None
-    # Un periodo menor a un año no se presenta anualizado (criterio GIPS).
-    money = None if rate is None else ((1 + rate) ** (min(span, 365) / 365) - 1) * 100
+
+    def money_return(dated):
+        """Un periodo menor a un año no se presenta anualizado (criterio GIPS)."""
+        rate = xirr([(_midnight(d), amount) for d, amount in dated]) if span >= MIN_DAYS else None
+        return None if rate is None else f"{((1 + rate) ** (min(span, 365) / 365) - 1) * 100:.2f}"
+
+    money = money_return(flows)
+    gain = (
+        values[end] + sum(sells.values(), ZERO) + sum(income.values(), ZERO)
+        - values[start] - sum(buys.values(), ZERO)
+    )  # fmt: skip
+    net_by_day = {start: values[start], **{d: buys[d] - sells[d] - income[d] for d in days[1:]}}
+    benchmark = compare(days, net_by_day, values, CLOSE_GAP)
+    if not benchmark["reason"]:
+        benchmark["difference"] = gain - benchmark["gain"]
+        benchmark["money_pct"] = money_return(benchmark.pop("flows"))
+        benchmark |= {k: _q(benchmark[k]) for k in ("end_value", "gain", "twr_pct", "difference")}
     return {
         "from": start,
         "to": end,
@@ -192,12 +207,12 @@ def _documented(account, currency: str) -> dict:
         "bought": _q(sum(buys.values(), ZERO)),
         "sold": _q(sum(sells.values(), ZERO)),
         "income": _q(sum(income.values(), ZERO)),
-        "gain": _q(values[end] + sum(sells.values(), ZERO) + sum(income.values(), ZERO)
-                   - values[start] - sum(buys.values(), ZERO)),
+        "gain": _q(gain),
         "twr_pct": _q((growth - 1) * 100),
-        "money_pct": None if money is None else f"{money:.2f}",
+        "money_pct": money,
         "split_adjusted": _tickers({t.instrument_id for t in txs if t.id in ratios}),
-        "annualized": rate is not None and span >= 365,
+        "annualized": money is not None and span >= 365,
+        "benchmark": benchmark,
         "reason": None,
     }  # fmt: skip
 
