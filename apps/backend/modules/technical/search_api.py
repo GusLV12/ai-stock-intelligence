@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modules.core.preferences import YAHOO_OFF, yahoo_enabled
+from modules.core.requests import as_id
 from modules.instruments.known import asset_class_for
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.pricing.history import refresh_history
@@ -152,8 +153,8 @@ class WatchlistView(APIView):
         return Response(rows)
 
     def post(self, request):
-        pk = str(request.data.get("instrument_id", ""))
-        if not pk.isdigit():
+        pk = as_id(request.data.get("instrument_id"), "instrument_id")
+        if pk is None:
             raise serializers.ValidationError({"instrument_id": "Indica un instrumento válido."})
         instrument = get_object_or_404(Instrument, pk=pk)
         WatchlistEntry.objects.get_or_create(user=request.user, instrument=instrument)

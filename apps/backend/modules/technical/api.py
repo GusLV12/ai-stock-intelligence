@@ -8,6 +8,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.core.requests import as_id
 from modules.instruments.models import InstrumentIdentifier
 from modules.intelligence.holdings import load_holdings
 from modules.pricing.history_models import DailyClose
@@ -179,9 +180,7 @@ def _find_instrument(ticker, instrument_id=None):
         "instrument"
     )
     if instrument_id is not None:
-        if not str(instrument_id).isdigit():
-            raise serializers.ValidationError({"instrument_id": "Identificador inválido."})
-        idents = idents.filter(instrument_id=instrument_id)
+        idents = idents.filter(instrument_id=as_id(instrument_id, "instrument_id"))
     ids = list(idents.order_by().values_list("instrument_id", flat=True).distinct()[:2])
     if len(ids) > 1:
         raise serializers.ValidationError(

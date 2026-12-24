@@ -11,6 +11,7 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.core.requests import as_id
 from modules.instruments.models import Instrument, InstrumentIdentifier
 
 from . import indicators as ind
@@ -234,13 +235,11 @@ def _in_current_base(drawings: list[dict], instrument_id: int) -> list[dict]:
 
 class DrawingsView(APIView):
     def get(self, request):
-        instrument_id = request.query_params.get("instrument_id", "")
-        if not instrument_id.isdigit():
+        instrument_id = as_id(request.query_params.get("instrument_id"), "instrument_id")
+        if instrument_id is None:
             raise serializers.ValidationError({"instrument_id": "Indica un instrumento."})
         drawings = ChartDrawing.objects.filter(user=request.user, instrument_id=instrument_id)
-        return Response(
-            _in_current_base(list(DrawingSerializer(drawings, many=True).data), int(instrument_id))
-        )
+        return Response(_in_current_base(list(DrawingSerializer(drawings, many=True).data), instrument_id))
 
     def post(self, request):
         ser = DrawingSerializer(data=request.data)

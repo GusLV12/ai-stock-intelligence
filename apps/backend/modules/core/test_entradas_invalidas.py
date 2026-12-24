@@ -122,3 +122,17 @@ def test_numeros_desmesurados_no_dan_error_interno(client, big, small):
     for path, body in cases:
         res = client.post(f"/api/v1/{path}", body, format="json")
         assert res.status_code < 500, (path, res.status_code)
+
+
+HUGE = "9" * 400
+
+
+def test_un_numero_gigante_se_rechaza_sin_fallar(client):
+    alert = {"ticker": "AAA", "instrument_id": HUGE, "kind": "PRICE_ABOVE", "level": "1"}
+    assert client.post("/api/v1/technical/alerts", alert, format="json").status_code == 400
+    for field in ("seed", "capital"):
+        res = client.post("/api/v1/quant/experiments", {field: int(HUGE)}, format="json")
+        assert res.status_code == 400 and field in res.json()
+    for path in ("drawings", "chart-events"):
+        assert client.get(f"/api/v1/technical/{path}?instrument_id={HUGE[:20]}").status_code == 400
+    assert client.get(f"/api/v1/technical/analyze?ticker=AAA&instrument_id={HUGE[:20]}").status_code == 400

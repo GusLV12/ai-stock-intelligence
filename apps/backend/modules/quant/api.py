@@ -1,4 +1,3 @@
-import math
 from dataclasses import asdict
 
 from django.db import transaction
@@ -9,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
+from modules.core.requests import as_id
 from modules.instruments.models import Instrument
 from modules.pricing.history_models import DailyClose
 from modules.technical.models import TechnicalClose
@@ -43,8 +43,8 @@ class UniverseMemberView(APIView):
     """Incorporación explícita al laboratorio; nunca modifica experimentos existentes."""
 
     def post(self, request):
-        raw = str(request.data.get("instrument_id", ""))
-        if not raw.isdigit():
+        raw = as_id(request.data.get("instrument_id"), "instrument_id")
+        if raw is None:
             raise serializers.ValidationError({"instrument_id": "Indica un instrumento válido."})
         instrument = Instrument.objects.filter(pk=raw).first()
         if instrument is None:
@@ -107,9 +107,9 @@ def _num(data, key, default, lo, hi, integer=False):
     raw = data.get(key, default)
     try:
         v = int(raw) if integer else float(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise serializers.ValidationError({key: "Debe ser un número."}) from None
-    if isinstance(raw, bool) or not math.isfinite(v) or not lo <= v <= hi:
+    if isinstance(raw, bool) or not lo <= v <= hi:  # NaN e infinito tampoco cumplen
         raise serializers.ValidationError({key: f"Debe estar entre {lo} y {hi}."})
     return v
 

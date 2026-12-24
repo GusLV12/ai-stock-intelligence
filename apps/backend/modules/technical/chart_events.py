@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modules.accounts.models import InvestmentAccount
+from modules.core.requests import as_id
 from modules.imports.models import PositionSnapshot
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.intelligence.thesis_models import InvestmentThesis
@@ -146,10 +147,10 @@ def _fair_value(user, instrument):
 
 class ChartEventsView(APIView):
     def get(self, request):
-        raw = request.query_params.get("instrument_id", "")
-        if not raw.isdigit():
+        raw = as_id(request.query_params.get("instrument_id"), "instrument_id")
+        if raw is None:
             raise serializers.ValidationError({"instrument_id": "Indica un instrumento."})
-        instrument = Instrument.objects.filter(pk=int(raw)).first()
+        instrument = Instrument.objects.filter(pk=raw).first()
         if instrument is None:
             raise serializers.ValidationError({"instrument_id": "Instrumento desconocido."})
         user = request.user
