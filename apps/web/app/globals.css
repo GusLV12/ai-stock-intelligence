@@ -208,6 +208,9 @@ select {
 }
 input:disabled, select:disabled, textarea:disabled { opacity: 0.6; cursor: not-allowed; }
 textarea { width: 100%; resize: vertical; }
+/* El ancho del selector depende del idioma del navegador: que se encoja, y su etiqueta con él. */
+input[type="file"] { max-width: 100%; min-width: 0; }
+label:has(> input[type="file"]) { min-width: 0; }
 ::placeholder { color: var(--muted); opacity: 0.9; }
 
 button {

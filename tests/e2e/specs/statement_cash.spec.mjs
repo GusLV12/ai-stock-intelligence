@@ -55,6 +55,25 @@ test("un mes que espera el estado siguiente dice cuál y por qué", async ({ pag
   if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/espera.png` });
 });
 
+test("el selector de archivos cabe en un celular aunque el navegador lo dibuje ancho", async ({ page }) => {
+  await login(page);
+  for (const path of ["/efectivo", "/historial", "/asistente"]) {
+    await page.goto(path);
+    if (path === "/asistente") await page.getByText("Documentos para consultar").click();
+    const picker = page.locator('input[type="file"]');
+    await expect(picker).toBeVisible();
+    // El texto del botón depende del idioma del navegador: se fuerza un ancho mayor que la pantalla.
+    await page.addStyleTag({ content: 'input[type="file"] { width: 420px; }' });
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(over, `${path} a ${width} px`).toBeLessThanOrEqual(0);
+      const box = await picker.boundingBox();
+      expect(box.x + box.width, `${path} a ${width} px`).toBeLessThanOrEqual(width);
+    }
+  }
+});
+
 for (const width of [320, 1280]) {
   test(`la tabla no se desborda a ${width} px`, async ({ page }) => {
     await page.route("**/api/v1/imports/statement-cash**", (route) => route.fulfill({ json: DATA }));
