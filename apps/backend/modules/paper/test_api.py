@@ -264,6 +264,6 @@ def test_el_modulo_no_tiene_red_ni_acceso_al_libro_real_ni_a_brokers():
 
 def test_las_rutas_de_paper_solo_aceptan_los_metodos_esperados_y_estan_bajo_paper():
     rutas = [str(p.pattern) for p in get_resolver().url_patterns if "paper" in str(p.pattern)]
-    assert len(rutas) == 8 and all(r.startswith("api/v1/paper/") for r in rutas)
+    assert len(rutas) == 9 and all(r.startswith("api/v1/paper/") for r in rutas)
     for r in rutas:  # ninguna ruta menciona ejecutar/enviar a un broker
         assert not any(w in r for w in ("broker", "execute", "send", "live"))

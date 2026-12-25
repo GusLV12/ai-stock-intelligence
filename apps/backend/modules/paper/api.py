@@ -20,7 +20,10 @@ CONFIG_KEYS = {
     "commission_min": (0, 100),
     "max_position_pct": (0.01, 1),
     "max_price_age_days": (1, 30),
+    "max_daily_loss_pct": (0.001, 1),
+    "max_open_positions": (1, 100),
 }
+WHOLE = ("max_price_age_days", "max_open_positions")
 DISCLAIMER = (
     "Paper trading: cuenta virtual de práctica. Ninguna ruta de esta sección envía órdenes a un broker ni mueve dinero real; "
     "no es una recomendación de inversión."
@@ -40,6 +43,23 @@ def _dec(data, key, required=True):
     if not v.is_finite():
         raise serializers.ValidationError({key: "Número inválido."})
     return v
+
+
+def _rule(data, key):
+    """Una regla de la cuenta dentro de su rango; None si viene vacía."""
+    value = _dec(data, key, required=False)
+    if value is None:
+        return None
+    lo, hi = CONFIG_KEYS[key]
+    if not Decimal(str(lo)) <= value <= Decimal(str(hi)):
+        if key == "max_daily_loss_pct":  # la pantalla lo pide en porcentaje
+            raise serializers.ValidationError({key: "La pérdida máxima debe estar entre 0.1 % y 100 %."})
+        raise serializers.ValidationError({key: f"Debe estar entre {lo} y {hi}."})
+    if key in WHOLE:
+        if value != value.to_integral_value():
+            raise serializers.ValidationError({key: "Debe ser un número entero."})
+        return int(value)
+    return value
 
 
 def _mine(request, pk) -> PaperAccount:
@@ -103,13 +123,9 @@ class AccountsView(APIView):
         if PaperAccount.objects.filter(user=request.user).count() >= MAX_ACCOUNTS:
             raise serializers.ValidationError({"detail": f"Máximo {MAX_ACCOUNTS} cuentas."})
         cfg = {}
-        for key, (lo, hi) in CONFIG_KEYS.items():
-            v = _dec(
-                data.get("config", {}) if isinstance(data.get("config"), dict) else {}, key, required=False
-            )
+        for key in CONFIG_KEYS:
+            v = _rule(data["config"] if isinstance(data.get("config"), dict) else {}, key)
             if v is not None:
-                if not Decimal(str(lo)) <= v <= Decimal(str(hi)):
-                    raise serializers.ValidationError({key: f"Debe estar entre {lo} y {hi}."})
                 cfg[key] = v
         try:
             a = svc.create_account(
@@ -123,7 +139,20 @@ class AccountsView(APIView):
 class AccountView(APIView):
     def get(self, request, pk):
         a = _mine(request, pk)
-        return Response(plain({**svc.summary(a), "disclaimer": DISCLAIMER}))
+        return Response(plain({**svc.summary(a), "limits": svc.limits_status(a), "disclaimer": DISCLAIMER}))
+
+
+class LimitsView(APIView):
+    """Pérdida máxima por día (fracción) y posiciones abiertas a la vez. Un valor vacío quita ese límite."""
+
+    def put(self, request, pk):
+        a = _mine(request, pk)
+        data = request.data if isinstance(request.data, dict) else {}
+        for key in ("max_daily_loss_pct", "max_open_positions"):
+            if key not in data:  # quitar un límite tiene que ser a propósito
+                raise serializers.ValidationError({key: "Falta este dato."})
+        a = svc.set_limits(a, _rule(data, "max_daily_loss_pct"), _rule(data, "max_open_positions"))
+        return Response(plain(svc.limits_status(a)))
 
 
 class OrdersView(APIView):

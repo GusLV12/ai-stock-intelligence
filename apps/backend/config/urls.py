@@ -178,6 +178,7 @@ urlpatterns = [
     path("api/v1/technical/alerts/<int:pk>/cancel", CancelAlertView.as_view(), name="technical-alert-cancel"),
     path("api/v1/paper/accounts", paper_api.AccountsView.as_view(), name="paper-accounts"),
     path("api/v1/paper/accounts/<int:pk>", paper_api.AccountView.as_view(), name="paper-account"),
+    path("api/v1/paper/accounts/<int:pk>/limits", paper_api.LimitsView.as_view(), name="paper-limits"),
     path("api/v1/paper/accounts/<int:pk>/orders", paper_api.OrdersView.as_view(), name="paper-orders"),
     path(
         "api/v1/paper/accounts/<int:pk>/orders/<int:order_id>/cancel",

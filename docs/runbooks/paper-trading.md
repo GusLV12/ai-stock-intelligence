@@ -14,6 +14,13 @@ el código. Tu portafolio, lotes y capa fiscal reales nunca se tocan.
 * **Orden limitada**: espera y se reevalúa con `process_paper_orders` (o el botón *Reprocesar pendientes*). Con cierres diarios no se
   ven toques intradía, así que es una aproximación **optimista** de cuándo habría ejecutado; vence a los 30 días. Nunca se ejecuta
   peor que el límite.
+* **Límites que pones tú** (`PUT /api/v1/paper/accounts/<id>/limits`, tarjeta *Tus límites*; sin valores por defecto). Solo frenan compras:
+  vender siempre se puede. Se revisan al ejecutar, también en las órdenes limitadas, y la compra que no los cumple queda **rechazada**
+  con su motivo. Cada cambio se escribe solo en el diario.
+  * **Pérdida máxima al día**: valor actual de la cuenta contra el que tenía al terminar el último día anterior (hora de México, con el último
+    cierre guardado), comisiones incluidas. Se mide de nuevo en cada compra: si el precio se recupera, se vuelve a poder comprar. Si falta
+    un precio reciente de una posición, el de ayer también es viejo o parece haber un split, no se puede medir y no se compra.
+  * **Máximo de posiciones abiertas**: emisoras distintas a la vez. Aumentar una que ya tienes no cuenta como otra.
 * Tope por emisora (35 % del valor de la cuenta por defecto) y moneda igual a la de la cuenta (USD).
 * Utilidad realizada con **FIFO** y comisiones incluidas. Todo con `Decimal`.
 * **Splits**: al reconstruir la cuenta multiplican los títulos y dividen su costo; las órdenes guardadas no cambian. Se reconocen con

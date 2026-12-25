@@ -866,6 +866,13 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .paper-order-form .field.is-wide, .paper-order-form .field:first-child, .paper-order-form .field:last-of-type, .paper-order-form button { grid-column: 1 / -1; }
 .paper-order-form .field { min-width: 0; }
 .paper-order-form input, .paper-order-form select { width: 100%; min-width: 0; }
+.paper-limits dl { display: grid; gap: 8px; margin: 12px 0; }
+.paper-limits dl > div { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.paper-limits dt { color: var(--muted); font-size: var(--fs-sm); }
+.paper-limits dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.paper-limits summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--accent-fg); }
+.paper-limits details { margin-top: 12px; }
+.paper-limits form { margin: 12px 0; }
 .paper-guide ul { padding-left: 20px; color: var(--muted); font-size: var(--fs-sm); }
 .paper-guide li { margin: 8px 0; }
 .paper-guide details { border-top: 1px solid var(--line); margin-top: 15px; padding-top: 12px; font-size: var(--fs-sm); }

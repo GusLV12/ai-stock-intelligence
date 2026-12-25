@@ -89,3 +89,47 @@ test("solo las propuestas cargadas se atribuyen al experimento", async ({ page }
   await expect.poll(() => sent.length).toBe(3);
   expect(sent[2]).not.toHaveProperty("experiment");
 });
+
+test("los límites se guardan, se avisa al llegar y el cambio queda en el diario", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/paper");
+  const limits = page.getByRole("region", { name: "Tus límites" });
+  await expect(limits).toContainText("Sin límite de pérdida diaria");
+  await limits.getByText("Cambiar límites").click();
+  await limits.getByLabel("Pérdida máxima al día (%)").fill("2,5");
+  await limits.getByLabel("Máximo de posiciones").fill("1");
+  const sent = page.waitForRequest((r) => r.url().endsWith("/limits") && r.method() === "PUT");
+  await limits.getByRole("button", { name: "Guardar límites" }).click();
+  expect((await sent).postDataJSON()).toEqual({ max_daily_loss_pct: "0.025", max_open_positions: "1" });
+  await expect(limits).toContainText("tu máximo es 2.5%");
+  await expect(limits).toContainText("1 de 1"); // la posición de AAA que abrió la primera prueba
+  await expect(limits.getByRole("note")).toContainText("no abrir otra");
+  await page.getByRole("button", { name: /Diario \(/ }).click();
+  await expect(page.getByText(/Ahora: pérdida diaria 2.5 %, posiciones abiertas 1/)).toBeVisible();
+
+  await limits.getByText("Cambiar límites").click();
+  await limits.getByLabel("Pérdida máxima al día (%)").fill("");
+  await limits.getByLabel("Máximo de posiciones").fill("");
+  await limits.getByRole("button", { name: "Guardar límites" }).click();
+  await expect(limits).toContainText("Sin límite de pérdida diaria");
+  expect(errors).toEqual([]);
+});
+
+test("al llegar a la pérdida del día se dice por qué no se puede comprar, también en el celular", async ({ page }) => {
+  await page.route(/\/api\/v1\/paper\/accounts\/\d+$/, async (route) => {
+    const json = await (await route.fetch()).json();
+    json.limits = { ...json.limits, max_daily_loss_pct: "0.020000", max_open_positions: 5, day_change: "-1234567.890000", day_loss_pct: "0.034100", day_reason: null,
+      loss_blocked: "Llegaste a tu límite de pérdida diaria: hoy pierdes 3.41% y tu máximo es 2.00%. Hoy solo puedes vender." };
+    await route.fulfill({ json });
+  });
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/paper");
+    const limits = page.getByRole("region", { name: "Tus límites" });
+    await expect(limits.getByRole("note")).toContainText("Hoy solo puedes vender");
+    await expect(limits).toContainText("−$1,234,567.89 USD");
+    await limits.getByText("Cambiar límites").click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await limits.screenshot({ path: `${process.env.VER}/limites-${width}.png` });
+  }
+});

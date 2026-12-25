@@ -32,18 +32,23 @@ class Rules:
     commission_min: Decimal = Decimal(0)  # mínimo por orden
     max_price_age_days: int = 5
     max_position_pct: Decimal = Decimal("0.35")  # tope por emisora sobre el valor total de la cuenta
+    max_daily_loss_pct: Decimal | None = None  # pérdida del día con la que se dejan de aceptar compras
+    max_open_positions: int | None = None  # emisoras distintas a la vez
 
     @classmethod
     def from_config(cls, cfg: dict) -> "Rules":
         def d(key, default):
             return Decimal(str(cfg.get(key, default)))
 
+        loss, positions = cfg.get("max_daily_loss_pct"), cfg.get("max_open_positions")
         return cls(
             d("slippage_bps", 5),
             d("commission_bps", 0),
             d("commission_min", 0),
             int(cfg.get("max_price_age_days", 5)),
             d("max_position_pct", "0.35"),
+            None if loss is None else Decimal(str(loss)),
+            None if positions is None else int(positions),
         )
 
 
@@ -202,6 +207,43 @@ def validate_buy(
     after = (state.quantity(instrument) + qty) * price
     if total > 0 and after / total > rules.max_position_pct:
         raise PaperError(f"La posición superaría el {rules.max_position_pct:.0%} del valor de la cuenta.")
+
+
+@dataclass(frozen=True)
+class Day:
+    """Cómo va el día: valor con que empezó la cuenta y valor de ahora. Con `reason` no se puede medir."""
+
+    start: Decimal
+    now: Decimal
+    reason: str | None = None
+    since: date | None = None  # cierre más antiguo usado para el valor inicial; None si no había posiciones
+
+    @property
+    def loss_pct(self) -> Decimal:
+        """Pérdida del día sobre el valor inicial; cero si va ganando."""
+        return max((self.start - self.now) / self.start, Decimal(0)) if self.start > 0 else Decimal(0)
+
+
+def loss_block(day: Day, rules: Rules) -> str | None:
+    """Motivo por el que hoy no se aceptan más compras. Si no se puede medir la pérdida tampoco: el límite no se supone."""
+    if rules.max_daily_loss_pct is None:
+        return None
+    if day.reason:
+        return f"Tienes un límite de pérdida diaria y hoy no se puede medir. {day.reason}"
+    if day.loss_pct >= rules.max_daily_loss_pct:
+        return (
+            f"Llegaste a tu límite de pérdida diaria: hoy pierdes {day.loss_pct:.2%} y tu máximo es "
+            f"{rules.max_daily_loss_pct:.2%}. Hoy solo puedes vender."
+        )
+    return None
+
+
+def positions_block(state: State, instrument: int, rules: Rules) -> str | None:
+    """Solo frena una emisora nueva: aumentar una que ya se tiene no abre otra posición."""
+    held = state.positions()
+    if rules.max_open_positions is None or instrument in held or len(held) < rules.max_open_positions:
+        return None
+    return f"Ya tienes {len(held)} posiciones abiertas y tu máximo es {rules.max_open_positions}. Vende una completa antes de abrir otra."
 
 
 def validate_sell(state: State, instrument: int, qty: Decimal) -> None:

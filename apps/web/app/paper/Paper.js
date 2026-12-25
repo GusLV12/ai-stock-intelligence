@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createChart, LineSeries } from "lightweight-charts";
-import { fmtAmount, api, ApiError, fmtAge, fmtDateTime, fmtDay, numText, plural, providerLabel, signClass } from "../lib/api";
+import { fmtAmount, api, ApiError, fmtAge, fmtDateTime, fmtDay, fmtGain, fmtQty, numText, pctToDecimal, plural, providerLabel, signClass } from "../lib/api";
 import { axisMoney, chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import Loading from "../lib/Loading";
@@ -55,6 +55,37 @@ function EquityChart({ curve }) {
   return <div ref={ref} className="chartbox" role="img" aria-label="Curva de capital de la cuenta virtual" />;
 }
 
+/** Lo que el usuario se pone como tope. El servidor lo hace respetar en cada compra; vender siempre se puede. */
+function Limits({ limits: l, currency, busy, onSave }) {
+  const share = (v) => `${fmtQty(Number((Number(v) * 100).toFixed(2)))}%`;
+  const submit = (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    onSave({ max_daily_loss_pct: f.get("loss").trim() ? pctToDecimal(f.get("loss")) : null, max_open_positions: numText(f.get("positions")) ?? null });
+  };
+  return (
+    <section className="card paper-limits" aria-labelledby="paper-limits-title">
+      <h2 id="paper-limits-title">Tus límites</h2>
+      <dl>
+        <div><dt>Hoy</dt><dd className={signClass(l.day_change)}>{l.day_change == null ? "No evaluable" : `${fmtGain(l.day_change, currency)} ${currency}`}
+          <small className="src">{l.day_reason ?? (l.max_daily_loss_pct == null ? "Sin límite de pérdida diaria" : `Pérdida de hoy: ${share(l.day_loss_pct)}; tu máximo es ${share(l.max_daily_loss_pct)}`)}{!l.day_reason && l.day_since && `. Contra el cierre del ${fmtDay(l.day_since)}`}</small></dd></div>
+        <div><dt>Posiciones abiertas</dt><dd>{l.open_positions}{l.max_open_positions != null && ` de ${l.max_open_positions}`}
+          {l.max_open_positions == null && <small className="src">Sin máximo</small>}</dd></div>
+      </dl>
+      {l.loss_blocked && <p className="notice warn" role="note">{l.loss_blocked}</p>}
+      {!l.loss_blocked && l.positions_full && <p className="notice warn" role="note">Llegaste a tu máximo de posiciones. Puedes aumentar las que tienes o vender, pero no abrir otra.</p>}
+      <details><summary>Cambiar límites</summary>
+        <form className="paper-order-form" onSubmit={submit}>
+          <label className="field">Pérdida máxima al día (%)<input name="loss" inputMode="decimal" autoComplete="off" defaultValue={l.max_daily_loss_pct == null ? "" : fmtQty(Number((Number(l.max_daily_loss_pct) * 100).toFixed(4)))} /></label>
+          <label className="field">Máximo de posiciones<input name="positions" inputMode="numeric" autoComplete="off" defaultValue={l.max_open_positions ?? ""} /></label>
+          <button type="submit" disabled={busy}>Guardar límites</button>
+        </form>
+        <p className="muted small">Deja vacío lo que no quieras limitar. La pérdida se mide contra lo que valía la cuenta al terminar el día anterior, con comisiones. Cada cambio queda escrito en el diario.</p>
+      </details>
+    </section>
+  );
+}
+
 function Account({ id }) {
   const guard = useGuard();
   const [data, setData] = useState({ status: "loading" });
@@ -97,6 +128,7 @@ function Account({ id }) {
       setMsg(o.status === "FILLED" ? `Ejecutada a ${money(o.fill_price)} (referencia ${money(o.reference_price)}).` : o.status === "REJECTED" ? `Rechazada: ${o.reason}` : "Orden pendiente.");
     });
   };
+  const saveLimits = (body) => act(async () => { await api(`/api/v1/paper/accounts/${id}/limits`, { method: "PUT", body }); setMsg("Límites guardados."); });
   const loadProposal = () => act(async () => { setProposal(await api(`/api/v1/paper/accounts/${id}/proposal?experiment=${exp}&top_k=3`)); });
 
   const currency = s.account.currency;
@@ -140,6 +172,7 @@ function Account({ id }) {
         </div>
         <aside className="paper-aside">
           <section className="card paper-order"><h2>Nueva orden simulada</h2><p className="muted small">Solo modifica esta cuenta virtual.</p><form onSubmit={submit} className="paper-order-form"><label className="field">Emisora<input value={form.ticker} onChange={(e) => updateOrder({ ticker: e.target.value })} required placeholder="AAPL" /></label><label className="field">Lado<select value={form.side} onChange={(e) => updateOrder({ side: e.target.value })}><option value="BUY">Compra</option><option value="SELL">Venta</option></select></label><label className="field">Cantidad<input value={form.quantity} onChange={(e) => updateOrder({ quantity: e.target.value })} required inputMode="decimal" /></label><label className={form.order_type === "LIMIT" ? "field" : "field is-wide"}>Tipo<select value={form.order_type} onChange={(e) => updateOrder({ order_type: e.target.value })}><option value="MARKET">A mercado</option><option value="LIMIT">Limitada</option></select></label>{form.order_type === "LIMIT" && <label className="field">Precio límite ({currency})<input value={form.limit_price} onChange={(e) => updateOrder({ limit_price: e.target.value })} inputMode="decimal" required /></label>}<label className="field">Nota (por qué)<input value={form.note} maxLength={300} onChange={(e) => setForm({ ...form, note: e.target.value })} /></label><button type="submit" disabled={busy}>{busy ? "Procesando…" : "Simular orden"}</button>{proposalSource && <p className="muted small">Propuesta cargada del experimento #{proposalSource}. Cambiar los datos de la orden elimina esta asociación.</p>}</form><p className="muted small">Último precio almacenado; no es tiempo real. Deslizamiento: {config.slippage_bps ?? 5} pb · comisión: {config.commission_bps ?? 0} pb (mínimo {money(config.commission_min ?? 0)} {currency}) · antigüedad máxima: {config.max_price_age_days ?? 5} días.</p>{msg && <p role="status" className="notice">{msg}</p>}</section>
+          <Limits key={`${s.limits.max_daily_loss_pct}-${s.limits.max_open_positions}`} limits={s.limits} currency={currency} busy={busy} onSave={saveLimits} />
           <section className="card paper-guide"><h2>Guía rápida</h2><ul><li>Usa capital virtual; no hay conexión con brokers.</li><li>Una orden a mercado puede ejecutarse o rechazarse al crearla.</li><li>Una orden límite puede ejecutarse al crearla o quedar pendiente. Revísala y reprocesa desde Órdenes.</li><li>Los precios tienen fuente y antigüedad; pueden estar desactualizados.</li><li>Solo posiciones largas: no se permiten ventas en corto ni apalancamiento.</li></ul><details><summary>Ver guía completa</summary><p>Primero crea una cuenta y revisa su efectivo. Introduce una emisora del catálogo, cantidad y tipo; una venta no puede superar tus títulos. El límite puede vencer a los 30 días y sus ejecuciones con cierres diarios son aproximadas.</p><p>El diario y las órdenes decididas no se pueden borrar ni editar. Las propuestas de Quant Lab son orientativas y no se ejecutan automáticamente. Los resultados de práctica no prueban una ventaja futura.</p></details></section>
         </aside>
       </div>

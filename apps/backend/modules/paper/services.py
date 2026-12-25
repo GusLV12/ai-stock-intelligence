@@ -18,7 +18,7 @@ from modules.technical.split_view import split_events, split_ratio, unexplained_
 
 from . import engine
 from .engine import PaperError, Rules
-from .models import PaperAccount, PaperOrder
+from .models import PaperAccount, PaperJournalEntry, PaperOrder
 
 LIMIT_EXPIRY_DAYS = 30
 REBALANCE_BAND = Decimal("0.02")  # diferencias menores al 2 % del peso objetivo no generan orden
@@ -158,6 +158,10 @@ def _try_fill(order: PaperOrder, now: datetime, creating: bool) -> PaperOrder:
     state = account_state(account)
     try:
         if order.side == "BUY":
+            if blocked := engine.positions_block(state, order.instrument_id, rules) or (
+                rules.max_daily_loss_pct is not None and engine.loss_block(day_result(account, now), rules)
+            ):
+                raise PaperError(blocked)
             engine.validate_buy(state, order.instrument_id, quantity, fp, fee, _marks(state, now), rules)
         else:
             engine.validate_sell(state, order.instrument_id, quantity)
@@ -270,15 +274,96 @@ def summary(account: PaperAccount, now=None) -> dict:
     }  # fmt: skip
 
 
+def day_result(account: PaperAccount, now=None) -> engine.Day:
+    """Valor de la cuenta al terminar el último día anterior a hoy (México) contra el de ahora, comisiones incluidas.
+    No se puede medir si a una posición le falta precio, es viejo o parece haber un split sin registrar."""
+    from modules.instruments.models import Instrument, InstrumentIdentifier
+
+    now = now or timezone.now()
+    today, rules, st = _local_day(now), Rules.from_config(account.config), account_state(account)
+    before = [p for p in _daily_equity(account) if p["date"] < today]
+    # Sin un cierre reciente antes de hoy, la pérdida de varios días parecería de uno.
+    seen = before[-1]["marked"] if before else {}
+    unknown = {i for i, day in seen.items() if (today - day).days > rules.max_price_age_days}
+    marks = {}
+    for inst_id in st.positions():
+        ref = reference_price(Instrument.objects.get(pk=inst_id), now)
+        old = ref is None or ref[1]["age_days"] > rules.max_price_age_days
+        if old or unexplained_jump(inst_id, ref[0], ref[1]["kind"]):
+            unknown.add(inst_id)
+        else:
+            marks[inst_id] = ref[0]
+    reason = None
+    if unknown:
+        tickers = InstrumentIdentifier.objects.filter(kind="TICKER", instrument_id__in=unknown)
+        names = ", ".join(sorted(set(tickers.values_list("value", flat=True))))
+        reason = f"Faltan precios recientes y confiables de {names}: actualiza su historial en Técnico."
+    start = before[-1]["equity"] if before else account.initial_cash
+    return engine.Day(start, engine.equity(st, marks), reason, min(seen.values(), default=None))
+
+
+def limits_status(account: PaperAccount, now=None) -> dict:
+    """Los límites que puso el usuario, cómo va el día y qué compras están frenadas."""
+    now = now or timezone.now()
+    rules, day = Rules.from_config(account.config), day_result(account, now)
+    held = len(account_state(account).positions())
+    return {
+        "max_daily_loss_pct": rules.max_daily_loss_pct,
+        "max_open_positions": rules.max_open_positions,
+        "open_positions": held,
+        "day_start": day.start,
+        "day_since": day.since,
+        "day_change": None if day.reason else day.now - day.start,
+        "day_loss_pct": None if day.reason else day.loss_pct,
+        "day_reason": day.reason,
+        "loss_blocked": engine.loss_block(day, rules),
+        "positions_full": rules.max_open_positions is not None and held >= rules.max_open_positions,
+    }
+
+
+@transaction.atomic
+def set_limits(
+    account: PaperAccount, max_daily_loss_pct: Decimal | None, max_open_positions: int | None
+) -> PaperAccount:
+    """Cambia los límites y lo deja escrito en el diario, que no se puede borrar: aflojarlos a media pérdida se nota."""
+    account = PaperAccount.objects.select_for_update().get(pk=account.pk)
+    old = Rules.from_config(account.config)
+    if (old.max_daily_loss_pct, old.max_open_positions) == (max_daily_loss_pct, max_open_positions):
+        return account
+    wanted = {"max_daily_loss_pct": max_daily_loss_pct, "max_open_positions": max_open_positions}
+    kept = {k: v for k, v in account.config.items() if k not in wanted}
+    account.config = kept | {k: str(v) for k, v in wanted.items() if v is not None}
+    account.save(update_fields=["config"])
+
+    def text(loss, positions):
+        loss = "sin límite" if loss is None else f"{(loss * 100).normalize():f} %"
+        return (
+            f"pérdida diaria {loss}, posiciones abiertas {'sin límite' if positions is None else positions}"
+        )
+
+    PaperJournalEntry.objects.create(
+        account=account,
+        kind=PaperJournalEntry.Kind.NOTE,
+        text=f"Cambio de límites. Antes: {text(old.max_daily_loss_pct, old.max_open_positions)}. "
+        f"Ahora: {text(max_daily_loss_pct, max_open_positions)}.",
+    )
+    return account
+
+
 def equity_curve(account: PaperAccount) -> list[dict]:
     """Capital diario (efectivo + posiciones al cierre). Antes de la primera operación es el capital inicial."""
+    return [{"date": p["date"], "equity": p["equity"]} for p in _daily_equity(account)]
+
+
+def _daily_equity(account: PaperAccount) -> list[dict]:
+    """La curva y, por cada día, de qué fecha es el precio usado en cada posición (`marked`)."""
     orders = list(account.orders.filter(status=PaperOrder.Status.FILLED).order_by("decided_at", "id"))
     start = (
         min(_local_day(account.created_at), _local_day(orders[0].decided_at))
         if orders
         else _local_day(account.created_at)
     )
-    curve = [{"date": start, "equity": account.initial_cash}]
+    curve = [{"date": start, "equity": account.initial_cash, "marked": {}}]
     if not orders:
         return curve
     first = _local_day(orders[0].decided_at)
@@ -289,6 +374,7 @@ def equity_curve(account: PaperAccount) -> list[dict]:
             closes[r.instrument_id][r.date] = r.close
     dates = sorted({d for c in closes.values() for d in c} | {_local_day(o.decided_at) for o in orders})
     state, pending, last = engine.State(cash=account.initial_cash), [_fill(o) for o in orders], {}
+    marked: dict = {}  # emisora -> día del último precio usado
     splits = splits_of(pending)
     for d in dates:
         while pending and _local_day(pending[0].at) <= d:
@@ -296,6 +382,7 @@ def equity_curve(account: PaperAccount) -> list[dict]:
             splits = engine.settle_splits(state, splits, f.instrument, f.day)
             engine.apply_fill(state, f)
             last.setdefault(f.instrument, f.price)
+            marked.setdefault(f.instrument, d)
         # Un split espera si aún falta una orden decidida con un precio anterior a él, igual que en `replay`.
         for s in [s for s in splits if s.day <= d]:
             if not any(f.instrument == s.instrument and f.day < s.day for f in pending):
@@ -304,8 +391,9 @@ def equity_curve(account: PaperAccount) -> list[dict]:
                 last[s.instrument] /= s.ratio
         for i in insts:
             if d in closes[i]:
-                last[i] = closes[i][d]
-        curve.append({"date": d, "equity": engine.equity(state, dict(last))})
+                last[i], marked[i] = closes[i][d], d
+        held = {i: marked[i] for i in state.positions()}
+        curve.append({"date": d, "equity": engine.equity(state, dict(last)), "marked": held})
     if (
         len(curve) > 1 and curve[1]["date"] <= start
     ):  # la primera operación es el mismo día de la creación: un solo punto por fecha
@@ -425,6 +513,19 @@ def propose_from_experiment(
                     "reason": "Reducir al peso objetivo.",
                 }
             )
+    buying = any(p["side"] == "BUY" for p in proposals)
+    if buying and (blocked := engine.loss_block(day_result(account, now), rules)):
+        warnings.append(f"Las compras se rechazarían. {blocked}")
+    sold = {
+        p["instrument"]
+        for p in proposals
+        if p["side"] == "SELL" and p["quantity"] == st.quantity(p["instrument"])
+    }
+    after = (set(st.positions()) - sold) | {p["instrument"] for p in proposals if p["side"] == "BUY"}
+    if rules.max_open_positions is not None and len(after) > rules.max_open_positions:
+        warnings.append(
+            f"Con esta propuesta tendrías {len(after)} posiciones y tu máximo es {rules.max_open_positions}: las compras que lo pasen se rechazarían."
+        )
     return {
         "experiment": experiment.id,
         "verdict": experiment.verdict,

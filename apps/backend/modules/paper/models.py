@@ -16,7 +16,7 @@ class PaperAccount(models.Model):
     currency = models.CharField(max_length=3, default="USD")
     config = models.JSONField(
         default=dict
-    )  # slippage_bps, commission_bps, commission_min, max_price_age_days, max_position_pct
+    )  # slippage_bps, commission_bps, commission_min, max_price_age_days, max_position_pct y, si el usuario los pone, max_daily_loss_pct y max_open_positions
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
