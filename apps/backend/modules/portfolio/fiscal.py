@@ -63,6 +63,11 @@ class FixRates:
     def get(self, currency: str, moment):
         if currency == "MXN":
             return Decimal(1)
+        found = self.find(currency, moment)
+        return found and found[1]
+
+    def find(self, currency: str, moment):
+        """(día del FIX, tipo de cambio) que vale para ese momento, o None."""
         if currency != "USD":
             return None
         day = moment.astimezone(MX).date()
@@ -73,7 +78,7 @@ class FixRates:
         gap = (self.days[i - 1] + timedelta(days=n + 1) for n in range((day - self.days[i - 1]).days))
         if not all(_no_fix_day(d) for d in gap):
             return None
-        return self.rates[i - 1]
+        return self.days[i - 1], self.rates[i - 1]
 
 
 def _in_mxn(sale, disposals, rates) -> dict:

@@ -229,6 +229,39 @@ def test_movimientos_unifica_operaciones_y_efectivo_con_filtros(account, stock):
     assert otro.get(f"/api/v1/portfolio/movements?account={account.id}").status_code == 404
 
 
+def test_movimientos_en_pesos_con_el_fix_de_su_dia(account, stock):
+    """El FIX es el del día en México; en fin de semana vale el del viernes y, si falta un día hábil, no hay cifra."""
+    from datetime import date
+
+    from rest_framework.test import APIClient
+
+    from modules.pricing.services import record_fx
+
+    def at(day, hour=18):
+        return datetime(2026, 7, day, hour, tzinfo=UTC)
+
+    record_fx("USD", "MXN", D("18.5"), "BANXICO_FIX", at(9))  # jueves
+    record_fx("USD", "MXN", D(19), "BANXICO_FIX", at(10))  # viernes
+    record_fx("USD", "MXN", D(30), "YAHOO_UNOFFICIAL", at(14))  # otra fuente: no cuenta
+    deposit = {"account": account, "kind": "DEPOSIT", "amount": D(100)}
+    record_cash_event(**deposit, occurred_at=at(10, 3))  # todavía es jueves en México
+    record_cash_event(**deposit, occurred_at=at(12))  # domingo
+    record_cash_event(**deposit, occurred_at=at(14))  # martes: falta el lunes
+    record_buy(
+        account=account, instrument=stock, quantity=D(2), price=D(10), fees=D("0.05"), executed_at=at(10)
+    )
+    client = APIClient()
+    client.force_authenticate(account.owner)
+    rows = client.get("/api/v1/portfolio/movements").json()["results"]
+    got = [(r["type"], r["fx_rate"], r["fx_date"], r["amount_mxn"]) for r in rows]
+    assert got == [
+        ("DEPOSIT", None, None, None),
+        ("DEPOSIT", "19", str(date(2026, 7, 10)), "1900.00"),
+        ("BUY", "19", "2026-07-10", "-380.95"),
+        ("DEPOSIT", "18.5", "2026-07-09", "1850.00"),
+    ]
+
+
 def test_movimientos_muestra_las_reversas_con_su_estado(account, stock):
     from rest_framework.test import APIClient
 

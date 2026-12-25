@@ -21,7 +21,7 @@ from modules.pricing.services import record_fx
 from .accountant_export import build_accountant_xlsx
 from .average_cost import average_cost_year
 from .documented import covered_pdf_trades
-from .fiscal import FIX_MAX_GAP, needed_fix_dates, sales_for_year, year_summary
+from .fiscal import CENT, FIX_MAX_GAP, FixRates, needed_fix_dates, sales_for_year, year_summary
 from .models import CashEvent, LotDisposal, StockSplit, TaxLot, Transaction
 from .services import LedgerError, get_position, record_buy, record_sell
 from .tax_export import build_xlsx
@@ -189,7 +189,15 @@ class MovementsView(APIView):
                 }
             )  # fmt: skip
         rows.sort(key=lambda r: (r["date"], r["id"]), reverse=True)
-        return Response({"count": len(rows), "results": rows[offset : offset + limit]})
+        page = rows[offset : offset + limit]
+        rates = FixRates()
+        for row in page:
+            # Referencia en pesos: el FIX de Banxico de ese día, no el tipo de cambio que aplicó el broker.
+            day, rate = rates.find(row["currency"], row["date"]) or (None, None)
+            row["fx_rate"], row["fx_date"] = rate and _n(rate), day
+            known = rate and row["amount"] is not None
+            row["amount_mxn"] = str((Decimal(row["amount"]) * rate).quantize(CENT)) if known else None
+        return Response({"count": len(rows), "results": page})
 
 
 def _positions_for(user, account_id=None, account_ids=None):

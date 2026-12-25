@@ -118,6 +118,29 @@ test("Movimientos marca lo estimado y lo revertido", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Revertir/ })).toHaveCount(2);
 });
 
+test("Movimientos muestra los pesos con el FIX de su día y dice cuándo falta", async ({ page }) => {
+  const row = (id, date, extra) => ({ id, type: "BUY", account: 1, ticker: id, instrument_name: id, date, quantity: "1", price: "100", fees: "0.25", amount: "-100.25", currency: "USD", origin: "IMPORT", estimated: false, status: "CONFIRMED", reference: "", ...extra });
+  await page.route("**/api/v1/portfolio/movements**", (route) => route.fulfill({ json: { count: 3, results: [
+    row("AAA", "2026-11-28T18:00:00Z", { fx_rate: "18.5", fx_date: "2026-11-27", amount_mxn: "-1854.63" }),
+    row("BBB", "2026-11-27T18:00:00Z", { fx_rate: "18.5", fx_date: "2026-11-27", amount_mxn: "-1854.63" }),
+    row("CCC", "2026-11-26T18:00:00Z", { fx_rate: null, fx_date: null, amount_mxn: null }),
+  ] } }));
+  await login(page);
+  await page.goto("/movimientos");
+  await expect(page.getByText(/no el tipo de cambio que te aplicó el broker/)).toBeVisible();
+  const line = (name) => page.getByRole("row").filter({ has: page.getByRole("rowheader", { name, exact: true }) });
+  await expect(line("AAA")).toContainText("−$1,854.63FIX 18.5000 del 27 nov");
+  await expect(line("BBB")).toContainText("−$1,854.63FIX 18.5000");
+  await expect(line("BBB")).not.toContainText("del 27 nov");
+  await expect(line("CCC")).toContainText("Sin FIX guardado");
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(line("AAA").getByText("FIX 18.5000 del 27 nov").filter({ visible: true })).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await page.locator(".movements .tablewrap").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});
+
 test("el historial PDF cubierto no se suma ni se puede revertir", async ({ page }) => {
   await page.route("**/api/v1/portfolio/movements**", (route) => route.fulfill({
     json: { count: 2, results: [

@@ -11,6 +11,12 @@ Responde a «¿cuánto gané para quien gasta en pesos?» (plan §7.3 y §7.6). 
   pesos del final del periodo. Dentro de un mismo mes no se ajusta.
 * **XIRR**: igual que en USD, sobre los movimientos en pesos o ya ajustados.
 
+## Cada movimiento en pesos
+
+«Movimientos» muestra junto a cada operación el FIX de su día (fecha de México) y el efectivo convertido, con dos decimales. En fin de
+semana o asueto bancario vale el FIX anterior y se indica su fecha. Si falta el de un día hábil no hay cifra. Es la misma regla que usa
+«Ventas por ejercicio» (`portfolio/fiscal.py`, `FixRates`).
+
 ## Límites
 
 * El FIX es una referencia: el broker aplicó otro tipo de cambio al convertir los depósitos.

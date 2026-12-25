@@ -19,6 +19,13 @@ function fmtCash(value, currency) {
   return `${n > 0 ? "+" : ""}${fmtAmount(n, currency)}`;
 }
 
+// El FIX de Banxico de ese día; en fin de semana o asueto vale el anterior y se dice de qué fecha es.
+function fixText(m) {
+  const own = new Date(m.date).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
+  const day = m.fx_date !== own && new Date(`${m.fx_date}T12:00:00Z`).toLocaleDateString("es-MX", { timeZone: "UTC", month: "short", day: "numeric" });
+  return `FIX ${Number(m.fx_rate).toFixed(4)}${day ? ` del ${day}` : ""}`;
+}
+
 export default function Movimientos() {
   const router = useRouter();
   const [accounts, setAccounts] = useState([]);
@@ -120,6 +127,7 @@ function ReverseDialog({ row, onConfirm, onClose }) {
     row.quantity != null && [row.type === "SPLIT" ? "Razón" : "Títulos", quantityText(row)],
     row.price != null && ["Precio", `${fmtQuote(row.price, row.currency)}${unit}`],
     row.amount != null && ["Efectivo", `${fmtCash(row.amount, row.currency)}${unit}`],
+    row.amount_mxn != null && ["En pesos", `${fmtCash(row.amount_mxn, "MXN")} MXN (${fixText(row)})`],
     ["Origen", ORIGINS[row.origin] ?? row.origin],
   ].filter(Boolean);
   return <ConfirmDialog title="¿Revertir este movimiento?" confirmLabel="Revertir" onConfirm={onConfirm} onClose={onClose}>
@@ -138,11 +146,12 @@ function History({ rows, count, busy, accountName, onReverse, onMore }) {
       {count} {count === 1 ? "movimiento" : "movimientos"}{rows.length < count && `, mostrando ${rows.length}`}{shared && ` · importes en ${shared}`}
     </p>
     {rows.some((m) => m.estimated) && <p className="notice">Los marcados como estimados salen de comparar tus reportes XLSX; se reemplazan por el dato real al anexar el PDF.</p>}
+    {rows.some((m) => m.fx_rate) && <p className="muted small">En pesos: con el dólar FIX de Banxico de ese día. Es una referencia, no el tipo de cambio que te aplicó el broker.</p>}
     <div className="tablewrap"><table><caption className="sr">Historial de movimientos</caption>
       <thead><tr>
         <th scope="col" className="col-wide">Fecha</th><th scope="col">Tipo</th><th scope="col">Emisora</th>
         <th scope="col" className="num col-wide">Títulos</th><th scope="col" className="num col-wide">Precio</th><th scope="col" className="num col-wide">Comisión</th>
-        <th scope="col" className="num">Efectivo</th><th scope="col" className="col-wide">Origen</th><th scope="col"><span className="sr">Acción</span></th>
+        <th scope="col" className="num">Efectivo</th><th scope="col" className="num col-wide">En pesos</th><th scope="col" className="col-wide">Origen</th><th scope="col"><span className="sr">Acción</span></th>
       </tr></thead>
       <tbody>{rows.map((m) => {
         const label = typeLabel(m);
@@ -165,6 +174,12 @@ function History({ rows, count, busy, accountName, onReverse, onMore }) {
             <span className="figure">{m.amount != null ? `${fmtCash(m.amount, m.currency)}${unit(m)}` : "—"}</span>
             {m.quantity != null && <small className="src col-narrow">{quantity}{m.price != null && ` × ${fmtQuote(m.price, m.currency)}`}</small>}
             {Number(m.fees) > 0 && <small className="src col-narrow">comisión {fmtAmount(m.fees, m.currency)}</small>}
+            {m.amount_mxn != null && <small className="src col-narrow">{fmtCash(m.amount_mxn, "MXN")} MXN</small>}
+            {m.fx_rate && <small className="src col-narrow">{fixText(m)}</small>}
+          </td>
+          <td className="num col-wide">
+            <span className="figure">{fmtCash(m.amount_mxn, "MXN")}</span>
+            {m.fx_rate ? <small className="src">{fixText(m)}</small> : m.currency === "USD" && <small className="src">Sin FIX guardado</small>}
           </td>
           <td className="col-wide">{origin}{owner && <small className="src">{owner}</small>}</td>
           <td className="row-action">{!reversed && !m.historical && <button type="button" className="quiet" onClick={() => onReverse(m)} aria-label={`Revertir ${label} ${m.ticker ?? ""} del ${mxDate(m.date)}`}>Revertir</button>}</td>
