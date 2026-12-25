@@ -1,13 +1,13 @@
 import {
   ArrowDownRight, ArrowLeftRight, ArrowUpRight, Banknote, BookText, Calculator, ChartCandlestick, ChartPie, ChevronDown, Download, FileText, FlaskConical,
   Funnel, Info, LayoutDashboard, LogOut, Menu, MessageSquare, Monitor, Moon, Printer, ReceiptText, Scale, Search, SlidersHorizontal, Star, Sun,
-  Upload, X,
+  Target, Upload, X,
 } from "lucide-react";
 
 /** Todos los iconos de la app salen de aquí, con el mismo trazo; el logo es aparte (lib/Brand.js). */
 const ICONS = {
   // Menú
-  portafolio: LayoutDashboard, movimientos: ArrowLeftRight, libro: BookText, efectivo: Banknote, ventas: ReceiptText, tecnico: ChartCandlestick,
+  portafolio: LayoutDashboard, movimientos: ArrowLeftRight, libro: BookText, efectivo: Banknote, ventas: ReceiptText, meta: Target, tecnico: ChartCandlestick,
   fairValue: Scale, screener: Funnel, inteligencia: ChartPie, quant: FlaskConical, paper: FileText, calculadoras: Calculator,
   asistente: MessageSquare, ajustes: SlidersHorizontal, system: Monitor, light: Sun, dark: Moon, logout: LogOut, menu: Menu,
   // Acciones y estados
