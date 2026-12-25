@@ -31,36 +31,15 @@ $ErrorActionPreference = 'Continue'
 try {
     & $python manage.py migrate --check *> $null
     if ($LASTEXITCODE -ne 0) {
-        $carpeta = Join-Path ([Environment]::GetFolderPath('Desktop')) 'backups'
-        New-Item -ItemType Directory -Path $carpeta -Force | Out-Null
-        $copia = Join-Path $carpeta ("db-{0}-antes-de-migrar.sqlite3" -f (Get-Date -Format 'yyyy-MM-dd_HHmm'))
-        $codigo = @'
-import os, pathlib, sqlite3, sys
-sys.path.insert(0, '.')
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
-import django
-django.setup()
-from django.db import connection
-if connection.vendor != 'sqlite':
-    sys.exit(3)
-base = pathlib.Path(connection.settings_dict['NAME'])
-if base.exists() and base.stat().st_size:
-    origen = sqlite3.connect(base.resolve().as_uri() + '?mode=ro', uri=True)
-    destino = sqlite3.connect(sys.argv[1])
-    origen.backup(destino)
-    destino.close()
-    print('Copia de la base: ' + sys.argv[1])
-'@
-        $codigo | & $python - $copia
-        if ($LASTEXITCODE -eq 3) { throw 'PostgreSQL tiene migraciones pendientes o no responde. Revisalo, respalda y corre: python manage.py migrate' }
-        if ($LASTEXITCODE -ne 0) {
-            Remove-Item $copia -ErrorAction SilentlyContinue  # una copia a medias no es un respaldo
-            throw 'No se pudo copiar la base; no se aplico ninguna migracion.'
-        }
+        & $python manage.py copy_db antes-de-migrar
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo copiar la base; no se aplico ninguna migracion. Con PostgreSQL, respalda y corre: python manage.py migrate' }
         Write-Host 'Aplicando cambios pendientes de la base...'
         & $python manage.py migrate --noinput
-        if ($LASTEXITCODE -ne 0) { throw "No se pudo actualizar la base. Si ya existia, su copia previa esta en $carpeta" }
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo actualizar la base. Si ya existia, su copia previa esta en la carpeta de respaldos.' }
     }
+    # Una copia por semana sin tener que acordarse. Si falla, se avisa y la app arranca igual.
+    & $python manage.py copy_db al-abrir --max-age 7
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'No se pudo hacer la copia semanal de la base. Revisa la carpeta de respaldos.' }
 } finally {
     $ErrorActionPreference = 'Stop'
     Pop-Location

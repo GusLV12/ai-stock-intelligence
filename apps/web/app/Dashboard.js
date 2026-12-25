@@ -8,6 +8,7 @@ import { MotionPanel } from "./lib/Motion";
 import Icon from "./lib/Icon";
 import Live from "./lib/Live";
 import Value from "./lib/Value";
+import BackupNotice from "./BackupNotice";
 import GbmImport from "./GbmImport";
 import PositionsTable from "./PositionsTable";
 import DividendIncome from "./DividendIncome";
@@ -358,6 +359,7 @@ export default function Dashboard() {
       </nav>
 
       {notice && <p role="alert" className="notice warn">{notice}</p>}
+      <BackupNotice />
 
       {view === "gbm" ? <GbmImport onImported={reloadDashboard} /> : (
         <MotionPanel className="portfolio-overview" aria-busy={switching}>

@@ -38,6 +38,7 @@ from modules.imports.api import (
     SnapshotSyncPlanView,
     SnapshotSyncView,
 )
+from modules.imports.backup_api import BackupView
 from modules.imports.statement_cash_api import StatementCashView
 from modules.instruments.api import InstrumentViewSet
 from modules.intelligence.api import ExposureView, PoliciesView
@@ -105,6 +106,7 @@ urlpatterns = [
     path("api/v1/", include("modules.core.urls")),
     path("api/v1/settings", SettingsView.as_view(), name="settings"),
     path("api/v1/settings/preferences", PreferencesView.as_view()),
+    path("api/v1/settings/backup", BackupView.as_view(), name="settings-backup"),
     path("api/v1/settings/second-factor/start", StartSecondFactorView.as_view()),
     path("api/v1/settings/second-factor/confirm", ConfirmSecondFactorView.as_view()),
     path("api/v1/settings/second-factor/disable", DisableSecondFactorView.as_view()),

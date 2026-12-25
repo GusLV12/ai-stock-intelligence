@@ -30,6 +30,11 @@ No viajan por git (`db.sqlite3`, `imports/`, PDF y XLSX están ignorados). Para 
 `python manage.py restore_db --target ...` en la nueva PC. Ver `docs/runbooks/despliegue-remoto.md`.
 
 ### Respaldo en esta PC
+La app guarda copias sin cifrar en `Escritorio\backups`: al abrirla con `iniciar.ps1`, si la última tiene más de siete días; antes de
+migrar o de reescribir el libro; y con «Respaldar ahora», en Ajustes. Portafolio avisa si falta un respaldo o es viejo. Para usar otra
+carpeta (si sueles limpiar el Escritorio), define `BACKUP_DIR` en las variables de tu usuario de Windows. Guarda también una copia fuera
+de esta PC. Para el respaldo cifrado:
+
 `.\respaldar.ps1 -NuevaClave` muestra una clave (guárdala en tu gestor de contraseñas; sin ella el respaldo no se abre).
 Después, `.\respaldar.ps1` pide la clave, crea un respaldo cifrado en `Escritorio\backups` y comprueba que se restaura.
 Con `BACKUP_KEY` en las variables de tu usuario de Windows no la pide, y `.\respaldar.ps1 -Programar` crea uno cada domingo a las 12:00

@@ -2,6 +2,38 @@ import { expect, test } from "@playwright/test";
 import { DEMO_PASS } from "../playwright.config.mjs";
 import { watchErrors } from "./helpers.mjs";
 
+const backup = (last, stale) => ({ available: true, where: "Desktop", count: last ? 1 : 0, last, stale });
+
+test("respaldos: Portafolio avisa si falta y Ajustes lo crea", async ({ page }) => {
+  const errors = watchErrors(page);
+  let status = backup(null, true);
+  let fail = true;
+  await page.route("**/api/v1/settings/backup", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: status });
+    if (fail) return route.fulfill({ status: 400, json: { detail: "No se pudo crear el respaldo." } });
+    status = backup(new Date().toISOString(), false);
+    return route.fulfill({ status: 201, json: { ...status, name: "db-2026-12-25_120000-manual.sqlite3" } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByText("No hay ningún respaldo en la carpeta «backups» de tu Escritorio.")).toBeVisible();
+  await page.getByRole("link", { name: "Respaldar en Ajustes" }).click();
+  const card = page.getByRole("region", { name: "Respaldos" });
+  await expect(card).toContainText("No hay ningún respaldo");
+  await card.getByRole("button", { name: "Respaldar ahora" }).click();
+  await expect(card.getByRole("alert")).toContainText("No se pudo crear el respaldo.");
+  fail = false;
+  await card.getByRole("button", { name: "Respaldar ahora" }).click();
+  await expect(card.getByRole("status")).toContainText("db-2026-12-25_120000-manual.sqlite3");
+  await expect(card).toContainText("Último respaldo:");
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Mi portafolio" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Respaldar en Ajustes" })).toHaveCount(0);
+  expect(errors.filter((e) => !/400/.test(e))).toEqual([]);
+});
+
 test("ajustes: estado sin claves, crear una clave MCP y revocarla", async ({ page }, testInfo) => {
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1366, height: 900 });

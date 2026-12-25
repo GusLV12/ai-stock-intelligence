@@ -1,11 +1,11 @@
 # Respaldo cifrado de la base, con prueba de restauracion.
 # Usa BACKUP_KEY si esta definida; si no, pide la clave. Nunca la guarda. Conservala en tu gestor de contrasenas.
 #   .\respaldar.ps1 -NuevaClave     muestra una clave nueva (una sola vez)
-#   .\respaldar.ps1                 crea el respaldo en Escritorio\backups
+#   .\respaldar.ps1                 crea el respaldo en Escritorio\backups (o en BACKUP_DIR, si existe)
 #   .\respaldar.ps1 -Programar      uno cada domingo a las 12:00 (o al encender la PC, si estaba apagada)
 #   .\respaldar.ps1 -Quitar         deja de hacerlo solo
 param(
-    [string]$Destino = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'backups'),
+    [string]$Destino = $(if ($env:BACKUP_DIR) { $env:BACKUP_DIR } else { Join-Path ([Environment]::GetFolderPath('Desktop')) 'backups' }),
     [int]$Conservar = 0,   # 0 = no borrar ninguno
     [switch]$NuevaClave,
     [switch]$Programar,
