@@ -90,6 +90,13 @@ def series_summary(instrument_ids: list[int]) -> list[dict]:
     ]
 
 
+def prior_trials(user, horizon: int) -> int:
+    """Intentos del último año con ese horizonte. Los datos de un día y del siguiente se solapan casi por completo:
+    contar solo los idénticos dejaría reiniciar la corrección con cada cierre nuevo."""
+    since = timezone.now() - timedelta(days=TRIALS_WINDOW_DAYS)
+    return QuantExperiment.objects.filter(user=user, horizon=horizon, created_at__gte=since).count()
+
+
 def create_experiment(user, name: str, config: dict) -> QuantExperiment:
     instrument_ids = config.get("instrument_ids")
     if instrument_ids is None:
@@ -101,11 +108,7 @@ def create_experiment(user, name: str, config: dict) -> QuantExperiment:
         )
     as_of = max(b["date"] for bars in series.values() for b in bars)
     cfg = {**config, "as_of": as_of.isoformat(), "instrument_ids": sorted(series)}
-    # Los datos de un día y del siguiente se solapan casi por completo: contar solo los idénticos dejaría reiniciar
-    # la corrección con cada cierre nuevo. Se cuentan los intentos del último año con el mismo horizonte.
-    since = timezone.now() - timedelta(days=TRIALS_WINDOW_DAYS)
-    horizon = int(cfg.get("horizon", 20))
-    prior = QuantExperiment.objects.filter(user=user, horizon=horizon, created_at__gte=since).count()
+    prior = prior_trials(user, int(cfg.get("horizon", 20)))
     result = run_experiment(series, cfg, trials=prior + 1)
     result["meta"]["tickers"] = {str(i): tickers.get(i, str(i)) for i in series}
     return QuantExperiment.objects.create(

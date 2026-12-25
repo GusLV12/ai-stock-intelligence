@@ -25,6 +25,7 @@ SCOPES = {
     "tax:read": "Resumen preliminar de ventas y dividendos por ejercicio de las cuentas autorizadas",
     "calculators:run": "Calculadoras de CAGR y precio máximo (solo cálculo; no lee tu cartera)",
     "research:read": "Screener de valor y análisis técnico de emisoras (datos de mercado y fundamentales; no leen tu cartera)",
+    "quant:read": "Factores, criterios y experimentos guardados de Quant Lab (no entrena nada ni lee tu cartera)",
 }
 
 

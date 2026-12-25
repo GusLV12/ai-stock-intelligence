@@ -30,7 +30,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from modules.mcp_access import tools
+from modules.mcp_access import quant_tools, tools
 from modules.mcp_access.services import McpError, run_tool, run_tool_oauth
 
 READ_ONLY = ToolAnnotations(
@@ -184,6 +184,32 @@ async def technical_analysis(ticker: str, days: int = 300) -> dict:
     days va de 30 a 1000. No lee tu cartera. Scope: research:read."""
     return await _call(
         "technical_analysis", "research:read", tools.technical_analysis, ticker=ticker, days=days
+    )
+
+
+@mcp.tool(annotations=READ_ONLY)
+async def quant_lab_overview() -> dict:
+    """Con qué trabaja Quant Lab: factores, modelos, emisoras del universo, criterios de promoción, intentos del último
+    año por horizonte y el estadístico t que se exigiría al siguiente. No entrena nada. Scope: quant:read."""
+    return await _call("quant_lab_overview", "quant:read", quant_tools.quant_lab_overview)
+
+
+@mcp.tool(annotations=READ_ONLY)
+async def list_quant_experiments(limit: int = 20) -> dict:
+    """Experimentos guardados en Quant Lab, del más reciente al más antiguo: horizonte, veredicto, modelo candidato,
+    Rank IC en prueba e intentos. limit va de 1 a 50. Scope: quant:read."""
+    return await _call(
+        "list_quant_experiments", "quant:read", quant_tools.list_quant_experiments, limit=limit
+    )
+
+
+@mcp.tool(annotations=READ_ONLY)
+async def get_quant_experiment(experiment_id: int) -> dict:
+    """Un experimento de Quant Lab: configuración, periodos, métricas de validación y prueba por modelo, backtest con
+    costos y por qué se promovió o no. Son datos pasados, no una recomendación. Para probar una idea, el usuario crea un
+    experimento nuevo en Quant Lab: esta interfaz no puede hacerlo. Scope: quant:read."""
+    return await _call(
+        "get_quant_experiment", "quant:read", quant_tools.get_quant_experiment, experiment_id=experiment_id
     )
 
 

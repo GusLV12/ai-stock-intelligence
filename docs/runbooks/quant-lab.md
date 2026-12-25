@@ -94,6 +94,13 @@ línea, que se reparan y se declaran) → `NO_APTO`. Además RD-Agent necesita L
 documentos reales montados. Pendiente: repetir la evaluación con `qwen3:4b` / `qwen3:8b` en la ROG Xbox Ally X (24 GB);
 solo si pasa los umbrales tiene sentido intentar RD-Agent(Q) en un contenedor.
 
+## Consultar el laboratorio desde Claude o Codex (MCP)
+
+Con una clave que tenga el permiso `quant:read` (Ajustes → Claves MCP), Claude Code y Codex pueden leer los factores, los criterios y
+tus experimentos guardados para ayudarte a interpretarlos o proponer ideas. No pueden entrenar: la idea la pruebas tú aquí y cuenta
+como intento. Proponer factores después de ver el resultado de prueba sesga la siguiente evaluación, aunque la corrección por
+intentos la endurezca. Lo consultado se envía al proveedor del modelo. Conexión: `apps/mcp_server/README.md`.
+
 ## Limitaciones que siguen vigentes (declaradas también en pantalla)
 
 * **Sesgo de supervivencia**: el universo son empresas grandes de HOY. Corregirlo exige la composición histórica del

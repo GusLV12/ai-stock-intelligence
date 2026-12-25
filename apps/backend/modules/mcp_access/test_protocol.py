@@ -34,7 +34,8 @@ record_price(ins, D(150), "MANUAL", datetime(2026, 11, 13, tzinfo=UTC))
 _, key_ro = create_credential(user, "lectura", ["portfolio:read"], [acc])
 _, key_all = create_credential(user, "todo", ["portfolio:read", "transactions:read"], [acc])
 _, key_calc = create_credential(user, "calculo", ["calculators:run"], [acc])
-print("KEYS", key_ro, key_all, key_calc)
+_, key_quant = create_credential(user, "quant", ["quant:read"], [acc])
+print("KEYS", key_ro, key_all, key_calc, key_quant)
 """
 
 
@@ -52,8 +53,8 @@ def env(tmp_path_factory):
         [py, "manage.py", "shell", "-c", SEED], cwd=BACKEND, env=e, check=True, capture_output=True, text=True
     ).stdout
     line = next(ln for ln in out.splitlines() if ln.startswith("KEYS"))
-    _, key_ro, key_all, key_calc = line.split()
-    return {"env": e, "ro": key_ro, "all": key_all, "calc": key_calc}
+    _, key_ro, key_all, key_calc, key_quant = line.split()
+    return {"env": e, "ro": key_ro, "all": key_all, "calc": key_calc, "quant": key_quant}
 
 
 def run(env, key, coro_fn):
@@ -82,6 +83,7 @@ def test_descubrimiento_solo_lectura(env):
     assert {t.name for t in tools} == {
         "portfolio_summary", "list_positions", "get_transactions", "get_cash_movements", "tax_year_summary", "calculate_cagr", "calculate_target_buy_price",
         "portfolio_risk", "simulate_portfolio", "screen_undervalued_stocks", "technical_analysis",
+        "quant_lab_overview", "list_quant_experiments", "get_quant_experiment",
     }  # fmt: skip
     assert all(t.annotations and t.annotations.read_only_hint for t in tools)
     # Ninguna herramienta ESCRIBE u opera: ningún nombre empieza por un verbo de operación.
@@ -200,3 +202,18 @@ def test_las_herramientas_de_investigacion_exigen_su_scope_por_stdio(env):
 
     res = run(env, env["all"], riesgo)
     assert not res.is_error and "disclaimer_mcp" in text(res)
+
+
+def test_quant_lab_por_stdio_con_su_propio_permiso(env):
+    async def go(s):
+        return (
+            await s.call_tool("quant_lab_overview", {}),
+            await s.call_tool("list_quant_experiments", {}),
+            await s.call_tool("get_quant_experiment", {"experiment_id": 1}),
+        )
+
+    overview, listing, detail = run(env, env["quant"], go)
+    assert not overview.is_error and len(json.loads(text(overview))["factors"]) == 8
+    assert not listing.is_error and json.loads(text(listing))["total"] == 0
+    assert detail.is_error and "no encontrado" in text(detail)
+    assert all(r.is_error and "quant:read" in text(r) for r in run(env, env["all"], go))
