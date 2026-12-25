@@ -13,6 +13,7 @@ from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.pricing.services import latest_price
 
 from .api import _positions_for
+from .contributed import contributed, public
 from .models import CashEvent, TaxLot, Transaction
 
 ZERO = Decimal(0)
@@ -83,11 +84,11 @@ def _issuer(row: dict) -> dict:
 
 
 def stock_results(user) -> dict:
-    """{moneda: {totals, rows, unpriced, price_at}}, de mayor a menor ganancia."""
+    """{moneda: {totals, rows, unpriced, price_at, money}}, de mayor a menor ganancia."""
     by_currency = defaultdict(list)
     for row in _rows(user):
         by_currency[row["currency"]].append(row)
-    out = {}
+    out, money = {}, contributed(user)
     for currency, rows in by_currency.items():
         rows.sort(key=lambda r: (r["total"] is None, -(r["total"] or ZERO), r["ticker"]))
         # Sin el precio de una posición no hay total: nunca uno parcial.
@@ -100,6 +101,7 @@ def stock_results(user) -> dict:
             "rows": [_issuer(r) for r in rows],
             "unpriced": [r["ticker"] for r in rows if r["total"] is None],
             "price_at": min((r["price_at"] for r in rows if r["price_at"]), default=None),
+            "money": public(money.get(currency), totals["total"]),
         }
     return out
 

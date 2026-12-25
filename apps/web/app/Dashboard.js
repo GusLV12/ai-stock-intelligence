@@ -12,7 +12,7 @@ import BackupNotice from "./BackupNotice";
 import GbmImport from "./GbmImport";
 import PositionsTable from "./PositionsTable";
 import DividendIncome from "./DividendIncome";
-import StockResults from "./StockResults";
+import StockResults, { useStockResults } from "./StockResults";
 import ValueHistory from "./ValueHistory";
 
 const STALE_HOURS = 48;
@@ -28,13 +28,38 @@ function Figure({ label, value, sub, tone }) {
   );
 }
 
+/** Lo que has metido y lo que has ganado en total, según el libro. La ganancia no realizada sola parece una pérdida
+    cuando lo ganado en ventas la supera. */
+function MoneyFigures({ results, currency }) {
+  const { totals, money } = results;
+  if (!money) return null;
+  const extra = Number(money.unrecorded) > 0;
+  const unit = (value) => (value === "—" ? value : `${value} ${currency}`);
+  return (
+    <>
+      <Figure
+        label="Has metido"
+        value={money.invested == null ? "No evaluable" : `${extra ? "≈ " : ""}${unit(fmtAmount(money.invested, currency))}`}
+        sub={money.reason ?? `Depósitos menos retiros.${extra ? ` Incluye ${fmtAmount(money.unrecorded, currency)} estimados: tus compras superan los depósitos registrados, que llegan al ${fmtDate(money.to)}.` : ""}${money.recorded_mxn != null ? ` Lo registrado son ${fmtAmount(money.recorded_mxn, "MXN")} MXN al FIX de cada día.` : ""}`}
+      />
+      <Figure
+        label="Ganancia total"
+        value={unit(fmtGain(totals.total, currency))}
+        sub={totals.total == null ? "Falta algún precio." : `${money.gain_pct != null ? `${fmtSigned(money.gain_pct, "%")} de lo que has metido; ` : ""}ventas, dividendos y lo que sigue sin vender`}
+        tone={signClass(totals.total)}
+      />
+    </>
+  );
+}
+
 /** Total con efectivo (en MXN si hay tipo de cambio) y, aparte, las cifras que lo componen. */
-function Summary({ data, currency }) {
+function Summary({ data, currency, results }) {
   const t = data.totals_by_currency[currency];
   const perf = data.performance?.[currency];
   const fx = currency === "USD" ? data.fx : null;
   const inMxn = fx?.total_value_mxn != null;
   const total = inMxn ? fx.total_value_mxn : t.total_value ?? t.market_value;
+  const realized = t.realized_pnl ?? results?.totals.realized;
   const [now] = useState(() => Date.now());
   const fxAge = inMxn ? (now - new Date(fx.observed_at).getTime()) / 3_600_000 : 0;
   const missing = [
@@ -51,10 +76,11 @@ function Summary({ data, currency }) {
         </p>
         {inMxn && <p className="portfolio-total-alt">{fmtMoney(t.total_value, currency)}</p>}
         <dl className="portfolio-result">
+          {results && <MoneyFigures results={results} currency={currency} />}
           <Figure
             label="Ganancia no realizada"
             value={`${fmtGain(t.unrealized_pnl, currency)}${t.unrealized_pnl != null ? ` ${currency}` : ""}`}
-            sub={t.unrealized_pct != null ? `${fmtSigned(t.unrealized_pct, "%")} sobre el costo` : null}
+            sub={t.unrealized_pct != null ? `${fmtSigned(t.unrealized_pct, "%")} sobre el costo; solo lo que no has vendido` : null}
             tone={signClass(t.unrealized_pnl)}
           />
         </dl>
@@ -80,9 +106,9 @@ function Summary({ data, currency }) {
           <Figure label={data.report ? "Costo aproximado" : "Costo"} value={fmtAmount(t.cost_basis, currency)} />
           <Figure
             label="Ganancia realizada"
-            value={fmtGain(t.realized_pnl, currency)}
-            sub={t.realized_pnl == null && data.report ? "El reporte no la incluye; consulta el libro contable." : null}
-            tone={signClass(t.realized_pnl)}
+            value={fmtGain(realized, currency)}
+            sub={t.realized_pnl == null && data.report ? (realized == null ? "El reporte no la incluye; consulta el libro contable." : "Según tu libro; el reporte no la incluye.") : null}
+            tone={signClass(realized)}
           />
           {perf && (
             <Figure
@@ -255,6 +281,7 @@ export default function Dashboard() {
   const [source, setSource] = useState("report");
   const [notice, setNotice] = useState("");
   const [switching, setSwitching] = useState(false);
+  const results = useStockResults(state.data);
 
   useEffect(() => {
     let alive = true;
@@ -376,9 +403,9 @@ export default function Dashboard() {
               {currencies.length > 1 && <label className="portfolio-currency">Moneda del resumen
                 <select value={cur} onChange={(e) => setCurrency(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
               </label>}
-              <Summary data={data} currency={cur} />
+              <Summary data={data} currency={cur} results={results.data?.[cur]} />
               <ValueHistory currency={cur} />
-              <StockResults currency={cur} version={data} />
+              <StockResults currency={cur} results={results} />
               <CashFlows flows={data.cash_flows?.[cur]} currency={cur} />
               <DividendIncome currency={cur} />
               <Omitted report={data.report} />

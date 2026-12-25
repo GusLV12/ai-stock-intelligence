@@ -433,7 +433,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .report-changes p { padding: 0 14px 12px; margin-top: 10px; }
 
 /* ------------------------------------------------- Detalles del dashboard */
-.portfolio-result { margin: 14px 0 0; }
+.portfolio-result { display: grid; gap: 12px; margin: 14px 0 0; }
 .multiples { display: flex; flex-direction: column; gap: 12px; }
 .multiples h2, .multiples p { margin: 0; }
 .multiples-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }

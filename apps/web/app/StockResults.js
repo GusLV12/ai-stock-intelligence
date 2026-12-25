@@ -9,18 +9,24 @@ function Figure({ label, value, sub, currency }) {
   return <div className="portfolio-figure"><dt>{label}</dt><dd className={signClass(value)}><Value>{fmtGain(value, currency)}</Value></dd>{sub && <dd className="portfolio-figure-sub">{sub}</dd>}</div>;
 }
 
-/** Lo ganado con cada emisora desde el principio: ventas, lo que sigue en cartera y dividendos. Sale del libro.
-    `version` cambia con cada actualización de precios del portafolio, para que las dos cifras vayan a la par. */
-export default function StockResults({ currency, version }) {
+/** Ganancia por emisora y dinero metido. `version` cambia con cada actualización de precios del portafolio, para que
+    todas las cifras vayan a la par; mientras no haya portafolio no se pide nada. */
+export function useStockResults(version) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
+    if (!version) return;
     let alive = true;
     api("/api/v1/portfolio/results")
       .then((d) => { if (alive) { setData(d.by_currency); setError(""); } })
       .catch((e) => { if (alive) setError(e.message); });
     return () => { alive = false; };
   }, [version]);
+  return { data, error };
+}
+
+/** Lo ganado con cada emisora desde el principio: ventas, lo que sigue en cartera y dividendos. Sale del libro. */
+export default function StockResults({ currency, results: { data, error } }) {
   if (error && !data) return <p className="notice warn" role="status">No se pudo cargar la ganancia por acción: {error}</p>;
   const found = data?.[currency];
   if (!found) return null;

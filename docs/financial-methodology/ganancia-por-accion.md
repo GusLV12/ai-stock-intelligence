@@ -11,6 +11,21 @@ Suma, por emisora y desde el primer movimiento del libro, lo ganado en ventas, l
 Comprobación: ganancia total = ventas netas + valor de hoy + dividendos netos − todo lo comprado. Una prueba lo verifica con operaciones
 al azar, con splits incluidos.
 
+## Cuánto dinero has metido
+
+Arriba, en el resumen de Portafolio, junto a la ganancia total. Código: `portfolio/contributed.py`.
+
+* **Has metido**: depósitos menos retiros del libro. Los dividendos no cuentan, porque no salieron de tu bolsillo.
+* **Estimado**: si las compras superan al efectivo que explican los movimientos, falta registrar una aportación. Es el saldo negativo
+  final del libro, por cuenta, y se dice aparte. Un faltante de unos días no cuenta: el broker registra algunos depósitos después de la
+  compra. Hasta 5 centavos es redondeo. Si una aportación falta y a la vez sobra efectivo sin invertir, no se detecta: para eso está
+  «Cuadre de efectivo».
+* **Porcentaje**: ganancia total entre lo metido. No es anual ni tiene en cuenta el tiempo.
+* **En pesos**: solo los depósitos y retiros registrados, cada uno al FIX de su día. No son los pesos que cobró el broker.
+* **No evaluable** si el libro empieza con un saldo de apertura o si una cuenta con compras no tiene depósitos.
+
+Comprobación: lo metido más la ganancia total es igual al valor de las posiciones más el efectivo sin invertir.
+
 ## Límites
 
 * No es la ganancia fiscal: esa usa costo promedio, INPC y pesos (`costo-promedio.md`).

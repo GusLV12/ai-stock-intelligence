@@ -274,6 +274,42 @@ test("la ganancia por acción suma ventas, posición y dividendos, también de l
   expect(errors).toEqual([]);
 });
 
+test("el resumen dice cuánto has metido y cuánto llevas ganado en total", async ({ page }) => {
+  const errors = watchErrors(page);
+  const money = {
+    deposits: "1000.00", withdrawals: "200.00", recorded: "800.00", unrecorded: "50.00", invested: "850.00", recorded_mxn: "14000.00",
+    from: "2026-01-05T18:00:00Z", to: "2026-11-25T18:00:00Z", reason: null, gain_pct: "10.00",
+  };
+  const usd = { totals: { realized: "150.00", unrealized: "-70.00", dividends: "5.00", total: "85.00", bought: "2000.00", total_pct: "4.25" }, rows: [], unpriced: [], price_at: null, money };
+  await page.route("**/api/v1/portfolio/results", (route) => route.fulfill({ json: { by_currency: { USD: usd } } }));
+  await login(page);
+  const summary = page.getByRole("region", { name: "Resumen" });
+  await expect(summary).toContainText("≈ $850.00 USD");
+  await expect(summary).toContainText("Incluye $50.00 estimados: tus compras superan los depósitos registrados, que llegan al 25 nov 2026.");
+  await expect(summary).toContainText("Lo registrado son $14,000.00 MXN al FIX de cada día.");
+  await expect(summary).toContainText("+$85.00 USD");
+  await expect(summary).toContainText("+10.00% de lo que has metido");
+  await expect(summary).toContainText("solo lo que no has vendido");
+  await expect(summary).toContainText("+$150.00Según tu libro; el reporte no la incluye.");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    if (process.env.VER) await summary.screenshot({ path: `${process.env.VER}/din${width}.png` });
+  }
+  usd.money = { ...money, unrecorded: "0.00", invested: "800.00", recorded_mxn: null };
+  await page.reload();
+  await expect(summary).toContainText("$800.00 USD");
+  await expect(summary).not.toContainText("≈");
+  await expect(summary).not.toContainText("MXN al FIX");
+  usd.money = { ...money, unrecorded: null, invested: null, gain_pct: null, reason: "El libro no tiene los depósitos de esta inversión." };
+  usd.totals = { ...usd.totals, unrealized: null, total: null, total_pct: null };
+  await page.reload();
+  await expect(summary).toContainText("No evaluable");
+  await expect(summary).toContainText("El libro no tiene los depósitos de esta inversión.");
+  await expect(summary).toContainText("Falta algún precio.");
+  expect(errors).toEqual([]);
+});
+
 test("la ganancia por acción se actualiza cuando cambian los precios", async ({ page }) => {
   let prices = false;
   let fail = false;

@@ -152,6 +152,73 @@ def APIClient_for(user):
     return client
 
 
+def money(client):
+    return get(client)["USD"]["money"]
+
+
+def test_dinero_metido_y_su_ganancia(ctx):
+    from modules.pricing.services import record_fx
+
+    client, acc = ctx
+    a = stock("AAA")
+    record_fx("USD", "MXN", D(18), "BANXICO_FIX", T0)
+    record_fx("USD", "MXN", D(20), "BANXICO_FIX", T0 + timedelta(days=1))
+    cash(acc, None, "DEPOSIT", 1000, 0)
+    cash(acc, None, "WITHDRAWAL", 200, 1)
+    buy(acc, a, 6, 100, 1)
+    cash(acc, a, "DIVIDEND", 5, 2)
+    record_price(a, D(110), "MANUAL", T0)
+    got = money(client)
+    # 200 sin invertir no son una aportación que falte; el dividendo tampoco es dinero que metiste.
+    assert (got["deposits"], got["withdrawals"], got["unrecorded"], got["invested"]) == ("1000.00", "200.00", "0.00", "800.00")  # fmt: skip
+    assert got["recorded_mxn"] == "14000.00" and got["gain_pct"] == "8.12"  # 65 / 800
+    assert got["reason"] is None
+
+
+def test_lo_que_falta_por_registrar_se_estima_y_se_dice_aparte(ctx):
+    client, acc = ctx
+    a = stock("AAA")
+    buy(acc, a, 1, 100, 0)
+    cash(acc, None, "DEPOSIT", 100, 3)  # el broker lo registra días después de la compra: no falta nada
+    record_price(a, D(120), "MANUAL", T0)
+    assert money(client)["unrecorded"] == "0.00"
+    buy(acc, a, 1, 50, 10, origin="SNAPSHOT")  # nadie registró con qué se pagó
+    got = money(client)
+    assert (got["recorded"], got["unrecorded"], got["invested"]) == ("100.00", "50.00", "150.00")
+    assert got["recorded_mxn"] is None  # sin FIX no hay pesos
+    cash(acc, None, "DEPOSIT", 50, 12)  # al registrarse deja de estimarse y no se cuenta dos veces
+    got = money(client)
+    assert (got["recorded"], got["unrecorded"], got["invested"]) == ("150.00", "0.00", "150.00")
+
+
+def test_sin_depositos_o_con_apertura_lo_metido_no_es_evaluable(ctx):
+    client, acc = ctx
+    a = stock("AAA")
+    buy(acc, a, 1, 100)
+    record_price(a, D(120), "MANUAL", T0)
+    got = money(client)
+    assert got["invested"] is None and got["gain_pct"] is None and "depósitos" in got["reason"]
+    cash(acc, None, "DEPOSIT", 100, 0)
+    assert money(client)["gain_pct"] == "20.00"
+    buy(acc, stock("BBB"), 1, 10, origin="OPENING")
+    assert money(client)["invested"] is None and "apertura" in money(client)["reason"]
+
+
+def test_lo_metido_no_mezcla_cuentas_y_no_da_porcentaje_si_ya_retiraste_mas(ctx):
+    client, acc = ctx
+    other = InvestmentAccount.objects.create(owner=acc.owner, name="Otra", broker="OTHER")
+    a = stock("AAA")
+    record_price(a, D(300), "MANUAL", T0)
+    cash(acc, None, "DEPOSIT", 500, 0)  # sin invertir: no paga lo que falta en la otra cuenta
+    cash(other, None, "DEPOSIT", 40, 0)
+    buy(other, a, 1, 100, 1)
+    assert (money(client)["unrecorded"], money(client)["invested"]) == ("60.00", "600.00")
+    sell(other, a, 1, 900, 2)
+    cash(other, None, "WITHDRAWAL", 900, 3)
+    got = money(client)
+    assert got["invested"] == "-300.00" and got["gain_pct"] is None
+
+
 def test_libro_vacio_y_sesion_obligatoria(ctx):
     client, _ = ctx
     assert get(client) == {}
@@ -201,3 +268,12 @@ def test_cuadra_con_el_dinero_que_entro_y_salio(ctx):
     usd = get(client)["USD"]["totals"]
     book = client.get("/api/v1/portfolio/dashboard").json()["totals_by_currency"]["USD"]
     assert (usd["realized"], usd["unrealized"]) == (book["realized_pnl"], book["unrealized_pnl"])
+    # Lo metido más lo ganado es lo que hay: posiciones y efectivo sin invertir.
+    cash(acc, None, "DEPOSIT", 2000, 0)
+    got = money(client)
+    idle = sum((e.signed_amount for e in CashEvent.objects.all()), D(got["unrecorded"]))
+    for t in Transaction.objects.all():
+        gross = t.quantity * t.price_per_unit
+        idle += gross - t.fees if t.operation == "SELL" else -(gross + t.fees)
+    assert idle >= D("-0.01")
+    assert abs(D(got["invested"]) + D(usd["total"]) - D(book["market_value"]) - idle) <= D("0.02")
