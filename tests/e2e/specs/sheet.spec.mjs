@@ -44,6 +44,23 @@ test("los comparables muestran las emisoras del mismo giro y la mediana", async 
   expect(errors).toEqual([]);
 });
 
+test("la ficha de una emisora vendida conserva lo que ganaste", async ({ page }) => {
+  await page.route("**/api/v1/research/sheet?*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.position = { ...data.position, held: null };
+    data.result = { ticker: "AAA", currency: "USD", held: false, estimated: true, realized: "30.00", unrealized: "0.00", dividends: "1.50", total: "31.50", bought: "100.00", total_pct: "31.50", price_at: null };
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/accion/AAA");
+  await expect(page.getByText("No tienes esta emisora.")).toBeVisible();
+  const section = page.getByRole("region", { name: "Lo que has ganado" });
+  await expect(section).toContainText("+$31.50");
+  await expect(section).toContainText("Incluye compras o ventas estimadas");
+  await expect(section.getByText("Sin vender")).toHaveCount(0);
+  if (process.env.VER) await section.screenshot({ path: `${process.env.VER}/ficha.png` });
+});
+
 test("el rendimiento separa precio, dividendos y S&P 500", async ({ page }) => {
   await page.route("**/api/v1/research/sheet?*", async (route) => {
     const response = await route.fetch();

@@ -13,6 +13,7 @@ from modules.instruments.models import InstrumentIdentifier
 from modules.portfolio.dashboard import _q, build_dashboard, report_dashboard
 from modules.portfolio.documented import covered_pdf_trades
 from modules.portfolio.models import Transaction
+from modules.portfolio.results import issuer_result
 from modules.valuations.api import _summary as valuation_summary
 from modules.valuations.fair_value import plain
 from modules.valuations.models import Valuation
@@ -115,6 +116,7 @@ class SheetView(APIView):
                     if price is None
                     else {"value": price[0], "currency": price[1], "date": price[2], "provider": price[3]},
                     "position": _position(request.user, ticker),
+                    "result": issuer_result(request.user, instrument),
                     "movements": movements[:MAX_ROWS],
                     "movements_total": len(movements),
                     "performance": performance(instrument, ticker),

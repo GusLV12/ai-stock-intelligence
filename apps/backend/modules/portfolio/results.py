@@ -1,0 +1,114 @@
+"""Cuánto has ganado con cada acción, según el libro: ventas, lo que sigues teniendo y dividendos netos.
+
+Todo en la moneda original y con el costo contable FIFO, comisiones incluidas. No es la ganancia fiscal.
+"""
+
+from collections import defaultdict
+from decimal import Decimal
+
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from modules.instruments.models import Instrument, InstrumentIdentifier
+from modules.pricing.services import latest_price
+
+from .api import _positions_for
+from .models import CashEvent, TaxLot, Transaction
+
+ZERO = Decimal(0)
+CENT = Decimal("0.01")
+CONFIRMED = Transaction.Status.CONFIRMED
+ESTIMATED = (Transaction.Origin.OPENING, Transaction.Origin.SNAPSHOT)
+PARTS = ("realized", "unrealized", "dividends", "total", "bought")
+
+
+def _pct(total, bought):
+    return None if total is None or not bought else total / bought * 100
+
+
+def _rows(user) -> list[dict]:
+    """Una fila por emisora y moneda, sin redondear y sumando todas las cuentas."""
+    found = defaultdict(
+        lambda: {"quantity": ZERO, "cost": ZERO, "realized": ZERO, "dividends": ZERO, "bought": ZERO}
+    )
+    for p in _positions_for(user):
+        row = found[p["instrument"], p["currency"]]
+        row["quantity"] += p["quantity"]
+        row["cost"] += p["cost_basis"]
+        row["realized"] += p["realized_pnl"]
+    for lot in TaxLot.objects.filter(account__owner=user, transaction__status=CONFIRMED):
+        found[lot.instrument_id, lot.currency]["bought"] += lot.total_cost
+    for event in CashEvent.objects.filter(
+        account__owner=user, status=CONFIRMED, kind__in=(CashEvent.Kind.DIVIDEND, CashEvent.Kind.WITHHOLDING)
+    ):
+        found[event.instrument_id, event.currency]["dividends"] += event.signed_amount
+    estimated = set(
+        Transaction.objects.filter(account__owner=user, status=CONFIRMED, origin__in=ESTIMATED)
+        .order_by()
+        .values_list("instrument_id", flat=True)
+    )
+    instruments = Instrument.objects.in_bulk({pk for pk, _ in found})
+    tickers = dict(InstrumentIdentifier.objects.filter(kind="TICKER").values_list("instrument_id", "value"))
+    out = []
+    for (pk, currency), row in found.items():
+        if not row["bought"] and not row["dividends"]:
+            continue  # todo lo suyo está revertido
+        held = row["quantity"] > 0
+        price = latest_price(instruments[pk]) if held else None
+        unrealized = ZERO if not held else row["quantity"] * price.price - row["cost"] if price else None
+        out.append(
+            row
+            | {
+                "instrument": pk,
+                "currency": currency,
+                "ticker": tickers.get(pk, instruments[pk].name),
+                "held": held,
+                "price_at": price.observed_at if price else None,
+                "unrealized": unrealized,
+                "total": None if unrealized is None else row["realized"] + unrealized + row["dividends"],
+                "estimated": pk in estimated,
+            }
+        )
+    return out
+
+
+def _public(row: dict) -> dict:
+    money = {key: None if row[key] is None else str(row[key].quantize(CENT)) for key in PARTS}
+    pct = _pct(row["total"], row["bought"])
+    return money | {"total_pct": None if pct is None else str(pct.quantize(CENT))}
+
+
+def _issuer(row: dict) -> dict:
+    return _public(row) | {key: row[key] for key in ("ticker", "currency", "held", "estimated", "price_at")}
+
+
+def stock_results(user) -> dict:
+    """{moneda: {totals, rows, unpriced, price_at}}, de mayor a menor ganancia."""
+    by_currency = defaultdict(list)
+    for row in _rows(user):
+        by_currency[row["currency"]].append(row)
+    out = {}
+    for currency, rows in by_currency.items():
+        rows.sort(key=lambda r: (r["total"] is None, -(r["total"] or ZERO), r["ticker"]))
+        # Sin el precio de una posición no hay total: nunca uno parcial.
+        totals = {
+            key: None if any(r[key] is None for r in rows) else sum((r[key] for r in rows), ZERO)
+            for key in PARTS
+        }
+        out[currency] = {
+            "totals": _public(totals),
+            "rows": [_issuer(r) for r in rows],
+            "unpriced": [r["ticker"] for r in rows if r["total"] is None],
+            "price_at": min((r["price_at"] for r in rows if r["price_at"]), default=None),
+        }
+    return out
+
+
+def issuer_result(user, instrument) -> dict | None:
+    """El resultado de una emisora, para su ficha."""
+    return next((_issuer(r) for r in _rows(user) if r["instrument"] == instrument.id), None)
+
+
+class StockResultsView(APIView):
+    def get(self, request):
+        return Response({"by_currency": stock_results(request.user)})

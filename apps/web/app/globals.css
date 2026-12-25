@@ -437,15 +437,15 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .multiples { display: flex; flex-direction: column; gap: 12px; }
 .multiples h2, .multiples p { margin: 0; }
 .multiples-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
-.value-history, .cash-flows, .dividend-income { display: flex; flex-direction: column; gap: 14px; }
+.value-history, .cash-flows, .dividend-income, .stock-results { display: flex; flex-direction: column; gap: 14px; }
 .value-history :is(h2, h3) { margin: 0; }
 .value-pesos { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
 .value-pesos p { margin: 0; }
 .value-history dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px 24px; margin: 0; }
 .value-history dd { margin: 0; }
 .value-history dd:not(.small) { font-size: var(--fs-lg); font-weight: 650; font-variant-numeric: tabular-nums; }
-.cash-flows h2, .dividend-income :is(h2, p) { margin: 0; }
-.cash-flows dl, .dividend-income dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px 24px; margin: 0; }
+.cash-flows h2, .dividend-income :is(h2, p), .stock-results :is(h2, p) { margin: 0; }
+.cash-flows dl, .dividend-income dl, .stock-results dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px 24px; margin: 0; }
 .portfolio-result dd { font-size: var(--fs-lg); }
 .portfolio-result dd.portfolio-figure-sub { font-size: var(--fs-sm); }
 .portfolio-fx-stale { color: var(--warn-fg); font-weight: 600; }

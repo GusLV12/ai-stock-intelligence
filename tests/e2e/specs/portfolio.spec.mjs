@@ -240,6 +240,59 @@ test("la evolución en pesos trae el INPC que falta y separa tipo de cambio e in
   expect(errors).toEqual([]);
 });
 
+test("la ganancia por acción suma ventas, posición y dividendos, también de lo vendido", async ({ page }) => {
+  const errors = watchErrors(page);
+  const row = (ticker, held, realized, unrealized, dividends, total, pct, estimated = false) => ({
+    ticker, held, realized, unrealized, dividends, total, total_pct: pct, estimated, bought: "1000.00", currency: "USD", price_at: held ? "2026-12-24T21:00:00Z" : null,
+  });
+  const usd = {
+    totals: { realized: "57.60", unrealized: "-60.60", dividends: "4.50", total: "1.50", bought: "2000.00", total_pct: "0.08" },
+    rows: [row("XYZ", true, "77.60", "-60.60", "4.50", "21.50", "2.15", true), row("OLD", false, "-20.00", "0.00", "0.00", "-20.00", "-2.00")],
+    unpriced: [], price_at: "2026-12-24T21:00:00Z",
+  };
+  await page.route("**/api/v1/portfolio/results", (route) => route.fulfill({ json: { by_currency: { USD: usd } } }));
+  await login(page);
+  const card = page.getByRole("region", { name: "Cuánto has ganado con cada acción" });
+  await expect(card.getByText("+0.08% de todo lo que compraste")).toBeVisible();
+  await expect(card.getByText(/La mejor: XYZ \(\+\$21\.50\)\. La peor: OLD \(−\$20\.00\)/)).toBeVisible();
+  await card.getByText("Ver cada emisora (2; tienes 1)").click();
+  await expect(card.getByRole("row", { name: /OLD/ })).toContainText("Vendida");
+  await expect(card.getByRole("row", { name: /XYZ/ })).toContainText("+$77.60");
+  await expect(card.getByText(/Con compras o ventas estimadas: XYZ/)).toBeVisible();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await card.locator(".tablewrap").evaluate((e) => e.scrollWidth - e.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/gan${width}.png` });
+  }
+  usd.unpriced = ["XYZ"];
+  usd.rows = [usd.rows[1], { ...usd.rows[0], unrealized: null, total: null, total_pct: null }];
+  usd.totals = { ...usd.totals, unrealized: null, total: null, total_pct: null };
+  await page.reload();
+  await expect(card.getByText("falta algún precio")).toBeVisible();
+  await expect(card.getByText(/Sin precio guardado: XYZ/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("la ganancia por acción se actualiza cuando cambian los precios", async ({ page }) => {
+  let prices = false;
+  let fail = false;
+  const usd = () => ({ totals: { realized: "0.00", unrealized: "1.00", dividends: "0.00", total: prices ? "7.00" : "1.00", bought: "100.00", total_pct: "1.00" }, rows: [], unpriced: [], price_at: null });
+  await page.route("**/api/v1/portfolio/results", (route) => (fail ? route.fulfill({ status: 500, json: {} }) : route.fulfill({ json: { by_currency: { USD: usd() } } })));
+  await page.route("**/api/v1/market/fx/refresh", (route) => route.fulfill({ json: { updated: false } }));
+  await page.route("**/api/v1/market/prices/refresh", async (route) => {
+    await expect(card.getByText("+$1.00").first()).toBeVisible(); // primero se ve la cifra anterior
+    prices = true;
+    await route.fulfill({ json: { updated: 1 } });
+  });
+  const card = page.getByRole("region", { name: "Cuánto has ganado con cada acción" });
+  await login(page);
+  await expect(card.getByText("+$7.00")).toBeVisible();
+  fail = true; // un fallo posterior conserva lo que ya se veía
+  await page.getByRole("button", { name: "Libro contable" }).click();
+  await expect(card.getByText("+$7.00")).toBeVisible();
+});
+
 test("los dividendos de 12 meses se comparan con el costo y dicen lo que no se puede evaluar", async ({ page }) => {
   const errors = watchErrors(page);
   const payer = { ticker: "XYZ", per_share: "2.500", payments: 4, last_ex: "2026-06-01", income: "25.00", yield_on_cost_pct: "5.00", yield_pct: "2.50" };

@@ -12,6 +12,7 @@ import BackupNotice from "./BackupNotice";
 import GbmImport from "./GbmImport";
 import PositionsTable from "./PositionsTable";
 import DividendIncome from "./DividendIncome";
+import StockResults from "./StockResults";
 import ValueHistory from "./ValueHistory";
 
 const STALE_HOURS = 48;
@@ -377,6 +378,7 @@ export default function Dashboard() {
               </label>}
               <Summary data={data} currency={cur} />
               <ValueHistory currency={cur} />
+              <StockResults currency={cur} version={data} />
               <CashFlows flows={data.cash_flows?.[cur]} currency={cur} />
               <DividendIncome currency={cur} />
               <Omitted report={data.report} />

@@ -130,6 +130,18 @@ export default function Ficha({ ticker }) {
       <p className="muted small">{d.position.source === "reporte" ? `Según tu reporte de GBM: ${fmtDateTime(d.position.as_of)}` : "Según tu libro contable"}</p>
     </section>
 
+    {d.result && <section className="card" aria-labelledby="sheet-result">
+      <h2 id="sheet-result">Lo que has ganado</h2>
+      <dl className="sales-breakdown">
+        <div><dt>Total</dt><dd className={signClass(d.result.total)}><Value>{fmtGain(d.result.total, d.result.currency)}</Value> ({fmtSigned(d.result.total_pct, "%")})</dd></div>
+        <div><dt>En ventas</dt><dd>{fmtGain(d.result.realized, d.result.currency)}</dd></div>
+        {d.result.held && <div><dt>Sin vender</dt><dd>{fmtGain(d.result.unrealized, d.result.currency)}</dd></div>}
+        <div><dt>Dividendos netos</dt><dd>{fmtGain(d.result.dividends, d.result.currency)}</dd></div>
+        <div><dt>Todo lo que compraste</dt><dd>{fmtAmount(d.result.bought, d.result.currency)}</dd></div>
+      </dl>
+      <p className="muted small">Según tu libro contable, con comisiones; el porcentaje es sobre todo lo que compraste. No es tu ganancia fiscal.{d.result.total == null && " Sin precio guardado no hay total."}{d.result.estimated && " Incluye compras o ventas estimadas."}</p>
+    </section>}
+
     <History ticker={d.ticker} instrumentId={d.instrument_id} />
 
     <Performance data={d.performance} />
