@@ -3,7 +3,7 @@
 Vive en `imports` porque comparte con la importación la creación de emisoras de GBM y las reglas de duplicados.
 """
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -22,6 +22,8 @@ from modules.portfolio.services import (
     reverse_split,
     reverse_transaction,
 )
+from modules.technical.api import _bulk_bars_for
+from modules.technical.split_view import JUMP
 
 from .snapshots import GBM_QUANTITY_SCALE, _find_instrument, create_instrument_for
 
@@ -29,6 +31,12 @@ NY = ZoneInfo("America/New_York")
 TRADES = ("BUY", "SELL")
 CASH = ("DIVIDEND", "WITHHOLDING", "DEPOSIT", "WITHDRAWAL")
 TYPES = (*TRADES, *CASH, "SPLIT")
+MAX_BARS = 10**6  # todo el historial: el límite cuenta desde la vela más reciente, no desde la fecha
+CLOSE_GAP = 7  # días: sin sesión ese día se compara con el último cierre anterior, si no es más viejo
+
+
+class FarPriceError(LedgerError):
+    """El precio capturado no se parece al cierre: hay que confirmarlo."""
 
 
 def same_day(day: date, when: datetime) -> bool:
@@ -65,6 +73,26 @@ def find_duplicate(account, kind, instrument, day, quantity=None, price=None, am
         account=account, kind=kind, instrument=instrument, status=Transaction.Status.CONFIRMED
     )
     return next((e for e in rows if same_day(day, e.occurred_at) and e.amount == amount), None)
+
+
+def check_price(instrument, day: date, price: Decimal) -> None:
+    """Pide confirmar un precio muy lejano al cierre de ese día (o al último anterior). Sin cierre no opina.
+
+    Usa el mismo límite con el que la evolución supone un split: un error de captura cambiaría ahí los títulos."""
+    bars, _ = _bulk_bars_for(
+        [instrument.id], MAX_BARS, since=day - timedelta(days=CLOSE_GAP), closes_only=True
+    )[instrument.id]
+    bar = next((b for b in reversed(bars) if b["date"] <= day), None)
+    if bar is None or not bar["close"] or price <= 0:
+        return
+    # Antes de un split registrado en los cierres vale tanto el precio de entonces como el ajustado.
+    bases = {Decimal(str(bar["close"])), Decimal(str(bar["close"] / bar.get("split_factor", 1.0)))}
+    if any(max(price / close, close / price) < JUMP for close in bases):
+        return
+    raise FarPriceError(
+        f"El precio está muy lejos del cierre del {bar['date']:%d/%m/%Y}: {bar['close']:,.2f} {instrument.currency}. "
+        "Revísalo. Si es correcto, por ejemplo porque después hubo un split, confírmalo y guarda otra vez."
+    )
 
 
 def _instrument(account: InvestmentAccount, ticker: str, may_create: bool):
@@ -106,6 +134,8 @@ def register_movement(account: InvestmentAccount, data: dict) -> str:
         duplicate = None if allow else find_duplicate(account, kind, ins, day, quantity, price)
         if duplicate:
             _reject_duplicate(f"T{duplicate.id}")
+        if not data.get("confirm_price", False):
+            check_price(ins, day, price)
         fn = record_buy if kind == "BUY" else record_sell
         tx = fn(
             account=account, instrument=ins, quantity=quantity, price=price,

@@ -1,6 +1,6 @@
 """Captura manual, reversa y split desde la API, y que nada se duplique (datos ficticios)."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal as D
 
 import pytest
@@ -11,6 +11,7 @@ from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument
 from modules.portfolio.models import CashEvent, StockSplit, Transaction
 from modules.portfolio.services import get_position
+from modules.pricing.history_models import DailyClose
 
 from .drivewealth_ledger import classify_events, collect_events
 from .test_drivewealth_ledger import cash, conf, doc
@@ -164,3 +165,63 @@ def test_un_pdf_no_duplica_lo_capturado_a_mano(client, account):
     assert trades == ["DUPLICATE", "VALID"]
     assert [r["status"] for r in rows if r["event"]["kind"] == "CASH"] == ["DUPLICATE"]
     assert datetime.now().year >= 2026
+
+
+def closes(*rows, ticker="AAA"):
+    """Cierres ficticios: (día, cierre, ajustado)."""
+    ins = Instrument.objects.get(name=ticker)
+    for day, close, adj in rows:
+        DailyClose.objects.create(
+            instrument=ins, date=day, close=D(close), adj_close=D(adj), currency="USD", provider="FAKE"
+        )
+
+
+@pytest.mark.parametrize(
+    ("price", "far"),
+    [("100", False), ("139", False), ("72", False), ("140", True), ("71", True), ("1000", True)],
+)
+def test_un_precio_lejano_al_cierre_pide_confirmarlo(client, account, price, far):
+    buy(client, account, price="100")
+    closes(("2026-03-03", "100", "100"))
+    res = buy(client, account, price=price, day="2026-03-03")
+    assert res.status_code == (400 if far else 201)
+    assert Transaction.objects.count() == (1 if far else 2)
+    if far:
+        assert res.json()["code"] == "far_price"
+        assert "03/03/2026: 100.00 USD" in str(res.json()["detail"])
+        assert buy(client, account, price=price, day="2026-03-03", confirm_price=True).status_code == 201
+
+
+def test_la_venta_tambien_se_revisa_y_confirmar_no_salta_el_duplicado(client, account):
+    buy(client, account, price="100")
+    closes(("2026-03-03", "100", "100"))
+    sale = {"type": "SELL", "ticker": "AAA", "quantity": "1", "price": "1000", "date": "2026-03-03"}
+    assert post(client, account, **sale).status_code == 400
+    assert post(client, account, **sale, allow_identical=True).status_code == 400
+    assert post(client, account, **sale, confirm_price=True).status_code == 201
+    again = post(client, account, **sale, confirm_price=True)
+    assert again.status_code == 400 and "Ya existe" in again.json()["detail"]
+
+
+def test_sin_un_cierre_cercano_no_se_opina(client, account):
+    buy(client, account, price="100")
+    closes(("2026-03-03", "100", "100"))
+    assert buy(client, account, price="1000", day="2026-03-02").status_code == 201  # el cierre es posterior
+    assert buy(client, account, price="1000", day="2026-03-10").status_code == 400  # siete días antes
+    assert buy(client, account, price="1000", day="2026-03-11").status_code == 201
+
+
+def test_antes_de_un_split_valen_el_precio_de_entonces_y_el_ajustado(client, account):
+    buy(client, account, price="100", day="2026-03-01")
+    closes(("2026-03-02", "100", "25"), ("2026-03-03", "100", "25"), ("2026-03-04", "25", "25"))
+    assert buy(client, account, price="100", day="2026-03-03").status_code == 201
+    assert buy(client, account, price="25", day="2026-03-03").status_code == 201
+    assert buy(client, account, price="100", day="2026-03-04").status_code == 400
+
+
+def test_se_revisa_tambien_una_fecha_con_muchos_cierres_despues(client, account):
+    buy(client, account, price="100", day="2025-01-02")
+    first = date(2025, 1, 3)
+    closes(*((str(first + timedelta(days=i)), "100", "100") for i in range(60)))
+    assert buy(client, account, price="1000", day="2025-01-03").status_code == 400
+    assert buy(client, account, price="101", day="2025-01-03").status_code == 201

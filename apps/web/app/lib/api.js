@@ -1,9 +1,10 @@
 // Cliente mínimo del backend. Todo va a /api/* (proxy de Next hacia Django, mismo origen).
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code; // motivo que la pantalla puede atender, p. ej. «far_price»
   }
 }
 
@@ -45,7 +46,7 @@ export async function api(path, { method = "GET", body } = {}) {
   if (!res.ok) {
     const fallback =
       res.status === 429 ? "Demasiados intentos. Espera un minuto." : `Error ${res.status}`;
-    throw new ApiError(res.status, messageFrom(data, fallback));
+    throw new ApiError(res.status, messageFrom(data, fallback), data?.code);
   }
   return data;
 }

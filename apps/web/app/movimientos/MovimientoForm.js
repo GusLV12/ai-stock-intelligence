@@ -12,6 +12,7 @@ export default function MovimientoForm({ accounts, onSaved }) {
   const [date, setDate] = useState("");
   const [values, setValues] = useState(EMPTY);
   const [allow, setAllow] = useState(false);
+  const [farPrice, setFarPrice] = useState(null); // null: sin aviso; false: por confirmar; true: confirmado
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
@@ -20,22 +21,25 @@ export default function MovimientoForm({ accounts, onSaved }) {
   const trade = type === "BUY" || type === "SELL";
   const cash = !trade && type !== "SPLIT";
   const withTicker = type !== "DEPOSIT" && type !== "WITHDRAWAL";
-  const set = (name) => (event) => setValues((old) => ({ ...old, [name]: event.target.value }));
+  const set = (name) => (event) => {
+    setValues((old) => ({ ...old, [name]: event.target.value }));
+    if (name === "price" || name === "ticker") setFarPrice(null); // la confirmación vale solo para ese precio
+  };
 
   async function submit(event) {
     event.preventDefault();
     setBusy(true); setError(""); setDone("");
     const body = { account: Number(selected), type, date, allow_identical: allow };
     if (withTicker) body.ticker = values.ticker.trim().toUpperCase();
-    if (trade) Object.assign(body, { quantity: values.quantity, price: values.price, ...(values.fees && { fees: values.fees }) });
+    if (trade) Object.assign(body, { quantity: values.quantity, price: values.price, ...(values.fees && { fees: values.fees }), ...(farPrice && { confirm_price: true }) });
     if (cash) body.amount = values.amount;
     if (type === "SPLIT") body.ratio = values.ratio;
     try {
       await api("/api/v1/portfolio/movements/new", { method: "POST", body });
-      setValues(EMPTY); setAllow(false);
+      setValues(EMPTY); setAllow(false); setFarPrice(null);
       setDone(`Movimiento registrado en el libro: ${TYPES[type].toLowerCase()}.`);
       onSaved();
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(e.message); if (e.code === "far_price") setFarPrice(false); }
     finally { setBusy(false); }
   }
 
@@ -46,10 +50,10 @@ export default function MovimientoForm({ accounts, onSaved }) {
   return (
     <form className="card capture-form" aria-label="Capturar movimiento" onSubmit={submit}>
       <div className="capture-fields">
-        <label className="field"><span>Movimiento</span><select value={type} onChange={(e) => { setType(e.target.value); setError(""); setDone(""); }}>
+        <label className="field"><span>Movimiento</span><select value={type} onChange={(e) => { setType(e.target.value); setFarPrice(null); setError(""); setDone(""); }}>
           {Object.entries(TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
-        <label className="field"><span>Fecha</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+        <label className="field"><span>Fecha</span><input type="date" value={date} onChange={(e) => { setDate(e.target.value); setFarPrice(null); }} required /></label>
         {withTicker && <label className="field"><span>Símbolo</span><input value={values.ticker} onChange={set("ticker")} maxLength={20} autoComplete="off" autoCapitalize="characters" required /></label>}
         {trade && <>{number("quantity", "Títulos")}{number("price", "Precio (USD)")}{number("fees", "Comisión (USD, opcional)", false)}</>}
         {cash && number("amount", "Importe (USD)")}
@@ -64,6 +68,7 @@ export default function MovimientoForm({ accounts, onSaved }) {
       {done && <p role="status" className="notice">{done}</p>}
       <div className="row-actions">
         <button type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar movimiento"}</button>
+        {farPrice !== null && <label className="check"><input type="checkbox" checked={farPrice} onChange={(e) => setFarPrice(e.target.checked)} /> El precio es correcto</label>}
         {type !== "SPLIT" && <label className="check"><input type="checkbox" checked={allow} onChange={(e) => setAllow(e.target.checked)} /> Registrar aunque sea idéntico a otro</label>}
       </div>
     </form>

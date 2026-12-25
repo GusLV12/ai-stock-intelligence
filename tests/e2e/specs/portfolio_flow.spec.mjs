@@ -179,6 +179,40 @@ test("Movimientos permite capturar, evita duplicados y revierte (base temporal)"
   await expect(page.getByText("Revertido", { exact: true }).first()).toBeVisible();
 });
 
+test("Movimientos pide confirmar un precio lejano al cierre", async ({ page }) => {
+  await login(page);
+  await page.goto("/movimientos");
+  await page.getByRole("button", { name: "Capturar movimiento" }).click();
+  const form = page.getByRole("form", { name: "Capturar movimiento" });
+  const sent = [];
+  await page.route("**/movements/new", (route) => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    return body.confirm_price
+      ? route.fulfill({ status: 201, json: { id: "T999" } })
+      : route.fulfill({ status: 400, json: { detail: "El precio está muy lejos del cierre.", code: "far_price" } });
+  });
+  const confirm = form.getByLabel("El precio es correcto");
+  const save = form.getByRole("button", { name: "Guardar movimiento" });
+  await form.getByLabel("Fecha").fill("2026-03-02");
+  await form.getByLabel("Símbolo").fill("AAA");
+  await form.getByLabel("Títulos").fill("1");
+  await form.getByLabel("Precio (USD)").fill("1000");
+  await expect(confirm).toHaveCount(0);
+  await save.click();
+  await expect(form.getByRole("alert")).toContainText("muy lejos del cierre");
+  await expect(confirm).not.toBeChecked();
+  await confirm.check();
+  await form.getByLabel("Precio (USD)").fill("2000"); // otro precio: hay que volver a confirmarlo
+  await expect(confirm).toHaveCount(0);
+  await save.click();
+  await confirm.check();
+  await save.click();
+  await expect(form.getByRole("status")).toContainText("Movimiento registrado en el libro: compra.");
+  await expect(confirm).toHaveCount(0);
+  expect(sent.map((b) => Boolean(b.confirm_price))).toEqual([false, false, true]);
+});
+
 test("ajustar el libro muestra el plan y exige confirmarlo", async ({ page }) => {
   const errors = watchErrors(page);
   const move = { ticker: "AAA", action: "BUY", quantity: "2", price: "10", price_basis: "costo promedio reportado", blocked: null };

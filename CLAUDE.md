@@ -21,7 +21,7 @@ Django 6 + DRF (`apps/backend`), Next.js 16 JS (`apps/web`, lee `apps/web/AGENTS
 |---|---|
 | `accounts`, `instruments` | Cuentas de inversión, emisoras (`Instrument.research_only` las oculta de API/screener) |
 | `portfolio` | Libro de transacciones, lotes FIFO, efectivo y dividendos (`CashEvent`), splits, reversas (nunca se borra), XIRR solo si es evaluable, comparación con el S&P 500 (`benchmark.py`), rendimiento en pesos y tras la inflación (`pesos.py`), dividendos de 12 meses sobre costo (`dividends.py`), centro fiscal preliminar |
-| `imports` | CSV canónico; XLSX de GBM como fotografía de posiciones y comparación de solo lectura; PDF de DriveWealth que se anexan (`drivewealth_ledger.py`); captura manual sin duplicados (`manual.py`). Al cargar el XLSX no se crean movimientos (ver «Reglas de diseño»). Efectivo del libro contra el de cada estado mensual, en `/efectivo`, «Cuadre de efectivo» (`statement_cash.py`): solo compara, mes por mes. |
+| `imports` | CSV canónico; XLSX de GBM como fotografía de posiciones y comparación de solo lectura; PDF de DriveWealth que se anexan (`drivewealth_ledger.py`); captura manual sin duplicados y que pide confirmar un precio lejano al cierre (`manual.py`). Al cargar el XLSX no se crean movimientos (ver «Reglas de diseño»). Efectivo del libro contra el de cada estado mensual, en `/efectivo`, «Cuadre de efectivo» (`statement_cash.py`): solo compara, mes por mes. |
 | `pricing` | Precios/FX con procedencia y cadena de proveedores (Twelve Data/Banxico → Yahoo no oficial) con cortacircuito; `DailyClose` OHLCV + `adj_close` |
 | `valuations` | DCF, sensibilidad, DDM, múltiplos, Reverse DCF, ASI Fair Value |
 | `calculators` | CAGR, FX, TWR, dividendos, precio máximo de compra |

@@ -19,7 +19,7 @@ from .drivewealth import preview_drivewealth
 from .drivewealth_ledger import preview_drivewealth_batch
 from .exports import export_csv, export_json
 from .manual import TYPES as MOVEMENT_TYPES
-from .manual import register_movement, reverse_movement
+from .manual import FarPriceError, register_movement, reverse_movement
 from .models import DifferenceLink, ImportBatch, PositionSnapshot
 from .pending import link_difference, pending_buys, pending_sales
 from .services import ImportError_, confirm_import, preview_import
@@ -343,6 +343,7 @@ class MovementSerializer(serializers.Serializer):
         required=False, max_digits=38, decimal_places=18, min_value=Decimal("0.000001")
     )
     allow_identical = serializers.BooleanField(required=False, default=False)
+    confirm_price = serializers.BooleanField(required=False, default=False)
 
 
 class MovementCreateView(APIView):
@@ -354,6 +355,8 @@ class MovementCreateView(APIView):
         account = _own_account(request, ser.validated_data["account"])
         try:
             ref = register_movement(account, ser.validated_data)
+        except FarPriceError as exc:
+            raise serializers.ValidationError({"detail": str(exc), "code": "far_price"}) from exc
         except ValueError as exc:
             raise serializers.ValidationError({"detail": str(exc)}) from exc
         return Response({"id": ref}, status=status.HTTP_201_CREATED)
