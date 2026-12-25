@@ -10,5 +10,8 @@ Responde a «¿qué habría pasado con el mismo dinero en el índice?» (plan §
 * **Medida**: cierre ajustado, que reinvierte los dividendos del fondo **antes de impuestos**. Los tuyos cuentan netos de retención, así
   que la comparación favorece un poco al fondo.
 * **Resultado**: valor final más lo retirado menos lo aportado. XIRR y TWR se calculan igual que los tuyos.
+* **Operaciones que esperan otro estado**: si un movimiento estimado posterior junta las compras de dos meses, las que ya se leyeron de
+  los PDF cuentan en la evolución sin escribirse en el libro, y la pantalla dice cuántas son. Las que no se pueden contar (sin un
+  estimado que las explique, o que venderían de más) se avisan. Código: `imports/pdf_backlog.py`.
 * **Límites**: el fondo se compra al cierre y tus operaciones van a su precio real. No incluye comisiones del fondo aparte de su gasto
   anual, ni impuestos, ni efectivo. Describe el pasado: no indica qué conviene.

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { createChart, LineSeries } from "lightweight-charts";
-import { api, fmtAmount, fmtDay, fmtGain, fmtSigned, plural, signClass } from "./lib/api";
+import { api, fmtAmount, fmtDay, fmtGain, fmtSigned, fromPdfNote, notCountedNote, plural, signClass } from "./lib/api";
 import Value from "./lib/Value";
 import { chartOptions, chartPalette } from "./lib/chartTheme";
 import { useResolvedTheme } from "./lib/theme";
@@ -113,7 +114,9 @@ export default function ValueHistory({ currency }) {
             : `${doc.reason} ${single ? "Con otro reporte de GBM también se podrá dibujar. " : "Se muestran los totales de tus reportes de GBM. "}`}
           En {currency}, sin efectivo.
           {doc.split_adjusted && ` Los títulos de ${doc.split_adjusted} se ajustaron por un split posterior, deducido de tus precios.`}
+          {doc.from_pdf && ` ${fromPdfNote(doc.from_pdf)}`}
         </p>
+        {doc.not_counted && <p className="notice warn">{notCountedNote(doc.not_counted)} Revísalas en <Link href="/efectivo">Cuadre de efectivo</Link>.</p>}
       </div>
       {doc.points && (
         <dl>

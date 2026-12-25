@@ -197,9 +197,14 @@ test("la evolución compara tus acciones con el mismo dinero en el S&P 500", asy
     await card.scrollIntoViewIfNeeded();
     if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/evo${width}.png` });
   }
+  await expect(card.getByText(/de tus PDF/)).toHaveCount(0);
   documented.benchmark = { reason: "Sin comparación con el S&P 500: faltan cierres de VOO en el periodo." };
+  documented.from_pdf = { count: 14, tickers: "AAA, BBB" };
+  documented.not_counted = { count: 1, tickers: "CCC" };
   await page.reload();
   await expect(card.getByText(/faltan cierres de VOO/)).toBeVisible();
+  await expect(card.getByText(/Incluye 14 operaciones de AAA, BBB de tus PDF que todavía no están en tu libro/)).toBeVisible();
+  await expect(card.getByText(/no cuentan 1 operación de CCC de tus PDF que no está en tu libro/)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

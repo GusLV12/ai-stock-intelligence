@@ -133,6 +133,10 @@ export const providerLabel = (code) => PROVIDERS[code] ?? code;
 /** Cantidad con su palabra en singular o plural: «1 precio», «3 precios». */
 export const plural = (n, one, many) => `${n} ${Number(n) === 1 ? one : many}`;
 
+/** Operaciones de los PDF que faltan en el libro: las que la evolución ya cuenta y las que no puede contar. */
+export const fromPdfNote = (d) => d && `Incluye ${plural(d.count, "operación", "operaciones")} de ${d.tickers} de tus PDF que todavía no ${d.count === 1 ? "está" : "están"} en tu libro.`;
+export const notCountedNote = (d) => d && `Estas cifras no cuentan ${plural(d.count, "operación", "operaciones")} de ${d.tickers} de tus PDF que no ${d.count === 1 ? "está" : "están"} en tu libro, así que pueden estar incompletas.`;
+
 export function signClass(value) {
   const n = Number(value);
   return n > 0 ? "pos" : n < 0 ? "neg" : "";

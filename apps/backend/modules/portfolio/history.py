@@ -3,6 +3,9 @@
 El valor diario sale del libro (títulos de cada día por su cierre) y solo llega hasta la última operación o
 movimiento de efectivo real: después el libro tiene movimientos estimados, con los que no se puede reconstruir
 ningún día. Para lo posterior quedan los totales que reportó GBM. No incluye efectivo.
+
+Las operaciones de ese periodo ya leídas de los PDF que esperan a sustituir un estimado posterior también cuentan, sin
+escribirse en el libro: sin ellas faltarían títulos que sí se tenían. Si alguna no se puede contar, se avisa.
 """
 
 from bisect import bisect_right
@@ -13,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from modules.accounts.models import InvestmentAccount
 from modules.imports.models import PositionSnapshot
+from modules.imports.pdf_backlog import missing_until
 from modules.instruments.models import InstrumentIdentifier
 from modules.technical.api import _bulk_bars_for
 from modules.technical.split_view import trade_split_ratio
@@ -85,12 +89,15 @@ def _documented(account, currency: str) -> dict:
     real += [_day(e.occurred_at) for e in cash]
     if not txs or not real:
         return {"reason": "El libro no tiene operaciones documentadas."}
+    end = max(real)
+    if any(t.origin in ESTIMATED and _day(t.executed_at) <= end for t in txs):
+        return {"reason": "Hay movimientos estimados dentro del periodo."}
+    from_pdf, not_counted = missing_until(account, currency, txs, end)
+    txs = sorted(txs + from_pdf, key=lambda t: t.executed_at)
     # Antes de un saldo de apertura el libro no está completo: el periodo empieza ahí, y las compras anteriores con
     # fecha real ya cuentan como títulos que se tenían.
     openings = [_day(t.executed_at) for t in txs if t.origin == "OPENING"]
-    start, end = max(openings, default=_day(txs[0].executed_at)), max(real)
-    if any(t.origin in ESTIMATED and _day(t.executed_at) <= end for t in txs):
-        return {"reason": "Hay movimientos estimados dentro del periodo."}
+    start = max(openings, default=_day(txs[0].executed_at))
     if start > end:
         return {"reason": "No hay operaciones documentadas después del saldo de apertura."}
 
@@ -212,6 +219,15 @@ def _documented(account, currency: str) -> dict:
         "twr_pct": _q((growth - 1) * 100),
         "money_pct": money,
         "split_adjusted": _tickers({t.instrument_id for t in txs if t.id in ratios}),
+        "from_pdf": {"count": len(from_pdf), "tickers": _tickers({t.instrument_id for t in from_pdf})}
+        if from_pdf
+        else None,
+        "not_counted": {
+            "count": len(not_counted),
+            "tickers": ", ".join(sorted({e["ticker"] for e in not_counted})),
+        }
+        if not_counted
+        else None,
         "annualized": money is not None and span >= 365,
         "benchmark": benchmark,
         "mxn": in_pesos(flows, gain, money_return) if currency == "USD" else None,

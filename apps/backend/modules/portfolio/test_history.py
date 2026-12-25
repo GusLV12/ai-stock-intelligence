@@ -8,9 +8,11 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from modules.accounts.models import InvestmentAccount
+from modules.imports.drivewealth_ledger import SOURCE
+from modules.imports.models import ImportBatch, ImportRow
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.history import value_history
-from modules.portfolio.models import CashEvent
+from modules.portfolio.models import CashEvent, Transaction
 from modules.portfolio.services import record_buy, record_sell
 from modules.pricing.history_models import DailyClose
 
@@ -171,3 +173,65 @@ def test_sin_cierres_del_fondo_se_dice_y_se_prueba_con_el_siguiente(world):
     assert "faltan cierres de VOO" in doc["benchmark"]["reason"] and doc["gain"] == "0.00"
     fund("SPY", ((6, 1), 100), ((7, 1), 101))
     assert value_history(user)["documented"]["benchmark"]["ticker"] == "SPY"
+
+
+def read_from_pdf(account, *trades, ticker="AAA"):
+    """Operaciones leídas de un PDF que no se pudieron anexar al libro: (mes, día), operación, títulos, precio."""
+    batch = ImportBatch.objects.create(
+        account=account, source=SOURCE, file_sha256=f"{ticker}{len(trades)}", status="CONFIRMED"
+    )
+    for n, (day, operation, quantity, price) in enumerate(trades):
+        event = {
+            "kind": "TRADE", "operation": operation, "ticker": ticker, "quantity": str(quantity), "price": str(price),
+            "fees": "0", "currency": "USD", "executed_at": at(*day).isoformat(), "trade_date": str(at(*day).date()),
+            "reference": f"DW-{ticker}{n}",
+        }  # fmt: skip
+        for copy in (0, 1):  # la misma operación leída en dos PDF cuenta una vez
+            ImportRow.objects.create(
+                batch=batch, row_number=2 * n + copy, raw={}, normalized=event, status="DISCREPANCY"
+            )
+
+
+def with_estimate(world):
+    """Una compra real en junio, otra en julio solo en el PDF y un estimado de agosto que la junta con las suyas."""
+    user, account, ins = world
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(6, 1))
+    CashEvent.objects.create(
+        account=account, instrument=ins, kind="DIVIDEND", amount=D(2), currency="USD", occurred_at=at(7, 10)
+    )
+    record_buy(
+        account=account, instrument=ins, quantity=D(5), price=D(90), executed_at=at(8, 12), origin="SNAPSHOT"
+    )
+    closes(ins, ((6, 1), 100), ((7, 1), 100), ((7, 10), 80))
+    return user, account, ins
+
+
+def test_cuenta_las_compras_de_los_pdf_que_esperan_otro_estado(world):
+    user, account, _ = with_estimate(world)
+    assert value_history(user)["documented"]["gain"] == "-18.00"
+    read_from_pdf(account, ((7, 1), "BUY", 2, 100))
+    before = Transaction.objects.count()
+    doc = value_history(user)["documented"]
+    assert (doc["end_value"], doc["bought"], doc["gain"]) == ("240.00", "200.00", "-58.00")
+    assert doc["from_pdf"] == {"count": 1, "tickers": "AAA"} and doc["not_counted"] is None
+    assert Transaction.objects.count() == before  # solo se cuentan: el libro no cambia
+
+
+def test_no_cuenta_dos_veces_lo_capturado_a_mano(world):
+    user, account, ins = with_estimate(world)
+    record_buy(
+        account=account, instrument=ins, quantity=D(2), price=D(100), executed_at=at(7, 1), origin="MANUAL"
+    )
+    read_from_pdf(account, ((7, 1), "BUY", 2, 100))
+    doc = value_history(user)["documented"]
+    assert (doc["end_value"], doc["from_pdf"], doc["not_counted"]) == ("240.00", None, None)
+
+
+def test_avisa_de_las_operaciones_que_no_puede_contar(world):
+    user, account, _ = with_estimate(world)
+    read_from_pdf(account, ((7, 1), "BUY", 1, 50), ticker="BBB")  # sin un estimado posterior que la explique
+    read_from_pdf(account, ((7, 1), "SELL", 3, 100))  # vende más de lo que habría
+    read_from_pdf(account, ((7, 11), "BUY", 1, 50), ticker="CCC")  # después del periodo: no falta nada en él
+    doc = value_history(user)["documented"]
+    assert (doc["end_value"], doc["from_pdf"]) == ("80.00", None)
+    assert doc["not_counted"] == {"count": 2, "tickers": "AAA, BBB"}

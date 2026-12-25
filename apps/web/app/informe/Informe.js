@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, fmtAge, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtQty, fmtSigned, plural, providerLabel } from "../lib/api";
+import { api, ApiError, fmtAge, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtQty, fmtSigned, fromPdfNote, notCountedNote, plural, providerLabel } from "../lib/api";
 import Icon from "../lib/Icon";
 import Loading from "../lib/Loading";
 import { ASSET_CLASSES, pct, SECTOR_KINDS } from "../inteligencia/shared";
@@ -49,7 +49,7 @@ function Performance({ data }) {
   if (!d || d.reason) return <p>No evaluable{d?.reason ? `: ${d.reason}` : "."}</p>;
   const b = d.benchmark;
   return <>
-    <p className="muted">Del {fmtDay(d.from)} al {fmtDay(d.to)}, con los movimientos de tu libro, en {data.currency}.</p>
+    <p className="muted">Del {fmtDay(d.from)} al {fmtDay(d.to)}, con los movimientos de tu libro, en {data.currency}.{d.from_pdf && ` ${fromPdfNote(d.from_pdf)}`}{d.not_counted && ` ${notCountedNote(d.not_counted)}`}</p>
     <Facts items={[
       ["Resultado del periodo", fmtGain(d.gain, data.currency), `incluye ${fmtAmount(d.income, data.currency)} de dividendos netos`],
       [d.annualized ? "Anual de tu dinero (XIRR)" : "Rendimiento de tu dinero", d.money_pct == null ? "No evaluable" : fmtSigned(d.money_pct, "%")],

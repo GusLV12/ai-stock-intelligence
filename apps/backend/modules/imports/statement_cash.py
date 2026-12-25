@@ -20,8 +20,9 @@ from modules.accounts.models import InvestmentAccount
 from modules.portfolio.models import CashEvent, Transaction
 
 from .anchor import PERIOD
-from .drivewealth_ledger import NY, SOURCE, _existing_references
-from .models import ImportRow, StatementCash
+from .drivewealth_ledger import NY
+from .models import StatementCash
+from .pdf_backlog import pending_trades
 from .services import ImportError_
 
 ZERO = Decimal(0)
@@ -131,13 +132,8 @@ def _book_flows(account) -> tuple[dict, dict, date | None]:
 
 def _pending(account) -> dict:
     """{mes: operaciones leídas de los PDF que todavía no están en el libro}: explican su diferencia."""
-    existing, seen, out = _existing_references(account), set(), {}
-    waiting = (ImportRow.Status.DISCREPANCY, ImportRow.Status.VALID)
-    for row in ImportRow.objects.filter(batch__account=account, batch__source=SOURCE, status__in=waiting):
-        n = row.normalized or {}
-        if n.get("kind") != "TRADE" or n["reference"] in existing or n["reference"] in seen:
-            continue
-        seen.add(n["reference"])
+    out = {}
+    for n in pending_trades(account):
         month = out.setdefault(
             date.fromisoformat(n["trade_date"]).replace(day=1), {"count": 0, "tickers": set(), "amount": ZERO}
         )

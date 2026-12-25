@@ -48,3 +48,13 @@ test("informe: una sección que falla lo dice y no oculta las demás", async ({ 
   await expect(table.getByRole("row", { name: /^Mi idea/ })).toContainText("No evaluable");
   await expect(page.getByRole("table", { name: "Posiciones" })).toBeVisible();
 });
+
+test("informe: dice qué operaciones de los PDF cuenta y cuáles no", async ({ page }) => {
+  const documented = {
+    from: "2026-06-01", to: "2026-06-03", gain: "10.00", income: "0.00", money_pct: null, twr_pct: "1.00", annualized: false, reason: null,
+    from_pdf: { count: 1, tickers: "AAA" }, not_counted: { count: 2, tickers: "BBB" }, benchmark: { reason: "Sin comparación." }, mxn: null,
+  };
+  await page.route("**/api/v1/portfolio/history", (route) => route.fulfill({ json: { available: true, currency: "USD", documented, reports: [] } }));
+  await page.goto("/informe");
+  await expect(page.getByText(/Incluye 1 operación de AAA de tus PDF que todavía no está en tu libro\. Estas cifras no cuentan 2 operaciones de BBB/)).toBeVisible();
+});
