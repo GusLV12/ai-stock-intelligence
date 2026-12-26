@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, fmtAge, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtQty, fmtSigned, fromPdfNote, notCountedNote, plural, providerLabel } from "../lib/api";
 import Icon from "../lib/Icon";
 import Loading from "../lib/Loading";
-import { ASSET_CLASSES, pct, SECTOR_KINDS } from "../inteligencia/shared";
+import { ASSET_CLASSES, pct } from "../inteligencia/shared";
 import "./informe.css";
 
 const SOURCES = {
@@ -108,7 +108,7 @@ function Exposure({ data }) {
       ["Diversificación", `${Number(c.effective_positions).toFixed(1)} posiciones`, `equivalentes de igual peso, de ${c.position_count}`],
     ]} />
     <p>Por clase: {shares(data.by_asset_class, ASSET_CLASSES)}.</p>
-    <p>Por tipo de sector: {shares(data.by_sector_kind, SECTOR_KINDS)}.</p>
+    <p>Por sector: {shares(data.by_industry, ASSET_CLASSES)}.</p>
     {data.breaches.length > 0 && <p><strong>Límites de tu política incumplidos:</strong> {data.breaches.map((b) => `${b.type === "min_cash" ? "Efectivo mínimo" : ASSET_CLASSES[b.subject] ?? b.subject} ${Number(b.weight_pct).toFixed(1)}% (límite ${Number(b.limit_pct).toFixed(1)}%)`).join("; ")}.</p>}
   </>;
 }

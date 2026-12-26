@@ -7,7 +7,7 @@ import { MotionPanel } from "../lib/Motion";
 import "./inteligencia.css";
 import Loading from "../lib/Loading";
 import FundComposition from "./FundComposition";
-import { ASSET_CLASSES, Notes, pct, Provenance, SECTOR_KINDS, Stat, usd, useGuard } from "./shared";
+import { ASSET_CLASSES, Notes, pct, Provenance, Stat, usd, useGuard } from "./shared";
 import TradeImpact from "./TradeImpact";
 
 const TABS = [
@@ -20,7 +20,7 @@ const TABS = [
 ];
 
 const GUIDE = [
-  ["Exposición", "Distribución por emisora, clase, tipo de sector y moneda."],
+  ["Exposición", "Distribución por emisora, clase, sector y moneda."],
   ["Rebalanceo", "Propuesta teórica según objetivos y aportaciones."],
   ["Escenarios", "Impacto de cambios hipotéticos en la cartera."],
   ["Simular operación", "Qué cambia en tu cartera si compras o vendes."],
@@ -72,7 +72,7 @@ function WeightTable({ title, column, groups, chart = false, note, compact = fal
         <thead><tr><th scope="col">{column}</th><th scope="col" className="num">Valor</th><th scope="col" className="num">Peso</th></tr></thead>
         <tbody>
           {entries.map(([k, v], i) => (
-            <tr key={k}><th scope="row">{chart && <span className="intel-swatch" aria-hidden="true" style={{ backgroundColor: color(i) }} />}{labels[k] ?? k}</th><td className="num">{usd(v.value)}</td><td className="num">{pct(v.weight)}</td></tr>
+            <tr key={k}><th scope="row">{chart && <span className="intel-swatch" aria-hidden="true" style={{ backgroundColor: color(i) }} />}{labels[k] ?? k}{v.tickers && k !== "CASH" && <small className="src">{v.tickers.join(", ")}</small>}</th><td className="num">{usd(v.value)}</td><td className="num">{pct(v.weight)}</td></tr>
           ))}
         </tbody>
       </table>
@@ -106,6 +106,7 @@ function Exposure() {
     const body = { name: f.get("name") || "Política", objective: f.get("objective") };
     if (num(f.get("max_position_pct"))) body.max_position_pct = num(f.get("max_position_pct"));
     if (num(f.get("min_cash_pct"))) body.min_cash_pct = num(f.get("min_cash_pct"));
+    if (num(f.get("max_industry_pct"))) body.max_industry_pct = num(f.get("max_industry_pct"));
     if (num(f.get("max_drawdown_pct"))) body.max_drawdown_pct = num(f.get("max_drawdown_pct"));
     let cls;
     try { cls = parsePairs(f.get("max_class_pct")); }
@@ -131,7 +132,7 @@ function Exposure() {
   const limit = (key) => (policy?.[key] == null ? "" : String(Number(policy[key])));
   return (
     <div className="stack intel-exposure">
-      <header><h2>Exposición</h2><p className="muted">Distribución de las posiciones valoradas por emisora, clase, tipo de sector y moneda.</p></header>
+      <header><h2>Exposición</h2><p className="muted">Distribución de las posiciones valoradas por emisora, clase, sector y moneda.</p></header>
       <div className="stats">
         <Stat label="Valor total" value={usd(d.total_value_usd)} sub="incluye efectivo" />
         <Stat label="Posición mayor" value={`${holdingName(d.positions.find((p) => p.ticker === c.largest.ticker) ?? c.largest)} ${pct(c.largest.weight)}`} sub={`Top 3: ${pct(c.top3_weight)} · Top 5: ${pct(c.top5_weight)}`} />
@@ -144,7 +145,7 @@ function Exposure() {
           <ul className="pending-list">
             {d.breaches.map((b) => (
               <li key={`${b.type}-${b.subject}`}>
-                {b.type === "min_cash" ? "Efectivo por debajo del mínimo" : b.type === "position" ? `Posición ${b.subject} sobre el límite` : `Clase ${ASSET_CLASSES[b.subject] ?? b.subject} sobre el límite`}:
+                {b.type === "min_cash" ? "Efectivo por debajo del mínimo" : b.type === "position" ? `Posición ${b.subject} sobre el límite` : b.type === "industry" ? `Sector ${b.subject} sobre el límite` : `Clase ${ASSET_CLASSES[b.subject] ?? b.subject} sobre el límite`}:
                 {" "}{pctRaw(b.weight_pct)} (límite {pctRaw(b.limit_pct)}; exceso {pctRaw(b.excess_pct)})
               </li>
             ))}
@@ -154,7 +155,7 @@ function Exposure() {
       <div className="intel-exposure-grid">
         <WeightTable title="Por emisora" column="Emisora" compact groups={Object.fromEntries(d.positions.map((p) => [holdingName(p), p]))} />
         <WeightTable title="Por clase de activo" column="Clase" groups={d.by_asset_class} labels={ASSET_CLASSES} chart />
-        <WeightTable title="Por tipo de sector" column="Sector" groups={d.by_sector_kind} labels={SECTOR_KINDS} chart note="Distribución de activos invertidos; excluye efectivo." />
+        <WeightTable title="Por sector" column="Sector" groups={d.by_industry} labels={ASSET_CLASSES} chart note="Agrupación propia de la app, no una clasificación oficial. Un fondo no se reparte entre los sectores de lo que contiene." />
         <WeightTable title="Por moneda" column="Moneda" groups={d.by_currency} chart />
       </div>
       <FundComposition data={d.etf_look_through} guard={guard} onSaved={() => fetchExposure().then((r) => r && setState(r))} />
@@ -163,7 +164,7 @@ function Exposure() {
 
       <section className="card intel-policy-guide" aria-labelledby="intel-policy-guide-title">
         <h2 id="intel-policy-guide-title">¿Para qué sirve la política?</h2>
-        <p>Define límites de referencia para revisar la concentración de tu cartera. El análisis avisa si una posición o clase supera su máximo, o si el efectivo queda por debajo del mínimo indicado. La caída máxima tolerable se compara en «Riesgo histórico».</p>
+        <p>Define límites de referencia para revisar la concentración de tu cartera. El análisis avisa si una posición, un sector o una clase supera su máximo, o si el efectivo queda por debajo del mínimo indicado. La caída máxima tolerable se compara en «Riesgo histórico».</p>
         <p>Los porcentajes que dejes vacíos no establecen un límite. Los valores de ejemplo en gris no se guardan como datos. El formulario trae los límites que tienes hoy: cambia solo lo que quieras. Cada guardado crea una versión nueva; no compra, vende ni modifica tus posiciones.</p>
         <p className="muted small">Para máximos por clase escribe pares como <strong>CRYPTO:10, ETF:30</strong>. Clases admitidas: STOCK (acciones), ADR, ETF, CRYPTO (cripto) y CASH (efectivo). Los límites por clase no son objetivos de rebalanceo.</p>
       </section>
@@ -174,6 +175,7 @@ function Exposure() {
           <label className="field"><span>Objetivo</span>
             <select name="objective" defaultValue={policy?.objective ?? "mixed"}><option value="growth">Crecimiento</option><option value="dividends">Dividendos</option><option value="mixed">Mixta</option></select></label>
           <label className="field"><span>Máximo por posición (%)</span><input name="max_position_pct" placeholder="25" defaultValue={limit("max_position_pct")} /></label>
+          <label className="field"><span>Máximo por sector (%)</span><input name="max_industry_pct" placeholder="35" defaultValue={limit("max_industry_pct")} /></label>
           <label className="field"><span>Efectivo mínimo (%)</span><input name="min_cash_pct" placeholder="5" defaultValue={limit("min_cash_pct")} /></label>
           <label className="field"><span>Caída máxima tolerable (%)</span><input name="max_drawdown_pct" placeholder="20" defaultValue={limit("max_drawdown_pct")} /></label>
           <label className="field"><span>Máximo por clase</span><input name="max_class_pct" placeholder="CRYPTO:10, ETF:30" defaultValue={Object.entries(policy?.max_class_pct ?? {}).map(([k, v]) => `${k}:${Number(v)}`).join(", ")} /></label>

@@ -4,6 +4,8 @@ from collections import defaultdict
 from dataclasses import replace
 from decimal import Decimal
 
+from modules.instruments.known import industry_of
+
 from . import risk
 from .exposure import analyze
 from .holdings import Holding
@@ -76,7 +78,7 @@ def _volatility(series: dict, result: dict) -> tuple[float | None, float]:
 
 
 def _side(result: dict, ticker: str, target: Holding, series: dict) -> dict:
-    by_class, by_sector = result["by_asset_class"], result["by_sector_kind"]
+    by_class, by_sector = result["by_asset_class"], result["by_industry"]
     mine = [p for p in result["positions"] if p["ticker"] == ticker and p["asset_class"] != "CASH"]
     volatility, coverage = _volatility(series, result)
     return {
@@ -84,7 +86,9 @@ def _side(result: dict, ticker: str, target: Holding, series: dict) -> dict:
         "position_usd": sum((p["value"] for p in mine), ZERO),
         "position_weight": sum((p["weight"] for p in mine), ZERO),
         "class_weight": by_class.get(target.asset_class, {}).get("weight", ZERO),
-        "sector_weight": by_sector.get(target.sector_kind, {}).get("weight", ZERO),
+        "sector_weight": by_sector.get(industry_of(target.ticker, target.asset_class), {}).get(
+            "weight", ZERO
+        ),
         "cash_weight": by_class.get("CASH", {}).get("weight", ZERO),
         "top5_weight": result["concentration"]["top5_weight"],
         "effective_positions": result["concentration"]["effective_positions"],
@@ -120,7 +124,7 @@ def simulate(
         "price": target.price,
         "funding": funding,
         "asset_class": target.asset_class,
-        "sector_kind": target.sector_kind,
+        "industry": industry_of(target.ticker, target.asset_class),
         "before": _side(before, target.ticker, target, series) if before["evaluable"] else None,
         "after": _side(after, target.ticker, target, series),
         "excluded": before["excluded"],

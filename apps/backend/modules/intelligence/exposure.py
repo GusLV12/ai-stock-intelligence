@@ -4,6 +4,8 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
+from modules.instruments.known import METALS, PEER_GROUPS, UNGROUPED, industry_of
+
 from .look_through import look_through
 
 ZERO = Decimal(0)
@@ -23,6 +25,16 @@ def _weights(rows, key):
         k: {"value": v, "weight": v / total if total else ZERO}
         for k, v in sorted(acc.items(), key=lambda kv: -kv[1])
     }
+
+
+def _by_industry(holdings) -> dict:
+    """Peso de cada sector sobre el valor total, con efectivo, para compararlo directo con el límite de la política."""
+    out = _weights(holdings, lambda h: industry_of(h.ticker, h.asset_class))
+    for name, group in out.items():
+        group["tickers"] = sorted(
+            {h.ticker for h in holdings if industry_of(h.ticker, h.asset_class) == name}
+        )
+    return out
 
 
 def analyze(holdings: list, policy: dict | None = None, compositions: dict | None = None) -> dict:
@@ -66,6 +78,7 @@ def analyze(holdings: list, policy: dict | None = None, compositions: dict | Non
         "positions": pos_weights,
         "by_asset_class": _weights(valued, lambda h: h.asset_class),
         "by_sector_kind": _weights([h for h in valued if h.asset_class != "CASH"], lambda h: h.sector_kind),
+        "by_industry": _by_industry(valued),
         "by_currency": _weights(valued, lambda h: h.currency),
         "by_broker": _weights(valued, lambda h: h.broker),
         "concentration": {
@@ -89,13 +102,17 @@ def analyze(holdings: list, policy: dict | None = None, compositions: dict | Non
         out.setdefault("warnings", []).append(
             f"{' y '.join(metals)} {text} de metales: no {verb} empresas, así que no hay composición que cargar."
         )
+    if ungrouped := out["by_industry"].get(UNGROUPED):
+        out.setdefault("warnings", []).append(
+            f"La app no tiene un sector asignado para {', '.join(ungrouped['tickers'])}: no cuenta en el máximo por sector."
+        )
     if policy:
-        out["breaches"] = check_policy(pos_weights, out["by_asset_class"], policy)
+        out["breaches"] = check_policy(pos_weights, out["by_asset_class"], policy, out["by_industry"])
         out["policy"] = {k: policy.get(k) for k in ("name", "objective", "max_position_pct", "max_class_pct")}
     return out
 
 
-def check_policy(pos_weights, by_class, policy: dict) -> list[dict]:
+def check_policy(pos_weights, by_class, policy: dict, by_industry: dict) -> list[dict]:
     """Límites de la política (porcentajes 0–100). Solo se reportan incumplimientos; no se ordena nada."""
     breaches = []
     max_pos = policy.get("max_position_pct")
@@ -116,6 +133,13 @@ def check_policy(pos_weights, by_class, policy: dict) -> list[dict]:
                     "excess_pct": w - limit,
                 }
             )
+    max_industry = policy.get("max_industry_pct")
+    if max_industry is not None:
+        for name, group in by_industry.items():
+            w = group["weight"] * HUNDRED
+            if (name in PEER_GROUPS or name == METALS) and w > max_industry:
+                breaches.append({"type": "industry", "subject": name, "weight_pct": w,
+                                 "limit_pct": max_industry, "excess_pct": w - max_industry})  # fmt: skip
     min_cash = policy.get("min_cash_pct")
     if min_cash is not None:
         cash = by_class.get("CASH", {}).get("weight", ZERO) * HUNDRED

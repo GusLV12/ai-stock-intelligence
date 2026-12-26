@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { api, numText as num, plural, providerLabel } from "../lib/api";
-import { ASSET_CLASSES, Notes, pct, Provenance, SECTOR_KINDS, Stat, usd, useGuard } from "./shared";
+import { ASSET_CLASSES, Notes, pct, Provenance, Stat, usd, useGuard } from "./shared";
 
 const points = (before, after) => {
   if (before == null || after == null) return "—";
@@ -38,7 +38,7 @@ export default function TradeImpact() {
   const rows = d && [
     [`Peso de ${d.ticker}`, "position_weight"],
     [`Clase: ${ASSET_CLASSES[d.asset_class] ?? d.asset_class}`, "class_weight"],
-    [`Sector: ${SECTOR_KINDS[d.sector_kind] ?? d.sector_kind}`, "sector_weight"],
+    [`Sector: ${ASSET_CLASSES[d.industry] ?? d.industry}`, "sector_weight"],
     ["Efectivo", "cash_weight"],
     ["Las 5 mayores", "top5_weight"],
     ["Volatilidad anual", "volatility"],

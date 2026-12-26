@@ -17,6 +17,7 @@ class PortfolioPolicy(models.Model):
     objective = models.CharField(max_length=10, choices=Objective.choices, default=Objective.MIXED)
     max_position_pct = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     max_class_pct = models.JSONField(default=dict, blank=True)  # {"CRYPTO": 10, "ETF": 30}
+    max_industry_pct = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     min_cash_pct = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     max_drawdown_pct = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     target_weights = models.JSONField(
@@ -37,6 +38,7 @@ class PortfolioPolicy(models.Model):
             "max_position_pct": self.max_position_pct, "max_class_pct": self.max_class_pct or {},
             "min_cash_pct": self.min_cash_pct, "target_weights": self.target_weights or {},
             "horizon_years": self.horizon_years, "max_drawdown_pct": self.max_drawdown_pct,
+            "max_industry_pct": self.max_industry_pct,
         }  # fmt: skip
 
 

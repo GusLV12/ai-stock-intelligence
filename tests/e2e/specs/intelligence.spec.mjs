@@ -185,3 +185,37 @@ test("la caída máxima tolerable se guarda en la política", async ({ page }) =
   await page.getByRole("button", { name: "Guardar política" }).click();
   expect((await again).postDataJSON()).toMatchObject({ max_drawdown_pct: expect.anything(), max_position_pct: expect.anything() });
 });
+
+test("la exposición agrupa por sector y avisa si uno supera el límite de la política", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.route("**/api/v1/portfolio/exposure", async (route) => {
+    const body = await (await route.fetch()).json();
+    body.by_industry = {
+      Semiconductores: { value: "600.00", weight: "0.600000", tickers: ["AMD", "AVGO", "MU", "NVDA", "TSM"] },
+      "Farmacéuticas y biotecnología": { value: "300.00", weight: "0.300000", tickers: ["HALO"] },
+      CASH: { value: "100.00", weight: "0.100000", tickers: ["CASH"] },
+    };
+    body.breaches = [{ type: "industry", subject: "Semiconductores", weight_pct: "60.000000", limit_pct: "35.000000", excess_pct: "25.000000" }];
+    await route.fulfill({ json: body });
+  });
+  await page.goto("/inteligencia");
+  const table = page.getByRole("table", { name: "Por sector" });
+  await expect(table.getByRole("row", { name: /Semiconductores/ })).toContainText("AMD, AVGO, MU, NVDA, TSM");
+  await expect(table.getByRole("row", { name: /^Efectivo/ })).toContainText("10.0%");
+  await expect(page.getByText(/Sector Semiconductores sobre el límite: 60\.00% \(límite 35\.00%; exceso 25\.00%\)/)).toBeVisible();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    const card = page.locator(".intel-weight").filter({ has: table });
+    expect(await card.locator(".tablewrap").evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/sector${width}.png` });
+  }
+  await page.getByLabel("Máximo por sector (%)").fill("35");
+  const sent = page.waitForRequest((r) => r.url().includes("/portfolio/policies") && r.method() === "POST");
+  await page.getByRole("button", { name: "Guardar política" }).click();
+  expect(Number((await sent).postDataJSON().max_industry_pct)).toBe(35);
+  await expect(page.getByText("Política guardada.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Máximo por sector (%)")).toHaveValue("35");
+  expect(errors).toEqual([]);
+});

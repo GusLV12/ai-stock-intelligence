@@ -79,6 +79,7 @@ class PoliciesView(APIView):
             user=request.user, name=str(data.get("name") or "Política")[:100], objective=objective,
             max_position_pct=_pct(data.get("max_position_pct"), "max_position_pct"),
             max_class_pct=_pct_map(data.get("max_class_pct"), "max_class_pct", CLASSES),
+            max_industry_pct=_pct(data.get("max_industry_pct"), "max_industry_pct"),
             min_cash_pct=_pct(data.get("min_cash_pct"), "min_cash_pct"),
             max_drawdown_pct=_pct(data.get("max_drawdown_pct"), "max_drawdown_pct"),
             target_weights=targets, horizon_years=int(horizon) if horizon not in (None, "") else None,

@@ -2,7 +2,6 @@ import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { ApiError, fmtMoney, plural, providerLabel } from "../lib/api";
 
-export const SECTOR_KINDS = { non_financial: "No financiero", bank: "Banco / financiero", unclassified: "Sin clasificar" };
 export const ASSET_CLASSES = { STOCK: "Acciones", ADR: "ADR", ETF: "ETF", CRYPTO: "Cripto", CASH: "Efectivo", UNKNOWN: "Sin clasificar" };
 
 export const pct = (v, d = 1) => (v == null ? "—" : `${(Number(v) * 100).toFixed(d)}%`);

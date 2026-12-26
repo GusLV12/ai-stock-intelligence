@@ -37,6 +37,24 @@ PEER_GROUPS = {
 }
 
 
+METALS, OTHER_FUNDS, UNGROUPED = "Oro y plata", "Otros fondos", "Sin clasificar"
+
+
+def industry_of(ticker: str, asset_class: str) -> str:
+    """Sector con el que se agrupa la cartera. Un fondo no se reparte entre los sectores de lo que contiene."""
+    symbol = ticker.strip().upper()
+    if asset_class in (
+        "CASH",
+        "CRYPTO",
+    ):  # por la clase y no por el símbolo: existe una emisora que cotiza como CASH
+        return asset_class
+    if symbol in METAL_FUNDS:
+        return METALS
+    if asset_class == "ETF":
+        return OTHER_FUNDS
+    return peers_of(symbol)[0] or UNGROUPED
+
+
 def peers_of(ticker: str) -> tuple[str | None, tuple[str, ...]]:
     """(giro, símbolos parecidos sin el propio); (None, ()) si la app no la tiene agrupada."""
     symbol = ticker.strip().upper()

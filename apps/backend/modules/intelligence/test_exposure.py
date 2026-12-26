@@ -187,3 +187,44 @@ def test_aislamiento_y_autenticacion(world):
     assert client_for(otro).get("/api/v1/portfolio/policies").json() == []
     assert APIClient().get("/api/v1/portfolio/exposure").status_code in (401, 403)
     assert [h.ticker for h in load_holdings(world[0])["holdings"] if h.asset_class == "CASH"] == ["CASH"]
+
+
+def test_por_sector_agrupa_y_avisa_lo_que_no_esta_clasificado(world):
+    user, acc, _ = world
+    for ticker, cls, qty in (("NVDA", "STOCK", 3), ("TSM", "ADR", 1), ("GLDM", "ETF", 1)):
+        ins = make(ticker, cls)
+        record_buy(account=acc, instrument=ins, quantity=D(qty), price=D(100), executed_at=T0)
+        record_price(ins, D(100), "MANUAL", NOW)
+    c = client_for(user)
+    d = c.get("/api/v1/portfolio/exposure").json()
+    groups = d["by_industry"]
+    assert groups["Semiconductores"]["tickers"] == ["NVDA", "TSM"]
+    assert groups["Semiconductores"]["weight"] == "0.250000"  # 400 de 1600, con efectivo
+    assert set(groups) == {
+        "Sin clasificar",
+        "Semiconductores",
+        "Otros fondos",
+        "Oro y plata",
+        "CRYPTO",
+        "CASH",
+    }
+    assert round(sum(float(g["weight"]) for g in groups.values()), 5) == 1.0
+    assert any("AAA, BNK" in w and "máximo por sector" in w for w in d["warnings"])
+
+    r = c.post("/api/v1/portfolio/policies", {"name": "P", "max_industry_pct": 20}, format="json")
+    assert r.status_code == 201 and float(r.json()["max_industry_pct"]) == 20
+    d = c.get("/api/v1/portfolio/exposure").json()
+    # «Sin clasificar» pesa 50 % y no es un sector: solo se compara lo que sí lo es.
+    assert [(b["type"], b["subject"], b["excess_pct"]) for b in d["breaches"]] == [
+        ("industry", "Semiconductores", "5.000000")
+    ]
+    r = c.post(
+        "/api/v1/portfolio/trade-impact",
+        {"ticker": "NVDA", "side": "sell", "amount": "100", "funding": "cash"},
+        format="json",
+    )
+    body = r.json()
+    assert r.status_code == 200 and body["industry"] == "Semiconductores"
+    assert (body["before"]["sector_weight"], body["after"]["sector_weight"]) == ("0.250000", "0.187500")
+    assert [b["subject"] for b in body["solved_breaches"]] == ["Semiconductores"]
+    assert c.post("/api/v1/portfolio/policies", {"max_industry_pct": 101}, format="json").status_code == 400
