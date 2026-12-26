@@ -18,6 +18,7 @@ from modules.pricing.services import FALLBACK_PROVIDERS, latest_fx, latest_price
 from modules.technical.split_view import JUMP, unexplained_jump
 
 from .api import _positions_for
+from .day_change import day_changes
 from .models import CashEvent, Transaction
 from .performance import money_weighted_return
 from .report_lines import current_lines, ticker_ids
@@ -33,6 +34,18 @@ def _q(v: Decimal | None, places=CENT):
 def _total_with_cash(market_value, cash, complete):
     """Posiciones más efectivo del reporte. Si falta un precio o un saldo no hay total: nunca uno parcial."""
     return market_value + cash if complete and market_value is not None and cash is not None else None
+
+
+def _day_total(summary):
+    """Cambio de la última sesión para la respuesta; None si ninguna posición se puede comparar."""
+    if summary is None:
+        return None
+    return {**summary, "change": _q(summary["change"]), "pct": _q(summary["pct"])}
+
+
+def _day_fields(change):
+    """(importe, porcentaje) de una posición, ya con formato."""
+    return {"day_change": _q(change and change[0]), "day_change_pct": _q(change and change[1])}
 
 
 def _age_hours(now, moment):
@@ -110,8 +123,23 @@ def build_dashboard(user, account_ids=None) -> dict:
                 "unrealized_pnl": None if value is None else value - cost,
                 "unrealized_pct": None if value is None or cost == 0 else (value - cost) / cost * 100,
                 "realized_pnl": r["realized_pnl"],
+                "instrument_id": r["instrument"],
             }
         )
+    held = [row for row in rows if row["quantity"] > 0]
+    changes, day = day_changes(
+        [
+            {
+                **{k: row[k] for k in ("ticker", "currency", "instrument_id", "quantity")},
+                "price": row["market_price"],
+                "observed_at": row["price_observed_at"],
+                "from_report": row["price_provider"] == "GBM_REPORT",
+            }
+            for row in held
+        ]
+    )
+    for row, change in zip(held, changes, strict=True):
+        row["day"] = change
 
     totals = defaultdict(lambda: defaultdict(lambda: ZERO))
     for row in rows:
@@ -169,6 +197,7 @@ def build_dashboard(user, account_ids=None) -> dict:
             "cash": _q(cash[cur]) if cur in cash else None,
             "cash_observed_at": min(cash_dates[cur]) if cash_dates[cur] else None,
             "cash_complete": cash_complete,
+            "day": _day_total(day.get(cur)),
             "cash_note": "Efectivo de los reportes disponibles; no refleja movimientos posteriores.",
         }
 
@@ -220,6 +249,7 @@ def build_dashboard(user, account_ids=None) -> dict:
                 if mv is not None and total_mv[row["currency"]]
                 else None,
                 "realized_pnl": _q(row["realized_pnl"]),
+                **_day_fields(row["day"]),
             }
         )
 
@@ -343,8 +373,25 @@ def report_dashboard(user, account_ids=None):
     total_cost = sum(
         (line.quantity * line.average_cost for line in active if line.average_cost is not None), ZERO
     )
+    ids = ticker_ids()
+    by_line, day = day_changes(
+        [
+            {
+                "ticker": line.ticker,
+                "currency": snapshot.cash_currency,
+                "instrument_id": next(iter(found))
+                if len(found := ids.get(line.ticker.upper(), set())) == 1
+                else None,
+                "quantity": line.quantity,
+                "price": price_of(line),
+                "observed_at": observed_of(line),
+                "from_report": line.ticker not in newer,
+            }
+            for line in active
+        ]
+    )
     rows = []
-    for line in active:
+    for line, change in zip(active, by_line, strict=True):
         value = report_value(line)
         cost = line.quantity * line.average_cost if line.average_cost is not None else None
         profit = value - cost if value is not None and cost is not None else None
@@ -375,6 +422,7 @@ def report_dashboard(user, account_ids=None):
                 if value is not None and total_value and prices_complete
                 else None,
                 "realized_pnl": None,
+                **_day_fields(change),
             }
         )
     rows.sort(key=lambda row: Decimal(row["market_value"] or "0"), reverse=True)
@@ -392,6 +440,7 @@ def report_dashboard(user, account_ids=None):
             "cash": _q(reported_cash),
             "cash_observed_at": snapshot.as_of if reported_cash is not None else None,
             "cash_complete": reported_cash is not None,
+            "day": _day_total(day.get(cur)),
         }
     }
     fx = None

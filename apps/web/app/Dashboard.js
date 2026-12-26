@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, fmtAge, fmtAmount, fmtDate, fmtDateTime, fmtGain, fmtMoney, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
+import { api, ApiError, fmtAge, fmtAmount, fmtDate, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
 import { MotionPanel } from "./lib/Motion";
 import Icon from "./lib/Icon";
 import Live from "./lib/Live";
@@ -52,6 +52,23 @@ function MoneyFigures({ results, currency }) {
   );
 }
 
+/** Cuánto movió la última sesión a los títulos que tienes; si falta un cierre no da un total a medias. */
+function DayFigure({ day, currency }) {
+  if (!day) return null;
+  const { missing } = day;
+  const names = missing.length > 3 ? `${missing.slice(0, 3).join(", ")} y ${missing.length - 3} más` : missing.join(", ");
+  return (
+    <Figure
+      label="Cambio del día"
+      value={day.change == null ? "No evaluable" : `${fmtGain(day.change, currency)} ${currency}`}
+      sub={day.change == null
+        ? `Falta un cierre comparable de ${names}.`
+        : `${day.pct != null ? `${fmtSigned(day.pct, "%")} · ` : ""}${fmtDay(day.date)}, frente al cierre del ${fmtDay(day.against)}`}
+      tone={signClass(day.change)}
+    />
+  );
+}
+
 /** Total con efectivo (en MXN si hay tipo de cambio) y, aparte, las cifras que lo componen. */
 function Summary({ data, currency, results }) {
   const t = data.totals_by_currency[currency];
@@ -76,6 +93,7 @@ function Summary({ data, currency, results }) {
         </p>
         {inMxn && <p className="portfolio-total-alt">{fmtMoney(t.total_value, currency)}</p>}
         <dl className="portfolio-result">
+          <DayFigure day={t.day} currency={currency} />
           {results && <MoneyFigures results={results} currency={currency} />}
           <Figure
             label="Ganancia no realizada"

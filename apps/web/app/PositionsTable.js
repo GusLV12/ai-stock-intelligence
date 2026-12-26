@@ -12,6 +12,7 @@ const COLUMNS = [
   { key: "quantity", label: "Títulos", wide: true },
   { key: "average_cost", label: "Costo prom.", wide: true },
   { key: "market_price", label: "Precio", wide: true },
+  { key: "day_change_pct", label: "Día", wide: true },
   { key: "market_value", label: "Valor" },
   { key: "unrealized_pnl", label: "Ganancia" },
   { key: "unrealized_pct", label: "Ganancia %", wide: true },
@@ -85,10 +86,12 @@ export default function PositionsTable({ positions, currency, origin }) {
                     <small className="src">{providerLabel(p.price_provider)} · {fmtAge(p.price_age_hours)}</small>
                   )}
                 </td>
+                <td className={`num col-wide ${signClass(p.day_change_pct)}`}>{fmtSigned(p.day_change_pct, "%")}</td>
                 <td className="num">
                   <Live value={p.market_value} scope={origin}>{fmtAmount(p.market_value, currency)}</Live>
                   <small className="src col-narrow"><span className="nowrap">{fmtQty(p.quantity)}</span> <span className="nowrap">× {fmtAmount(p.market_price, currency)}</span></small>
                   <small className="src col-narrow">costo {fmtAmount(p.average_cost, currency)}</small>
+                  {p.day_change_pct != null && <small className="src col-narrow nowrap">día {fmtSigned(p.day_change_pct, "%")}</small>}
                   {!shared && p.price_provider && (
                     <small className="src col-narrow">{providerLabel(p.price_provider)} · {fmtAge(p.price_age_hours)}</small>
                   )}

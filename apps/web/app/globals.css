@@ -512,6 +512,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .data-table .row-action { text-align: right; padding-block: 4px; }
 .data-table .is-reversed td, .data-table .is-reversed th { color: var(--muted); font-weight: 400; }
 .data-table .is-reversed .figure { text-decoration: line-through; }
+@container (max-width: 300px) { .data-table .sort { padding-inline: 4px; gap: 2px; } .data-table td { padding-inline: 4px; } }
 @container (max-width: 760px) { .data-table td.row-action { padding: 0 4px 0 0; } .data-table .row-action button { min-height: 44px; padding-inline: 8px; } }
 
 .portfolio-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }

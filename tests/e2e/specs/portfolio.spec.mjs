@@ -395,3 +395,36 @@ test("la evolución detalla cada mes frente al S&P 500 y cabe en el celular", as
   await expect(card.getByRole("columnheader", { name: "VOO" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("el portafolio dice cuánto cambió en el día y no da un total a medias", async ({ page }) => {
+  const errors = watchErrors(page);
+  let day = { date: "2026-12-24", against: "2026-12-23", change: "-1234.50", pct: "-1.25", missing: [] };
+  await page.route("**/api/v1/portfolio/dashboard*", async (route) => {
+    const body = await (await route.fetch()).json();
+    body.totals_by_currency.USD.day = day;
+    // Dos filas fijas: el reporte de la base ficticia puede traer una sola emisora.
+    body.positions = [["AAA", "-1234.50", "-1.25"], ["BBB", null, null]].map(([ticker, day_change, day_change_pct]) => ({ ...body.positions[0], ticker, day_change, day_change_pct }));
+    await route.fulfill({ json: body });
+  });
+  await login(page);
+  const summary = page.getByRole("region", { name: "Resumen" });
+  await expect(summary.getByText("Cambio del día")).toBeVisible();
+  await expect(summary.getByText("−$1,234.50 USD")).toBeVisible();
+  await expect(summary.getByText(/1\.25\s?% · 24 dic 2026, frente al cierre del 23 dic 2026/)).toBeVisible();
+  const table = page.getByRole("table", { name: "Posiciones" });
+  await expect(table.getByRole("columnheader", { name: "Día" })).toBeVisible();
+  await table.getByRole("button", { name: "Día" }).click();
+  await expect(table.getByRole("row").nth(1)).toContainText("1.25");
+  await expect(table.getByRole("row").nth(2)).toContainText("—");
+  for (const width of [320, 390, 1280, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    const wrap = page.locator(".data-table .tablewrap").filter({ has: table });
+    expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) { await wrap.screenshot({ path: `${process.env.VER}/dia${width}.png` }); await summary.screenshot({ path: `${process.env.VER}/diares${width}.png` }); }
+  }
+  day = { ...day, change: null, pct: null, missing: ["AAA", "BBB", "CCC", "DDD"] };
+  await page.reload();
+  await expect(summary.getByText("Falta un cierre comparable de AAA, BBB, CCC y 1 más.")).toBeVisible();
+  expect(errors).toEqual([]);
+});
