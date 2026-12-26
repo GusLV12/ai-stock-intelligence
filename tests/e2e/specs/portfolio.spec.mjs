@@ -478,3 +478,39 @@ test("«Qué revisar hoy» junta los avisos, lleva a cada pantalla y no aparece 
   await page.reload();
   await expect(page.getByText("No se pudo comprobar si hay algo que revisar hoy.")).toBeVisible();
 });
+
+test("cada acción se compara con el mismo dinero en el S&P 500 y dice cuándo no se puede", async ({ page }) => {
+  const errors = watchErrors(page);
+  const row = (ticker, held, total, index, versus) => ({
+    ticker, held, realized: held ? "0.00" : total, unrealized: held ? total : "0.00", dividends: "0.00", total, total_pct: "2.00", index, versus,
+    estimated: false, bought: "12345.67", currency: "USD", price_at: "2026-12-24T21:00:00Z",
+  });
+  const usd = {
+    totals: { realized: "-20.00", unrealized: "1234.50", dividends: "0.00", total: "1214.50", bought: "24691.34", total_pct: "4.92", index: "1300.00", versus: "-85.50" },
+    rows: [row("XYZ", true, "1234.50", "1000.00", "234.50"), row("OLD", false, "-20.00", "300.00", "-320.00")],
+    unpriced: [], price_at: "2026-12-24T21:00:00Z", fund: { ticker: "VOO", as_of: "2026-12-24", reason: null },
+  };
+  await page.route("**/api/v1/portfolio/results", (route) => route.fulfill({ json: { by_currency: { USD: usd } } }));
+  await login(page);
+  const card = page.getByRole("region", { name: "Cuánto has ganado con cada acción" });
+  await expect(card.getByText("−$85.50")).toBeVisible();
+  await expect(card.getByText("el mismo dinero en VOO: +$1,300.00")).toBeVisible();
+  await expect(card.getByText(/1 de 2 superan al S&P 500\./)).toBeVisible();
+  await expect(card.getByText(/con cierres al 24 dic 2026 y sus dividendos reinvertidos/)).toBeVisible();
+  await card.getByText("Ver cada emisora (2; tienes 1)").click();
+  for (const width of [320, 390, 768, 1024, 1280, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(card.getByRole("row", { name: /OLD/ }).getByText(/−\$320\.00/).filter({ visible: true })).toHaveCount(1);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `página a ${width} px`).toBeLessThanOrEqual(0);
+    expect(await card.locator(".tablewrap").evaluate((e) => e.scrollWidth - e.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/indice${width}.png` });
+  }
+  usd.fund = { ticker: null, as_of: null, reason: "faltan cierres de VOO desde tu primera compra; ábrelo en Técnico para descargarlos" };
+  usd.totals.index = usd.totals.versus = null;
+  usd.rows = usd.rows.map((r) => ({ ...r, index: null, versus: null }));
+  await page.reload();
+  await expect(card.getByText(/Sin comparación con el S&P 500: faltan cierres de VOO/)).toBeVisible();
+  await expect(card.getByText(/superan al S&P 500/)).toHaveCount(0);
+  await expect(card.getByText("+4.92% de todo lo que compraste")).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -18,8 +18,8 @@ FUNDS = ("VOO", "SPY", "IVV")  # siguen al S&P 500; se usa el primero que cubra 
 ZERO = Decimal(0)
 
 
-def _index(ticker: str, days: list, gap: int) -> list[Decimal] | None:
-    """Cierre ajustado del fondo en cada día (el último anterior si no hubo sesión), de una sola serie."""
+def _index(ticker: str, days: list, gap: int):
+    """(cierre ajustado del fondo en cada día, último día usado) de una sola serie, o None. Sin sesión, el cierre anterior."""
     ids = InstrumentIdentifier.objects.filter(kind="TICKER", value=ticker).values_list("instrument_id")
     series = defaultdict(list)  # no se mezclan proveedores ni tablas: cada descarga ajusta su propia serie
     for model in (TechnicalClose, DailyClose):
@@ -29,7 +29,8 @@ def _index(ticker: str, days: list, gap: int) -> list[Decimal] | None:
             .values_list("provider", "date", "adj_close")
         ):
             series[model, provider].append((day, adjusted))
-    for rows in sorted(series.values(), key=len, reverse=True):
+    # La más reciente; entre las que llegan al mismo día, la más larga.
+    for rows in sorted(series.values(), key=lambda rows: (rows[-1][0], len(rows)), reverse=True):
         dates, out = [d for d, _ in rows], []
         for day in days:
             i = bisect_right(dates, day)
@@ -37,8 +38,16 @@ def _index(ticker: str, days: list, gap: int) -> list[Decimal] | None:
                 break
             out.append(rows[i - 1][1])
         else:
-            return out
+            return out, dates[bisect_right(dates, days[-1]) - 1]
     return None
+
+
+def fund_prices(days: list, gap: int):
+    """(fondo, cierres, último día) del primer fondo que cubra todos los días (en orden), o (None, None, None)."""
+    for ticker in FUNDS:
+        if found := _index(ticker, days, gap):
+            return ticker, *found
+    return None, None, None
 
 
 def compare(days: list, net: dict, values: dict, gap: int) -> dict:
@@ -46,11 +55,8 @@ def compare(days: list, net: dict, values: dict, gap: int) -> dict:
 
     Se aporta el mismo importe y se retira la misma proporción de la cartera, no el mismo importe: si ganaste más
     que el índice, el fondo no habría alcanzado para tus retiros y su valor sería negativo."""
-    for ticker in FUNDS:
-        prices = _index(ticker, days, gap)
-        if prices:
-            break
-    else:
+    ticker, prices, _ = fund_prices(days, gap)
+    if prices is None:
         return {
             "reason": f"Sin comparación con el S&P 500: faltan cierres de {FUNDS[0]} en el periodo. Búscalo y "
             "ábrelo en Técnico para descargar su historial."

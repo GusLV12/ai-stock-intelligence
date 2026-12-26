@@ -15,20 +15,21 @@ from modules.pricing.services import latest_price
 from .api import _positions_for
 from .contributed import contributed, public
 from .models import CashEvent, TaxLot, Transaction
+from .stock_benchmark import index_gains
 
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
 CONFIRMED = Transaction.Status.CONFIRMED
 ESTIMATED = (Transaction.Origin.OPENING, Transaction.Origin.SNAPSHOT)
-PARTS = ("realized", "unrealized", "dividends", "total", "bought")
+PARTS = ("realized", "unrealized", "dividends", "total", "bought", "index", "versus")
 
 
 def _pct(total, bought):
     return None if total is None or not bought else total / bought * 100
 
 
-def _rows(user) -> list[dict]:
-    """Una fila por emisora y moneda, sin redondear y sumando todas las cuentas."""
+def _rows(user, fund: dict) -> list[dict]:
+    """Una fila por emisora y moneda, sin redondear y sumando todas las cuentas. `fund`: de `index_gains`."""
     found = defaultdict(
         lambda: {"quantity": ZERO, "cost": ZERO, "realized": ZERO, "dividends": ZERO, "bought": ZERO}
     )
@@ -57,6 +58,8 @@ def _rows(user) -> list[dict]:
         held = row["quantity"] > 0
         price = latest_price(instruments[pk]) if held else None
         unrealized = ZERO if not held else row["quantity"] * price.price - row["cost"] if price else None
+        total = None if unrealized is None else row["realized"] + unrealized + row["dividends"]
+        index = fund["gains"].get(pk) if currency == "USD" else None
         out.append(
             row
             | {
@@ -66,7 +69,9 @@ def _rows(user) -> list[dict]:
                 "held": held,
                 "price_at": price.observed_at if price else None,
                 "unrealized": unrealized,
-                "total": None if unrealized is None else row["realized"] + unrealized + row["dividends"],
+                "total": total,
+                "index": index,
+                "versus": None if total is None or index is None else total - index,
                 "estimated": pk in estimated,
             }
         )
@@ -84,9 +89,9 @@ def _issuer(row: dict) -> dict:
 
 
 def stock_results(user) -> dict:
-    """{moneda: {totals, rows, unpriced, price_at, money}}, de mayor a menor ganancia."""
-    by_currency = defaultdict(list)
-    for row in _rows(user):
+    """{moneda: {totals, rows, unpriced, price_at, money, fund}}, de mayor a menor ganancia."""
+    by_currency, fund = defaultdict(list), index_gains(user)
+    for row in _rows(user, fund):
         by_currency[row["currency"]].append(row)
     out, money = {}, contributed(user)
     for currency, rows in by_currency.items():
@@ -102,13 +107,16 @@ def stock_results(user) -> dict:
             "unpriced": [r["ticker"] for r in rows if r["total"] is None],
             "price_at": min((r["price_at"] for r in rows if r["price_at"]), default=None),
             "money": public(money.get(currency), totals["total"]),
+            "fund": {k: fund[k] for k in ("ticker", "as_of", "reason")} if currency == "USD" else None,
         }
     return out
 
 
 def issuer_result(user, instrument) -> dict | None:
     """El resultado de una emisora, para su ficha."""
-    return next((_issuer(r) for r in _rows(user) if r["instrument"] == instrument.id), None)
+    fund = index_gains(user)
+    found = next((_issuer(r) for r in _rows(user, fund) if r["instrument"] == instrument.id), None)
+    return found and found | {"fund": fund["ticker"], "fund_at": fund["as_of"]}
 
 
 class StockResultsView(APIView):

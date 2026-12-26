@@ -137,6 +137,7 @@ export default function Ficha({ ticker }) {
         <div><dt>En ventas</dt><dd>{fmtGain(d.result.realized, d.result.currency)}</dd></div>
         {d.result.held && <div><dt>Sin vender</dt><dd>{fmtGain(d.result.unrealized, d.result.currency)}</dd></div>}
         <div><dt>Dividendos netos</dt><dd>{fmtGain(d.result.dividends, d.result.currency)}</dd></div>
+        {d.result.versus != null && <div><dt>Frente al S&P 500</dt><dd className={signClass(d.result.versus)}>{fmtGain(d.result.versus, d.result.currency)} (el mismo dinero en {d.result.fund}: {fmtGain(d.result.index, d.result.currency)})</dd></div>}
         <div><dt>Todo lo que compraste</dt><dd>{fmtAmount(d.result.bought, d.result.currency)}</dd></div>
       </dl>
       <p className="muted small">Según tu libro contable, con comisiones; el porcentaje es sobre todo lo que compraste. No es tu ganancia fiscal.{d.result.total == null && " Sin precio guardado no hay total."}{d.result.estimated && " Incluye compras o ventas estimadas."}</p>

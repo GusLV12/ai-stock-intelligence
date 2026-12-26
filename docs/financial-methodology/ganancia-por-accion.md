@@ -11,6 +11,20 @@ Suma, por emisora y desde el primer movimiento del libro, lo ganado en ventas, l
 Comprobación: ganancia total = ventas netas + valor de hoy + dividendos netos − todo lo comprado. Una prueba lo verifica con operaciones
 al azar, con splits incluidos.
 
+## Frente al S&P 500
+
+Responde a «¿me habría ido mejor con ese dinero en el índice?», acción por acción. Código: `portfolio/stock_benchmark.py`.
+
+* **Método**: el costo de cada compra (con comisión) entra a VOO ese día y sale el día en que se vendió esa parte, por lotes FIFO. Lo que no
+  se ha vendido sigue en el fondo hasta su último cierre guardado. Diferencia = tu ganancia total menos la del fondo.
+* **Suma**: como va por lotes, las emisoras suman lo mismo que el total.
+* **Medida**: cierre ajustado de VOO (o SPY, o IVV), que reinvierte sus dividendos antes de impuestos y no paga comisión. Los tuyos cuentan
+  netos y sin reinvertir: la comparación favorece un poco al fondo. Por eso haber tenido el propio VOO da una diferencia pequeña, no cero.
+* **Otra cifra parecida**: «Evolución de tus acciones» compara la cartera entera con otro método (retiros en proporción a la cartera) y
+  termina en el último día documentado, así que su diferencia no es la misma.
+* **No evaluable** si faltan cierres del fondo desde tu primera compra, si hay un saldo de apertura (no se sabe cuándo se compró) o si falta el
+  precio de la acción. Solo se comparan compras en dólares.
+
 ## Cuánto dinero has metido
 
 Arriba, en el resumen de Portafolio, junto a la ganancia total. Código: `portfolio/contributed.py`.

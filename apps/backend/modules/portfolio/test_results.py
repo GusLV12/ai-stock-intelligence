@@ -91,7 +91,7 @@ def test_ventas_posicion_y_dividendos_con_un_ejemplo_a_mano(ctx):
     )  # fmt: skip
     assert usd["totals"] == {
         "realized": "57.60", "unrealized": "-60.60", "dividends": "4.50", "total": "1.50", "bought": "1101.00",
-        "total_pct": "0.14",
+        "total_pct": "0.14", "index": None, "versus": None,
     }  # fmt: skip
 
 

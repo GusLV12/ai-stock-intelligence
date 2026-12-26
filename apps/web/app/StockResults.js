@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, fmtAmount, fmtDateTime, fmtGain, fmtSigned, signClass } from "./lib/api";
+import { api, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtSigned, signClass } from "./lib/api";
 import Value from "./lib/Value";
 
 function Figure({ label, value, sub, currency }) {
@@ -30,12 +30,14 @@ export default function StockResults({ currency, results: { data, error } }) {
   if (error && !data) return <p className="notice warn" role="status">No se pudo cargar la ganancia por acción: {error}</p>;
   const found = data?.[currency];
   if (!found) return null;
-  const { totals: t, rows, unpriced } = found;
+  const { totals: t, rows, unpriced, fund } = found;
   const estimated = rows.filter((r) => r.estimated).map((r) => r.ticker);
   const priced = rows.filter((r) => r.total != null);
   const best = priced[0];
   const worst = priced.at(-1);
   const held = rows.filter((r) => r.held).length;
+  const compared = rows.filter((r) => r.versus != null);
+  const ahead = compared.filter((r) => Number(r.versus) > 0).length;
   return (
     <section className="card stock-results" aria-labelledby="stock-results-title">
       <div>
@@ -49,15 +51,17 @@ export default function StockResults({ currency, results: { data, error } }) {
         <Figure label="En ventas" value={t.realized} currency={currency} />
         <Figure label="Sin vender" value={t.unrealized} currency={currency} />
         <Figure label="Dividendos netos" value={t.dividends} currency={currency} />
+        {fund?.ticker && <Figure label="Frente al S&P 500" value={t.versus} currency={currency} sub={t.versus == null ? "falta algún dato" : `el mismo dinero en ${fund.ticker}: ${fmtGain(t.index, currency)}`} />}
       </dl>
       {priced.length > 1 && <p>
         La mejor: <b>{best.ticker}</b> ({fmtGain(best.total, currency)}). La peor: <b>{worst.ticker}</b> ({fmtGain(worst.total, currency)}).
+        {compared.length > 0 && ` ${ahead} de ${compared.length} superan al S&P 500.`}
       </p>}
       <details>
         <summary>Ver cada emisora ({rows.length}; tienes {held})</summary>
         <div className="data-table"><div className="tablewrap"><table>
           <caption className="sr">Ganancia por emisora, de mayor a menor</caption>
-          <thead><tr><th scope="col">Emisora</th><th scope="col" className="num col-wide">Compraste</th><th scope="col" className="num col-wide">En ventas</th><th scope="col" className="num col-wide">Sin vender</th><th scope="col" className="num col-wide">Dividendos</th><th scope="col" className="num">Total</th><th scope="col" className="num">Total %</th></tr></thead>
+          <thead><tr><th scope="col">Emisora</th><th scope="col" className="num col-wide">Compraste</th><th scope="col" className="num col-wide">En ventas</th><th scope="col" className="num col-wide">Sin vender</th><th scope="col" className="num col-wide">Dividendos</th><th scope="col" className="num">Total</th><th scope="col" className="num">Total %</th>{fund?.ticker && <th scope="col" className="num col-wide">Frente a {fund.ticker}</th>}</tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.ticker}>
               <th scope="row"><Link href={`/accion/${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link>{!r.held && <small className="src">Vendida</small>}{r.estimated && <small className="src">Estimada</small>}</th>
@@ -67,11 +71,13 @@ export default function StockResults({ currency, results: { data, error } }) {
               <td className="num col-wide">{fmtGain(r.dividends, currency)}</td>
               <td className={`num ${signClass(r.total)}`}>
                 <Value>{fmtGain(r.total, currency)}</Value>
-                {Number(r.realized) !== 0 && <small className="src col-narrow">ventas {fmtGain(r.realized, currency)}</small>}
-                {r.held && <small className="src col-narrow">sin vender {fmtGain(r.unrealized, currency)}</small>}
-                {Number(r.dividends) !== 0 && <small className="src col-narrow">dividendos {fmtGain(r.dividends, currency)}</small>}
+                {Number(r.realized) !== 0 && <small className="src col-narrow">ventas <span className="nowrap">{fmtGain(r.realized, currency)}</span></small>}
+                {r.held && <small className="src col-narrow">sin vender <span className="nowrap">{fmtGain(r.unrealized, currency)}</span></small>}
+                {Number(r.dividends) !== 0 && <small className="src col-narrow">dividendos <span className="nowrap">{fmtGain(r.dividends, currency)}</span></small>}
+                {r.versus != null && <small className="src col-narrow">frente a {fund.ticker} <span className="nowrap">{fmtGain(r.versus, currency)}</span></small>}
               </td>
               <td className={`num ${signClass(r.total_pct)}`}>{fmtSigned(r.total_pct, "%")}</td>
+              {fund?.ticker && <td className={`num col-wide ${signClass(r.versus)}`}>{fmtGain(r.versus, currency)}</td>}
             </tr>
           ))}</tbody>
         </table></div></div>
@@ -81,6 +87,8 @@ export default function StockResults({ currency, results: { data, error } }) {
         {estimated.length > 0 && `Con compras o ventas estimadas: ${estimated.join(", ")}. `}
         {found.price_at && `Precio más antiguo: ${fmtDateTime(found.price_at)} · `}
         El porcentaje es sobre todas tus compras, aunque hayas vuelto a invertir el dinero de una venta.
+        {fund?.ticker && ` Frente a ${fund.ticker}: cada compra se repite en ese fondo el mismo día y sale cuando vendiste, con cierres al ${fmtDay(fund.as_of)} y sus dividendos reinvertidos. Describe el pasado; no dice qué conviene.`}
+        {fund?.reason && ` Sin comparación con el S&P 500: ${fund.reason}.`}
       </p>
     </section>
   );
