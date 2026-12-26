@@ -24,6 +24,8 @@ class PortfolioPolicy(models.Model):
         default=dict, blank=True
     )  # {"AAA": 20, "BBB": 15}; el resto queda en efectivo
     horizon_years = models.PositiveSmallIntegerField(null=True, blank=True)
+    review_months = models.PositiveSmallIntegerField(null=True, blank=True)  # cada cuánto revisarla
+    restrictions = models.TextField(blank=True, default="")  # en palabras del usuario; no se evalúan
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -39,6 +41,7 @@ class PortfolioPolicy(models.Model):
             "min_cash_pct": self.min_cash_pct, "target_weights": self.target_weights or {},
             "horizon_years": self.horizon_years, "max_drawdown_pct": self.max_drawdown_pct,
             "max_industry_pct": self.max_industry_pct,
+            "review_months": self.review_months, "restrictions": self.restrictions,
         }  # fmt: skip
 
 

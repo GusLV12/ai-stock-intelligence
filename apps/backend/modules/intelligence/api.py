@@ -14,6 +14,16 @@ from .models import PortfolioPolicy, active_policy
 
 CLASSES = {"STOCK", "ADR", "ETF", "CRYPTO", "CASH"}
 MAX_TARGETS = 100
+MAX_RESTRICTIONS = 500
+
+
+def _whole(value, field, top):
+    if value is None or value == "":
+        return None
+    text = str(value)
+    if not (text.isascii() and text.isdigit() and 1 <= int(text) <= top):
+        raise serializers.ValidationError({field: f"Entero de 1 a {top}."})
+    return int(text)
 
 
 def _pct(value, field, allow_none=True):
@@ -72,9 +82,9 @@ class PoliciesView(APIView):
         targets = _pct_map(data.get("target_weights"), "target_weights")
         if sum(targets.values()) > 100.0001:
             raise serializers.ValidationError({"target_weights": "Los objetivos suman más de 100%."})
-        horizon = data.get("horizon_years")
-        if horizon not in (None, "") and not (str(horizon).isdigit() and 1 <= int(horizon) <= 60):
-            raise serializers.ValidationError({"horizon_years": "Entero de 1 a 60."})
+        restrictions = str(data.get("restrictions") or "").strip()
+        if len(restrictions) > MAX_RESTRICTIONS:
+            raise serializers.ValidationError({"restrictions": f"Máximo {MAX_RESTRICTIONS} caracteres."})
         p = PortfolioPolicy.objects.create(
             user=request.user, name=str(data.get("name") or "Política")[:100], objective=objective,
             max_position_pct=_pct(data.get("max_position_pct"), "max_position_pct"),
@@ -82,7 +92,8 @@ class PoliciesView(APIView):
             max_industry_pct=_pct(data.get("max_industry_pct"), "max_industry_pct"),
             min_cash_pct=_pct(data.get("min_cash_pct"), "min_cash_pct"),
             max_drawdown_pct=_pct(data.get("max_drawdown_pct"), "max_drawdown_pct"),
-            target_weights=targets, horizon_years=int(horizon) if horizon not in (None, "") else None,
+            target_weights=targets, horizon_years=_whole(data.get("horizon_years"), "horizon_years", 60),
+            review_months=_whole(data.get("review_months"), "review_months", 24), restrictions=restrictions,
         )  # fmt: skip
         return Response(
             plain({**_policy_dict(p), "created_at": p.created_at}), status=status.HTTP_201_CREATED

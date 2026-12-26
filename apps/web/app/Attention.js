@@ -18,6 +18,10 @@ const NOTICES = {
     title: i.type === "min_cash" ? "Efectivo por debajo de tu mínimo" : `${ASSET_CLASSES[i.subject] ?? i.subject}: arriba de tu máximo`,
     text: `Es el ${pct(i.weight_pct)} de tu portafolio; tu límite es ${pct(i.limit_pct)}.`, href: "/inteligencia", link: "Ver en Inteligencia",
   }),
+  policy_review: (i) => ({
+    title: "Toca revisar tu política de inversión",
+    text: `La guardaste el ${fmtDay(i.since)} y pediste revisarla cada ${plural(i.months, "mes", "meses")}. Si sigue igual, guárdala otra vez.`, href: "/inteligencia", link: "Ver en Inteligencia",
+  }),
   move: (i) => ({
     title: `${i.ticker} ${Number(i.pct) > 0 ? "subió" : "bajó"} ${pct(String(i.pct).replace("-", ""))}`,
     text: `En su sesión del ${fmtDay(i.date)}: ${fmtGain(i.change, i.currency)} ${i.currency} en lo que tienes.`, href: `/accion/${encodeURIComponent(i.ticker)}`, link: `Ver ${i.ticker}`,

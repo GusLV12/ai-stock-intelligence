@@ -109,12 +109,14 @@ function Exposure() {
     if (num(f.get("min_cash_pct"))) body.min_cash_pct = num(f.get("min_cash_pct"));
     if (num(f.get("max_industry_pct"))) body.max_industry_pct = num(f.get("max_industry_pct"));
     if (num(f.get("max_drawdown_pct"))) body.max_drawdown_pct = num(f.get("max_drawdown_pct"));
+    for (const key of ["horizon_years", "review_months"]) if (num(f.get(key))) body[key] = num(f.get(key));
+    body.restrictions = f.get("restrictions");
     let cls;
     try { cls = parsePairs(f.get("max_class_pct")); }
     catch (err) { setSaved(err.message); return; }
     if (Object.keys(cls).length) body.max_class_pct = cls;
     const current = state.data.policy; // lo que no está en el formulario se conserva
-    if (current) Object.assign(body, { target_weights: current.target_weights, horizon_years: current.horizon_years });
+    if (current) Object.assign(body, { target_weights: current.target_weights });
     try {
       await api("/api/v1/portfolio/policies", { method: "POST", body });
       setSaved("Política guardada.");
@@ -165,7 +167,7 @@ function Exposure() {
 
       <section className="card intel-policy-guide" aria-labelledby="intel-policy-guide-title">
         <h2 id="intel-policy-guide-title">¿Para qué sirve la política?</h2>
-        <p>Define límites de referencia para revisar la concentración de tu cartera. El análisis avisa si una posición, un sector o una clase supera su máximo, o si el efectivo queda por debajo del mínimo indicado. La caída máxima tolerable se compara en «Riesgo histórico».</p>
+        <p>Define límites de referencia para revisar la concentración de tu cartera. El análisis avisa si una posición, un sector o una clase supera su máximo, o si el efectivo queda por debajo del mínimo indicado. La caída máxima tolerable se compara en «Riesgo histórico». Si pones cada cuánto revisarla, te lo recuerda en «Qué revisar hoy»; el horizonte y las restricciones son notas tuyas, la app no los evalúa.</p>
         <p>Los porcentajes que dejes vacíos no establecen un límite. Los valores de ejemplo en gris no se guardan como datos. El formulario trae los límites que tienes hoy: cambia solo lo que quieras. Cada guardado crea una versión nueva; no compra, vende ni modifica tus posiciones.</p>
         <p className="muted small">Para máximos por clase escribe pares como <strong>CRYPTO:10, ETF:30</strong>. Clases admitidas: STOCK (acciones), ADR, ETF, CRYPTO (cripto) y CASH (efectivo). Los límites por clase no son objetivos de rebalanceo.</p>
       </section>
@@ -180,6 +182,9 @@ function Exposure() {
           <label className="field"><span>Efectivo mínimo (%)</span><input name="min_cash_pct" placeholder="5" defaultValue={limit("min_cash_pct")} /></label>
           <label className="field"><span>Caída máxima tolerable (%)</span><input name="max_drawdown_pct" placeholder="20" defaultValue={limit("max_drawdown_pct")} /></label>
           <label className="field"><span>Máximo por clase</span><input name="max_class_pct" placeholder="CRYPTO:10, ETF:30" defaultValue={Object.entries(policy?.max_class_pct ?? {}).map(([k, v]) => `${k}:${Number(v)}`).join(", ")} /></label>
+          <label className="field"><span>Horizonte (años)</span><input name="horizon_years" inputMode="numeric" placeholder="10" defaultValue={limit("horizon_years")} /></label>
+          <label className="field"><span>Revisarla cada (meses)</span><input name="review_months" inputMode="numeric" placeholder="6" defaultValue={limit("review_months")} /></label>
+          <label className="field"><span>Restricciones personales</span><textarea name="restrictions" rows={2} maxLength={500} placeholder="Lo que no quieres tener, en tus palabras" defaultValue={policy?.restrictions ?? ""} /></label>
         </fieldset>
         <div className="row-actions"><button type="submit">Guardar política</button>{saved && <span role="status">{saved}</span>}</div>
       </form>

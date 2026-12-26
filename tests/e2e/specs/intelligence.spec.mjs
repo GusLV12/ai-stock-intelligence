@@ -34,6 +34,18 @@ test("guía, exposición y secciones con teclado y movimiento reducido", async (
   await expect(page.getByRole("button", { name: "Guardar tesis" })).toBeVisible();
 });
 
+test("la política guarda horizonte, revisión y restricciones", async ({ page }) => {
+  await page.route("**/api/v1/portfolio/policies", (route) => route.fulfill({ status: 201, json: {} })); // no deja una política en la base compartida
+  await page.goto("/inteligencia");
+  await page.getByLabel("Horizonte (años)").fill("10");
+  await page.getByLabel("Revisarla cada (meses)").fill("6");
+  await page.getByLabel("Restricciones personales").fill("Sin tabacaleras");
+  const sent = page.waitForRequest((r) => r.url().endsWith("/portfolio/policies") && r.method() === "POST");
+  await page.getByRole("button", { name: "Guardar política" }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ horizon_years: "10", review_months: "6", restrictions: "Sin tabacaleras" });
+  await expect(page.getByText("Política guardada.")).toBeVisible();
+});
+
 test("repartir una aportación entre lo que ya se tiene", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/inteligencia");

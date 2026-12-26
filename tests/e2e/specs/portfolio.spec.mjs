@@ -452,6 +452,7 @@ test("«Qué revisar hoy» junta los avisos, lleva a cada pantalla y no aparece 
     { kind: "alert", id: 1, title: "AAA en 101", text: "Está sobre tu alerta de 90. Precio de hace 2 h (YAHOO_UNOFFICIAL).", triggered_at: null },
     { kind: "policy", type: "industry", subject: "Semiconductores", weight_pct: "35.4", limit_pct: "30" },
     { kind: "policy", type: "min_cash", subject: "CASH", weight_pct: "0", limit_pct: "5" },
+    { kind: "policy_review", since: "2026-01-10", months: 6 },
     { kind: "move", ticker: "BBB", pct: "-7.25", change: "-70.5", currency: "USD", date: "2026-06-10" },
     { kind: "difference", account: 1, as_of: "2026-06-09T18:00:00Z", rows: ["AAA", "BBB", "CCC", "DDD"].map((ticker, i) => ({ ticker, quantity_diff: i ? "-1.5" : "0.25" })) },
     { kind: "dividend_tax", month: "2026-05-01", due: "2026-06-17", tax_mxn: null },
@@ -460,9 +461,10 @@ test("«Qué revisar hoy» junta los avisos, lleva a cada pantalla y no aparece 
   await page.route("**/api/v1/portfolio/attention", (route) => route.fulfill(reply));
   await page.goto("/");
   const section = page.getByRole("region", { name: "Qué revisar hoy" });
-  await expect(section.getByRole("listitem")).toHaveCount(7);
+  await expect(section.getByRole("listitem")).toHaveCount(8);
   for (const text of [
     "AAA en 101", "Semiconductores: arriba de tu máximo", "Es el 35.4 % de tu portafolio; tu límite es 30 %.", "Efectivo por debajo de tu mínimo",
+    "La guardaste el 10 ene 2026 y pediste revisarla cada 6 meses. Si sigue igual, guárdala otra vez.",
     "En su sesión del 10 jun 2026: −$70.50 USD en lo que tienes.", "AAA (0.25 más en el reporte), BBB (1.5 menos en el reporte), CCC (1.5 menos en el reporte) y 1 más",
     "Por lo cobrado en mayo de 2026: falta un tipo de cambio para calcularlo.", "$300.00 MXN de pérdidas sin vender en 1 emisora.",
   ]) await expect(section.getByText(text)).toBeVisible();

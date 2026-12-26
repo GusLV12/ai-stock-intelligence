@@ -170,3 +170,18 @@ def test_api_con_sesion_y_solo_lo_propio(account):
     assert client.get("/api/v1/portfolio/attention").json()["items"] == []
     client.force_authenticate(account.owner)
     assert [i["kind"] for i in client.get("/api/v1/portfolio/attention").json()["items"]][:1] == ["alert"]
+
+
+def test_avisa_al_cumplirse_el_plazo_para_revisar_la_politica(account):
+    policy = PortfolioPolicy.objects.create(user=account.owner, name="P", review_months=3)
+
+    def at(day):
+        PortfolioPolicy.objects.filter(pk=policy.pk).update(created_at=day)
+        return [i for i in attention(account.owner, NOW)["items"] if i["kind"] == "policy_review"]
+
+    assert at(datetime(2026, 3, 11, 18, tzinfo=UTC)) == []  # faltan un día
+    assert at(datetime(2026, 3, 10, 18, tzinfo=UTC)) == [
+        {"kind": "policy_review", "since": date(2026, 3, 10), "months": 3}
+    ]
+    PortfolioPolicy.objects.create(user=account.owner, name="P2")  # otra versión, sin plazo
+    assert at(datetime(2026, 1, 1, tzinfo=UTC)) == []

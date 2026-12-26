@@ -3,6 +3,7 @@ proveedores, y no dice qué comprar o vender.
 
 * alertas de precio o señal cumplidas en los últimos 7 días, o que se cumplen con lo guardado;
 * límites superados de la política de inversión;
+* la política, si ya pasó el plazo que el usuario puso para revisarla;
 * emisoras que cambiaron 5 % o más en su última sesión;
 * títulos que no coinciden entre el último reporte de GBM y el libro, si el libro no tiene movimientos posteriores;
 * el 10 % de los dividendos extranjeros que vence en los próximos 10 días;
@@ -29,6 +30,8 @@ from modules.technical.models import PriceAlert
 from modules.valuations.fair_value import plain
 
 from .api import policy_exposure
+from .models import active_policy
+from .performance import _months_before
 
 ALERT_DAYS = 7
 MOVE_PCT = Decimal(5)
@@ -59,6 +62,17 @@ def _breaches(user) -> list[dict]:
         {"kind": "policy", **{k: b[k] for k in ("type", "subject", "weight_pct", "limit_pct")}}
         for b in result.get("breaches", [])
     ]
+
+
+def _policy_review(user, today) -> list[dict]:
+    """Guardar otra versión de la política cuenta como haberla revisado."""
+    policy = active_policy(user)
+    if policy is None or not policy.review_months:
+        return []
+    since = policy.created_at.astimezone(MX).date()
+    if _months_before(today, policy.review_months) < since:
+        return []
+    return [{"kind": "policy_review", "since": since, "months": policy.review_months}]
 
 
 def _moves(user, today) -> list[dict]:
@@ -144,6 +158,7 @@ def attention(user, now=None) -> dict:
         "items": [
             *_alerts(user, now),
             *_breaches(user),
+            *_policy_review(user, today),
             *_moves(user, today),
             *_differences(user),
             *_dividend_tax(user, today),
