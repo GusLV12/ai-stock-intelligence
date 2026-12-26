@@ -34,6 +34,25 @@ test("guía, exposición y secciones con teclado y movimiento reducido", async (
   await expect(page.getByRole("button", { name: "Guardar tesis" })).toBeVisible();
 });
 
+test("perfil de la cartera por país, tamaño, valor, crecimiento e impulso", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/inteligencia");
+  await page.getByRole("tab", { name: "Perfil" }).click();
+  await expect(page.getByRole("heading", { name: "Perfil de tu cartera" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Por país" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Por tamaño" })).toBeVisible();
+  const table = page.getByRole("table", { name: "Valor, crecimiento e impulso de cada empresa" });
+  await expect(table.getByRole("row").filter({ hasText: "AAA" })).toContainText("+20.0%"); // 1,000 → 1,200 de ingresos
+  await expect(page.getByText("no predice lo que harán").or(page.getByText("solo cubre el")).first()).toBeVisible();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    for (const box of await page.locator(".intel-panel .tablewrap").all()) expect(await box.evaluate((e) => e.scrollWidth - e.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await page.locator(".intel-panel").screenshot({ path: `${process.env.VER}/perfil${width}.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
 test("la política guarda horizonte, revisión y restricciones", async ({ page }) => {
   await page.route("**/api/v1/portfolio/policies", (route) => route.fulfill({ status: 201, json: {} })); // no deja una política en la base compartida
   await page.goto("/inteligencia");

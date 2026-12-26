@@ -8,7 +8,8 @@ import "./inteligencia.css";
 import Loading from "../lib/Loading";
 import Contribution from "./Contribution";
 import FundComposition from "./FundComposition";
-import { ASSET_CLASSES, Notes, pct, Provenance, Stat, usd, useGuard } from "./shared";
+import Profile from "./Profile";
+import { ASSET_CLASSES, Notes, pct, Provenance, Stat, usd, useGuard, WeightTable } from "./shared";
 import TradeImpact from "./TradeImpact";
 
 const TABS = [
@@ -17,6 +18,7 @@ const TABS = [
   ["shocks", "Escenarios"],
   ["trade", "Simular operación"],
   ["risk", "Riesgo histórico"],
+  ["profile", "Perfil"],
   ["theses", "Tesis"],
 ];
 
@@ -26,9 +28,9 @@ const GUIDE = [
   ["Escenarios", "Impacto de cambios hipotéticos en la cartera."],
   ["Simular operación", "Qué cambia en tu cartera si compras o vendes."],
   ["Riesgo histórico", "Volatilidad, caídas y correlaciones históricas."],
+  ["Perfil", "País, tamaño, valor, crecimiento e impulso de tus empresas."],
   ["Tesis", "Ideas de inversión, riesgos y seguimientos."],
 ];
-const CHART_COLORS = [1, 2, 3, 4, 5, 6, 7].map((n) => `var(--cat-${n})`).concat("var(--cat-rest)");
 const THESIS_STATUS = { OPEN: "Abierta", CONFIRMED: "Confirmada", INVALIDATED: "Invalidada", CLOSED: "Cerrada" };
 const STRATEGIES = { long_term: "Largo plazo", swing: "Swing", day_trading: "Day trading" };
 // Se decide por la clase y no por el símbolo: existe una emisora que cotiza como CASH.
@@ -54,32 +56,6 @@ function parsePairs(value) {
     parsed[key] = amount;
   }
   return parsed;
-}
-
-function WeightTable({ title, column, groups, chart = false, note, compact = false, labels = {} }) {
-  const entries = Object.entries(groups);
-  const color = (i) => CHART_COLORS[Math.min(i, CHART_COLORS.length - 1)];
-  const parts = entries.filter(([, v]) => Number(v.weight) > 0);
-  return (
-    <section className="intel-weight card">
-      <h3>{title}</h3>
-      {note && <p className="muted small">{note}</p>}
-      {chart && parts.length > 1 && <div className="alloc-bar" aria-hidden="true">
-        {entries.map(([k, v], i) => Number(v.weight) > 0 && <span key={k} style={{ flexGrow: Number(v.weight), background: color(i) }} />)}
-      </div>}
-    <div className={`tablewrap${compact ? " intel-issuer-table" : ""}`} tabIndex={compact ? 0 : undefined} role={compact ? "region" : undefined} aria-label={compact ? "Tabla de emisoras con desplazamiento" : undefined}>
-      <table>
-        <caption className="sr">{title}</caption>
-        <thead><tr><th scope="col">{column}</th><th scope="col" className="num">Valor</th><th scope="col" className="num">Peso</th></tr></thead>
-        <tbody>
-          {entries.map(([k, v], i) => (
-            <tr key={k}><th scope="row">{chart && <span className="intel-swatch" aria-hidden="true" style={{ backgroundColor: color(i) }} />}{labels[k] ?? k}{v.tickers && k !== "CASH" && <small className="src">{v.tickers.join(", ")}</small>}</th><td className="num">{usd(v.value)}</td><td className="num">{pct(v.weight)}</td></tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-    </section>
-  );
 }
 
 /* ------------------------------ Exposición ------------------------------ */
@@ -572,7 +548,7 @@ function Theses() {
   );
 }
 
-const PANELS = { exposure: Exposure, rebalance: Rebalance, shocks: Shocks, trade: TradeImpact, risk: Risk, theses: Theses };
+const PANELS = { exposure: Exposure, rebalance: Rebalance, shocks: Shocks, trade: TradeImpact, risk: Risk, profile: Profile, theses: Theses };
 
 export default function Inteligencia() {
   const [tab, setTab] = useState("exposure");
@@ -590,13 +566,13 @@ export default function Inteligencia() {
       <header className="top">
         <div>
           <h1>Inteligencia de portafolio</h1>
-          <p className="muted">Exposición, rebalanceo, escenarios, simulación de operaciones, riesgo histórico y diario de tesis. No es asesoría de inversión.</p>
+          <p className="muted">Exposición, rebalanceo, escenarios, simulación de operaciones, riesgo histórico, perfil y diario de tesis. No es asesoría de inversión.</p>
         </div>
         <nav className="actions" aria-label="Principal"><Link className="btn ghost" href="/">Portafolio</Link></nav>
       </header>
       <section className="card intel-guide" aria-labelledby="intel-guide-title">
         <h2 id="intel-guide-title">¿Para qué sirve esta vista?</h2>
-        <p>Explora la composición de tu cartera y analiza alternativas con seis herramientas.</p>
+        <p>Explora la composición de tu cartera y analiza alternativas con siete herramientas.</p>
         <dl>{GUIDE.map(([title, description]) => <div key={title}><dt>{title}</dt><dd>{description}</dd></div>)}</dl>
         <p className="intel-disclaimer">Investigación personal · No es asesoría de inversión. Los escenarios son hipotéticos, no predicciones; el rebalanceo no ejecuta operaciones.</p>
       </section>

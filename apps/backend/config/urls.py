@@ -48,6 +48,7 @@ from modules.intelligence.contribution_api import ContributionPreviewView
 from modules.intelligence.fund_api import FundCompositionView
 from modules.intelligence.goal_api import GoalView
 from modules.intelligence.price_range import PriceRangeView
+from modules.intelligence.profile import ProfileView
 from modules.intelligence.rebalance_api import RebalancePreviewView
 from modules.intelligence.risk_api import RiskView
 from modules.intelligence.sheet_api import SheetView
@@ -227,6 +228,7 @@ urlpatterns = [
     path("api/v1/technical/chart-events", ChartEventsView.as_view(), name="technical-chart-events"),
     path("api/v1/technical/drawings/<int:pk>", DrawingDetailView.as_view(), name="technical-drawing"),
     path("api/v1/technical/trade-plan", TradePlanView.as_view(), name="technical-trade-plan"),
+    path("api/v1/portfolio/profile", ProfileView.as_view(), name="portfolio-profile"),
     path("api/v1/portfolio/exposure", ExposureView.as_view(), name="exposure"),
     path("api/v1/portfolio/fund-compositions", FundCompositionView.as_view(), name="fund-compositions"),
     path("api/v1/research/sheet", SheetView.as_view(), name="sheet"),

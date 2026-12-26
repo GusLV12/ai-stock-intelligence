@@ -39,6 +39,16 @@ PEER_GROUPS = {
 }
 
 
+# País de la sede principal. Las demás de `PEER_GROUPS` y estas otras son de Estados Unidos.
+ABROAD = {
+    "ASML": "Países Bajos", "MELI": "Uruguay", "NU": "Brasil", "SAP": "Alemania", "SONY": "Japón",
+    "SPOT": "Suecia", "TSM": "Taiwán",
+}  # fmt: skip
+OTHER_US = frozenset({
+    "BA", "BRK-B", "CAT", "COP", "CRWD", "CSCO", "CVX", "DE", "GE", "HON", "IONQ",
+    "LMT", "MMM", "MP", "NKE", "T", "TMUS", "TSLA", "UPS", "VZ", "XOM",
+})  # fmt: skip
+
 METALS, OTHER_FUNDS, UNGROUPED = "Oro y plata", "Otros fondos", "Sin clasificar"
 
 
@@ -55,6 +65,14 @@ def industry_of(ticker: str, asset_class: str) -> str:
     if asset_class == "ETF":
         return OTHER_FUNDS
     return peers_of(symbol)[0] or UNGROUPED
+
+
+def country_of(ticker: str) -> str | None:
+    """País de la sede; None si la app no lo tiene registrado."""
+    symbol = ticker.strip().upper()
+    if symbol in ABROAD:
+        return ABROAD[symbol]
+    return "Estados Unidos" if symbol in OTHER_US or peers_of(symbol)[0] else None
 
 
 def peers_of(ticker: str) -> tuple[str | None, tuple[str, ...]]:

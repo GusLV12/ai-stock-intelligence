@@ -31,6 +31,34 @@ export function Stat({ label, value, sub }) {
   );
 }
 
+const CHART_COLORS = [1, 2, 3, 4, 5, 6, 7].map((n) => `var(--cat-${n})`).concat("var(--cat-rest)");
+
+export function WeightTable({ title, column, groups, chart = false, note, compact = false, labels = {} }) {
+  const entries = Object.entries(groups);
+  const color = (i) => CHART_COLORS[Math.min(i, CHART_COLORS.length - 1)];
+  const parts = entries.filter(([, v]) => Number(v.weight) > 0);
+  return (
+    <section className="intel-weight card">
+      <h3>{title}</h3>
+      {note && <p className="muted small">{note}</p>}
+      {chart && parts.length > 1 && <div className="alloc-bar" aria-hidden="true">
+        {entries.map(([k, v], i) => Number(v.weight) > 0 && <span key={k} style={{ flexGrow: Number(v.weight), background: color(i) }} />)}
+      </div>}
+    <div className={`tablewrap${compact ? " intel-issuer-table" : ""}`} tabIndex={compact ? 0 : undefined} role={compact ? "region" : undefined} aria-label={compact ? "Tabla de emisoras con desplazamiento" : undefined}>
+      <table>
+        <caption className="sr">{title}</caption>
+        <thead><tr><th scope="col">{column}</th><th scope="col" className="num">Valor</th><th scope="col" className="num">Peso</th></tr></thead>
+        <tbody>
+          {entries.map(([k, v], i) => (
+            <tr key={k}><th scope="row">{chart && <span className="intel-swatch" aria-hidden="true" style={{ backgroundColor: color(i) }} />}{labels[k] ?? k}{v.tickers && k !== "CASH" && <small className="src">{v.tickers.join(", ")}</small>}</th><td className="num">{usd(v.value)}</td><td className="num">{pct(v.weight)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    </section>
+  );
+}
+
 export function Notes({ items }) {
   const list = (items ?? []).filter(Boolean);
   if (!list.length) return null;
