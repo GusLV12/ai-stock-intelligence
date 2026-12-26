@@ -20,18 +20,50 @@ test("guía, exposición y secciones con teclado y movimiento reducido", async (
   await expect(page.getByText("Usa pares únicos", { exact: false })).toBeVisible();
   await exposure.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: "Rebalanceo" })).toBeFocused();
+  await expect(page.getByRole("tab", { name: "Aportar y rebalancear" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Calcular propuesta" })).toBeVisible();
   await page.getByLabel("Objetivos (%)").fill("AAA:40, BBB:");
   await page.getByRole("button", { name: "Calcular propuesta" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Usa pares únicos" })).toBeVisible();
-  await page.getByRole("tab", { name: "Rebalanceo" }).focus();
+  await page.getByRole("tab", { name: "Aportar y rebalancear" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Escenarios" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "Riesgo histórico" }).click();
   await expect(page.getByLabel("Ventana (días)")).toBeVisible();
   await page.getByRole("tab", { name: "Tesis" }).click();
   await expect(page.getByRole("button", { name: "Guardar tesis" })).toBeVisible();
+});
+
+test("repartir una aportación entre lo que ya se tiene", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/inteligencia");
+  await page.getByRole("tab", { name: "Aportar y rebalancear" }).click();
+  const form = page.getByRole("form", { name: "Repartir una aportación" });
+  const send = form.getByRole("button", { name: "Repartir" });
+  await form.getByLabel("Moneda").selectOption("USD");
+  await form.getByLabel("Aportación", { exact: true }).fill("0");
+  await send.click();
+  await expect(page.locator("p[role=alert]")).toBeVisible();
+  await form.getByLabel("Aportación", { exact: true }).fill("1,000");
+  await send.click();
+  const result = page.getByRole("region", { name: "Reparto de la aportación" });
+  await expect(result).toContainText("$1,000.00");
+  const table = result.getByRole("table", { name: "Cuánto tocaría a cada emisora" });
+  const all = await table.locator("tbody tr").count();
+  expect(all).toBeGreaterThan(1);
+  await form.getByLabel("Cómo repartirla").selectOption("smallest");
+  await expect(form.getByText(/No mira si son buenas o malas/)).toBeVisible();
+  await form.getByLabel("Solo entre estas").fill("aaa");
+  await send.click();
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  await expect(table).toContainText("AAA");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await result.locator(".tablewrap").evaluate((e) => e.scrollWidth - e.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await page.locator(".intel-panel, main").last().screenshot({ path: `${process.env.VER}/reparto${width}.png` });
+  }
+  expect(errors.filter((e) => !/400/.test(e))).toEqual([]);
 });
 
 test("un shock a medias se avisa y la tesis se guarda con su emisora y en español", async ({ page }) => {

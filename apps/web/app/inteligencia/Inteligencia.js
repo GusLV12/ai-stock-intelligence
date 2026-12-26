@@ -6,13 +6,14 @@ import { api, fmtAmount, fmtDate, fmtDay, fmtMoney, numText as num, plural, prov
 import { MotionPanel } from "../lib/Motion";
 import "./inteligencia.css";
 import Loading from "../lib/Loading";
+import Contribution from "./Contribution";
 import FundComposition from "./FundComposition";
 import { ASSET_CLASSES, Notes, pct, Provenance, Stat, usd, useGuard } from "./shared";
 import TradeImpact from "./TradeImpact";
 
 const TABS = [
   ["exposure", "Exposición"],
-  ["rebalance", "Rebalanceo"],
+  ["rebalance", "Aportar y rebalancear"],
   ["shocks", "Escenarios"],
   ["trade", "Simular operación"],
   ["risk", "Riesgo histórico"],
@@ -21,7 +22,7 @@ const TABS = [
 
 const GUIDE = [
   ["Exposición", "Distribución por emisora, clase, sector y moneda."],
-  ["Rebalanceo", "Propuesta teórica según objetivos y aportaciones."],
+  ["Aportar y rebalancear", "Cómo repartir una aportación o acercarte a tus pesos objetivo."],
   ["Escenarios", "Impacto de cambios hipotéticos en la cartera."],
   ["Simular operación", "Qué cambia en tu cartera si compras o vendes."],
   ["Riesgo histórico", "Volatilidad, caídas y correlaciones históricas."],
@@ -212,7 +213,9 @@ function Rebalance() {
   const d = state.status === "ready" ? state.data : null;
   return (
     <div className="stack">
-      <form className="card form" onSubmit={run}>
+      <Contribution />
+      <form className="card form" onSubmit={run} aria-labelledby="rebalance-title">
+        <h2 id="rebalance-title">Acercarte a tus pesos objetivo</h2>
         <fieldset>
           <legend>Pesos objetivo (deja vacío para usar tu política)</legend>
           <label className="field"><span>Objetivos (%)</span><input name="targets" placeholder="AAA:40, BNK:20, GLD:20" /></label>

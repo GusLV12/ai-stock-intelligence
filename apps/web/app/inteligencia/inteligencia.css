@@ -35,3 +35,6 @@
 .intel-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 7px; }
 @media (max-width: 760px) { .intel-exposure-grid { grid-template-columns: 1fr; } }
 @media (max-width: 400px) { .intel-exposure-grid :is(th, td) { padding-inline: 6px; } }
+.tablewrap .contribution-table { min-width: 0; }
+.contribution-table .src { display: block; font-weight: 400; }
+@media (max-width: 480px) { .contribution-table :is(th, td) { padding-inline: 6px; } }

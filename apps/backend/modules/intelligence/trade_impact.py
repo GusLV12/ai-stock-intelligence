@@ -108,6 +108,17 @@ def common_dates(series: dict) -> dict:
     return {t: [(d, p) for d, p in bars if d in days] for t, bars in series.items()}
 
 
+def crossed_limits(before: dict, after: dict) -> tuple[list[dict], list[dict]]:
+    """Límites de la política que se empezarían a incumplir y los que dejarían de incumplirse."""
+    old, new = before.get("breaches", []), after["breaches"]
+    known = {(b["type"], b["subject"]) for b in old}
+    now = {(b["type"], b["subject"]) for b in new}
+    return (
+        [b for b in new if (b["type"], b["subject"]) not in known],
+        [b for b in old if (b["type"], b["subject"]) not in now],
+    )
+
+
 def simulate(
     holdings: list, target: Holding, side: str, amount: Decimal, funding: str, policy=None, series=None
 ) -> dict:
@@ -129,8 +140,5 @@ def simulate(
         "after": _side(after, target.ticker, target, series),
         "excluded": before["excluded"],
     }
-    known = {(b["type"], b["subject"]) for b in before.get("breaches", [])}
-    now = {(b["type"], b["subject"]) for b in after["breaches"]}
-    out["new_breaches"] = [b for b in after["breaches"] if (b["type"], b["subject"]) not in known]
-    out["solved_breaches"] = [b for b in before.get("breaches", []) if (b["type"], b["subject"]) not in now]
+    out["new_breaches"], out["solved_breaches"] = crossed_limits(before, after)
     return out
