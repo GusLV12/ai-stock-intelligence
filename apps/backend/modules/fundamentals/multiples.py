@@ -6,22 +6,29 @@ positivo no se calcula: nunca se sustituye por cero. No consulta la red.
 * Valor de mercado = precio × acciones diluidas promedio del ejercicio.
 * ADR: `shares_outstanding` son las acciones ordinarias de los estados y se dividen entre `adr_ratio` (ordinarias por
   ADR). Sin esa razón no hay valor de mercado ni múltiplos que dependan de él.
+* Si los estados están en otra moneda (TSM en TWD, SPOT en EUR), el precio se convierte con el último tipo de cambio
+  guardado. Sin uno reciente solo salen los que no dependen del precio.
+* Si hubo un split después de conocerse el número de acciones, se ajusta con los cierres guardados.
 * EV = valor de mercado + deuda total − efectivo. No resta inversiones ni suma arrendamientos, interés minoritario
   o preferentes: en empresas con muchas inversiones el EV sale más alto que en otros sitios.
 * ROE = utilidad entre el capital promedio del ejercicio y el anterior (el de cierre si falta el anterior o no era positivo).
 """
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from statistics import median
 
 from modules.instruments.known import peers_of
 from modules.instruments.models import InstrumentIdentifier
+from modules.pricing.models import FxRate
 from modules.technical.quotes import latest_quote
+from modules.technical.split_view import split_ratio
 
+from .models import StatementCheck
 from .services import latest_years
 
 STALE_DAYS = 455  # quince meses: ya debería haber un ejercicio más reciente
+FX_DAYS = 10  # un tipo de cambio más viejo no se usa
 TWO = Decimal("0.01")
 MIN_FOR_MEDIAN = 3
 COMPARED = ("pe", "ps", "p_b", "p_fcf", "ev_ebitda", "net_debt_ebitda", "roe", "net_margin")
@@ -39,12 +46,12 @@ def _average(current, previous):
     return current if previous is None or previous <= 0 else (current + previous) / 2
 
 
-def ratios(price: Decimal, f: dict, is_adr: bool = False) -> dict:
+def ratios(price: Decimal | None, f: dict, is_adr: bool = False) -> dict:
     shares = f.get("shares_outstanding")
     if is_adr:  # el precio es por ADR: las acciones ordinarias se convierten a unidades de ADR
         ratio = f.get("adr_ratio")
         shares = None if shares is None or not ratio or ratio <= 0 else shares / ratio
-    cap = None if shares is None or shares <= 0 else price * shares
+    cap = None if price is None or shares is None or shares <= 0 else price * shares
     revenue, income, equity, ebitda = (f.get(k) for k in ("revenue", "net_income", "equity", "ebitda"))
     cfo, capex, debt, cash = (f.get(k) for k in ("cfo", "capex", "total_debt", "cash"))
     fcf = None if cfo is None or capex is None else cfo - capex
@@ -72,24 +79,64 @@ def price_of(instrument):
     return (quote.price, quote.currency, quote.day, quote.provider) if quote else None
 
 
+def fx_to(currency: str, base: str) -> tuple[Decimal, date] | None:
+    """(unidades de `currency` por una de `base`, día). None si no hay uno reciente."""
+    if currency == base:
+        return Decimal(1), date.today()
+    row = FxRate.objects.filter(base=base, quote=currency).first()
+    if row is None or row.observed_at.date() < date.today() - timedelta(days=FX_DAYS):
+        return None
+    return row.rate, row.observed_at.date()
+
+
+def shares_today(fy, day: date) -> Decimal | None:
+    """Acciones del ejercicio en la base del precio de `day`: Yahoo las da ajustadas al día de la descarga; la SEC, al de
+    publicación. Lo capturado a mano se respeta."""
+    if fy.shares_outstanding is None or fy.source not in ("YAHOO_UNOFFICIAL", "SEC_EDGAR"):
+        return fy.shares_outstanding
+    since = fy.created_at.date() if fy.source == "YAHOO_UNOFFICIAL" else fy.published_at or fy.period_end
+    return fy.shares_outstanding * split_ratio(fy.instrument_id, since, day)
+
+
+def _missing(instrument) -> str:
+    check = StatementCheck.objects.filter(instrument=instrument).first()
+    return check.reason if check and check.reason else "Sin estados financieros cargados."
+
+
 def for_instrument(instrument, ticker: str) -> dict:
     out = {"instrument_id": instrument.id, "ticker": ticker, "name": instrument.name, "reason": None}
     years = latest_years(instrument)
     if instrument.asset_class not in ("STOCK", "ADR"):
         return {**out, "reason": "Los fondos y metales no tienen estados financieros."}
     if not years:
-        return {**out, "reason": "Sin estados financieros cargados."}
+        return {**out, "reason": _missing(instrument)}
     fy, price = years[0], price_of(instrument)
     if price is None:
         return {**out, "reason": "Sin precio guardado."}
     value, currency, day, provider = price
-    if currency != fy.currency:
-        return {**out, "reason": f"El precio está en {currency} y los estados en {fy.currency}."}
+    fx = fx_to(fy.currency, currency)
     data = {k: getattr(fy, k) for k in ("revenue", "net_income", "equity", "ebitda", "cfo", "capex",
                                         "total_debt", "cash", "shares_outstanding", "adr_ratio")}  # fmt: skip
+    data["shares_outstanding"] = shares_today(fy, day)
     is_adr = instrument.asset_class == "ADR"
     previous = next((y for y in years[1:] if y.fiscal_year == fy.fiscal_year - 1), None)
     data["equity_prev"] = previous.equity if previous else None
+    notes = []
+    if is_adr and not data["adr_ratio"]:
+        notes.append(
+            "Falta adr_ratio (acciones por ADR): sin él no se calculan P/E, P/S, P/FCF, P/B ni EV/EBITDA."
+        )
+    if fx is None:
+        notes.append(
+            f"Sus estados están en {fy.currency} y falta un tipo de cambio reciente: no salen los que usan el precio."
+        )
+    elif fy.currency != currency:
+        notes.append(
+            f"Sus estados están en {fy.currency}: precio convertido a {fx[0]:.4f} por {currency}, del {fx[1].isoformat()}."
+        )
+    values = ratios(value * fx[0] if fx else None, data, is_adr)
+    if values["market_cap"] is not None:  # de vuelta a la moneda del precio
+        values["market_cap"] = (values["market_cap"] / fx[0]).quantize(Decimal(1))
     return {
         **out,
         "price": str(value),
@@ -100,10 +147,8 @@ def for_instrument(instrument, ticker: str) -> dict:
         "period_end": fy.period_end,
         "source": fy.source,
         "stale": (date.today() - fy.period_end).days > STALE_DAYS,
-        "note": "Falta adr_ratio (acciones por ADR): sin él no se calculan P/E, P/S, P/FCF, P/B ni EV/EBITDA."
-        if is_adr and not data["adr_ratio"]
-        else None,
-        **{k: None if v is None else str(v) for k, v in ratios(value, data, is_adr).items()},
+        "note": " ".join(notes) or None,
+        **{k: None if v is None else str(v) for k, v in values.items()},
     }
 
 

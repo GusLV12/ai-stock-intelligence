@@ -3,6 +3,8 @@
 Solo lo comprobado. ASML (acciones registradas en Nueva York) y NU (acciones ordinarias) no son ADR."""
 
 ADR = frozenset({"SAP", "SONY", "TSM"})
+# Acciones ordinarias que representa cada ADR. Es un dato público de cada programa; cambia muy rara vez.
+ADR_RATIO = {"SAP": 1, "SONY": 1, "TSM": 5}
 # Fondos y fideicomisos cotizados: no se valoran como una empresa.
 FUNDS = frozenset({"GLDM", "PSLV", "VOO", "VWO"})
 METAL_FUNDS = frozenset({"GLDM", "PSLV"})  # guardan oro o plata: no contienen empresas

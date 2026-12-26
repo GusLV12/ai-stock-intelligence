@@ -318,6 +318,29 @@ class YahooProvider:
 
     HISTORY_RANGES = {"1mo", "3mo", "6mo", "1y", "2y", "5y"}
 
+    def fetch_usd_rate(self, currency: str) -> tuple[Decimal, datetime]:
+        """Unidades de `currency` por un dólar."""
+        rate, observed, got = self._price_and_time(f"{currency}=X")
+        if got != currency:
+            raise ProviderError(f"Yahoo no tiene el tipo de cambio de {currency}.")
+        return rate, observed
+
+    def fetch_statements(self, symbol: str, types: tuple[str, ...]) -> dict:
+        """Series anuales de estados financieros, sin interpretar (ver `fundamentals/yahoo.py`)."""
+        self._throttle()
+        quoted = urllib.parse.quote(symbol.replace(".", "-"), safe="")
+        query = f"type={','.join(types)}&period1=1420070400&period2={int(self._now().timestamp())}"
+        last = None
+        for host in self.HOSTS:
+            url = f"https://{host}/ws/fundamentals-timeseries/v1/finance/timeseries/{quoted}?{query}"
+            try:
+                return self._http(url, headers={"User-Agent": self.USER_AGENT, "Accept": "*/*"})
+            except ProviderError as exc:
+                if not exc.transient:
+                    raise ProviderError(f"Yahoo no tiene datos de {symbol}.") from None
+                last = exc
+        raise last
+
     def fetch_history(self, symbol: str, range_: str = "1y") -> dict:
         """Cierres diarios: {'currency', 'bars': [(date, Decimal), ...]} en orden cronológico.
         Se descartan cierres nulos o no positivos, fechas repetidas y la barra de HOY (puede estar a medias)."""

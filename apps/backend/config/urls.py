@@ -16,7 +16,7 @@ from modules.core.second_factor_api import (
 from modules.core.settings_api import CloseOtherSessionsView, PreferencesView, SettingsView
 from modules.fundamentals.api import ImportView as FundamentalsImportView
 from modules.fundamentals.api import InstrumentFinancialsView
-from modules.fundamentals.multiples_api import MultiplesRefreshView, MultiplesView
+from modules.fundamentals.multiples_api import FairValueInputsView, MultiplesRefreshView, MultiplesView
 from modules.fundamentals.saved_screens import SavedScreenDetailView, SavedScreensView
 from modules.fundamentals.screener_api import RunDetailView, RunListView, RunScreenView
 from modules.imports.anchor_api import StatementHistoryView
@@ -238,6 +238,11 @@ urlpatterns = [
     path("api/v1/fundamentals/import", FundamentalsImportView.as_view(), name="fundamentals-import"),
     path("api/v1/fundamentals/multiples", MultiplesView.as_view(), name="multiples"),
     path("api/v1/fundamentals/multiples/refresh", MultiplesRefreshView.as_view(), name="multiples-refresh"),
+    path(
+        "api/v1/fundamentals/<int:pk>/fair-value-inputs",
+        FairValueInputsView.as_view(),
+        name="fair-value-inputs",
+    ),
     path("api/v1/fundamentals/<int:pk>", InstrumentFinancialsView.as_view(), name="fundamentals-detail"),
     path("api/v1/calculators/cagr", CagrView.as_view(), name="calc-cagr"),
     path("api/v1/calculators/target-buy-price", TargetBuyPriceView.as_view(), name="calc-target-price"),

@@ -85,16 +85,6 @@ def test_la_api_da_los_multiplos_de_lo_que_tienes(world):
     assert (row["ticker"], row["pe"], row["stale"], row["fiscal_year"]) == ("AAA", "20.00", False, 2025)
 
 
-def test_sin_contacto_no_se_consulta_la_sec(world, monkeypatch):
-    monkeypatch.delenv("SEC_CONTACT", raising=False)
-    client = APIClient()
-    client.force_authenticate(world[0])
-    assert (
-        "SEC_CONTACT"
-        in client.post("/api/v1/fundamentals/multiples/refresh", {}, format="json").json()["reason"]
-    )
-
-
 def test_en_un_adr_las_acciones_se_convierten_y_sin_razon_no_se_inventa():
     # cada ADR son 5 acciones ordinarias: 50 ordinarias = 10 ADR; a 40 por ADR el valor de mercado es 400
     r = ratios(D(40), {**DATA, "adr_ratio": D(5)}, is_adr=True)

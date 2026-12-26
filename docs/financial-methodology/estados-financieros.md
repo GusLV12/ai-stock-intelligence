@@ -1,0 +1,35 @@
+# Estados financieros anuales
+
+De ellos salen los múltiplos, los comparables, el F-Score del Screener y los datos que se pueden copiar a Fair Value.
+
+## De dónde salen
+
+| Fuente | Cuándo se usa | Límites |
+|---|---|---|
+| CSV, Excel o captura | Lo que cargue el usuario | Nunca se reemplaza con datos de Yahoo |
+| SEC EDGAR | Si `SEC_CONTACT` está en el `.env` | Solo informes 10-K en US-GAAP |
+| Yahoo (no oficial) | En los demás casos, si está encendido en Ajustes | Unos cuatro ejercicios; puede cambiar o fallar sin aviso |
+
+Se consultan las acciones y los ADR visibles del catálogo, una vez cada 30 días: al terminar la descarga diaria de cierres
+y al abrir Fair Value o el Screener. A Yahoo solo se envía el símbolo. Si una emisora no tiene estados, se guarda el motivo.
+
+## Cómo se leen los de Yahoo
+
+* **Ingresos** = utilidad bruta + costo de ventas. El «ingreso operativo» de Yahoo no siempre es el total: solo se usa si
+  coincide con esa suma (±1 %) en otro ejercicio de la misma emisora. Si no se puede comprobar, queda vacío.
+* **EBITDA** = utilidad de operación + depreciación y amortización.
+* **Acciones** = en circulación al cierre, no diluidas. En empresas con varias clases puede faltar alguna. Vienen ajustadas
+  por los splits conocidos al descargarlas; un split posterior se ajusta con los cierres guardados.
+* **Cierre del ejercicio** redondeado a fin de mes y **sin fecha de publicación**: una corrida del Screener «hasta una fecha»
+  no usa estos datos, porque no se puede probar que ya eran públicos.
+
+## Otra moneda
+
+Si la empresa no informa en dólares, el precio se convierte a su moneda con el último tipo de cambio guardado (de diez días
+como máximo). Sin él solo salen los múltiplos que no usan el precio. En un ADR se usa cuántas acciones ordinarias representa.
+
+## Fair Value
+
+«Usar estos datos» copia el flujo de caja libre (operativo menos inversión), la deuda neta, las acciones, la utilidad por
+acción y el P/E de los comparables, si hay al menos tres. El flujo libre ya descuenta intereses, así que se queda algo corto
+frente al FCFF. **El crecimiento, el WACC y los años son supuestos del usuario**: solo se muestra el crecimiento pasado.

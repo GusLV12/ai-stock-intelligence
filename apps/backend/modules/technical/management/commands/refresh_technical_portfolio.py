@@ -6,6 +6,8 @@ from django.core.management.base import BaseCommand
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from modules.core.preferences import auto_refresh, yahoo_enabled
+from modules.fundamentals.refresh import run_all
 from modules.technical.models import PortfolioHistoryRun
 from modules.technical.portfolio_refresh import create_run, execute_run
 
@@ -22,6 +24,8 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         if options["run_id"]:
             execute_run(options["run_id"])
+            if auto_refresh() and yahoo_enabled():
+                run_all()  # los estados anuales que llevan un mes sin consultarse
             return
         if not options["scheduled"]:
             self.stderr.write("Indica --scheduled o --run-id.")

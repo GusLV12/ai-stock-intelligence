@@ -62,4 +62,12 @@ class FinancialYear(models.Model):
         )
 
 
+class StatementCheck(models.Model):
+    """Última vez que se pidieron los estados de una emisora y, si no los hubo, por qué. Evita preguntar a diario."""
+
+    instrument = models.OneToOneField(Instrument, on_delete=models.CASCADE, related_name="statement_check")
+    checked_at = models.DateTimeField()
+    reason = models.CharField(max_length=200, blank=True, default="")
+
+
 from .screen_models import SavedScreen, ScreenRun  # noqa: F401  (registra los modelos en la app)
