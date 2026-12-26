@@ -3,6 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { login, watchErrors } from "./helpers.mjs";
 
+// La pantalla vuelve a pedir datos sola: una petición simulada que siga en curso al terminar no es un fallo.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 test("el portafolio muestra las posiciones ficticias sin errores", async ({ page }, testInfo) => {
   const errors = watchErrors(page);
   await login(page);
