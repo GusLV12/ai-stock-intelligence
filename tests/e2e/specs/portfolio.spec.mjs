@@ -334,6 +334,7 @@ test("los dividendos de 12 meses se comparan con el costo y dicen lo que no se p
   const payer = { ticker: "XYZ", per_share: "2.500", payments: 4, last_ex: "2026-06-01", income: "25.00", yield_on_cost_pct: "5.00", yield_pct: "2.50" };
   const data = {
     currency: "USD", as_of: "2026-06-30", income: "25.00", yield_on_cost_pct: "2.50", yield_pct: "1.67", payers: [payer], without_dividends: ["ABC"], not_evaluable: [],
+    calendar: [{ month: "2027-03", income: "12.50", payments: [{ ticker: "XYZ", around: "2027-03-01", income: "7.50" }, { ticker: "LARGO", around: "2027-03-22", income: "5.00" }] }, { month: "2027-06", income: "12.50", payments: [{ ticker: "XYZ", around: "2027-06-01", income: "12.50" }] }],
     collected: [{ year: 2026, gross: "10.00", withheld: "1.00", net: "9.00" }, { year: 2025, gross: "4.00", withheld: "0.00", net: "4.00" }],
   };
   await page.route("**/api/v1/portfolio/dividends", (route) => route.fulfill({ json: data }));
@@ -342,13 +343,17 @@ test("los dividendos de 12 meses se comparan con el costo y dicen lo que no se p
   await expect(card.getByText("1 de 2 emisoras pagan")).toBeVisible();
   await expect(card.getByText("2.50%", { exact: true }).first()).toBeVisible();
   await expect(card.getByText("Cobrado en 2026")).toBeVisible();
+  await card.getByText("Cuándo suelen pagar (2 meses)").click();
+  await expect(card.getByText(/No son fechas anunciadas/)).toBeVisible();
+  await expect(card.getByRole("row", { name: /marzo de 2027/ })).toContainText("LARGO cerca del 22: $5.00");
   await card.getByText("Ver cada emisora (1)").click();
   await card.getByText("Cobrado cada año (2)").click();
-  await expect(card.getByRole("row", { name: /XYZ/ })).toContainText("5.00%");
+  await expect(card.getByRole("row", { name: /^XYZ/ })).toContainText("5.00%");
   await expect(card.getByText(/Sin dividendos en ese periodo: ABC/)).toBeVisible();
-  for (const width of [390, 1280]) {
+  for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    for (const table of await card.locator(".tablewrap").all()) expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
     if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/div${width}.png` });
   }
   data.not_evaluable = [{ ticker: "DEF", reason: "falta un año de cierres" }];

@@ -132,3 +132,21 @@ def test_lo_cobrado_por_ano_y_solo_lo_propio(user):
     client.force_authenticate(get_user_model().objects.create_user("ajeno"))
     body = client.get(url).json()
     assert body["collected"] == [] and body["payers"] == [] and body["income"] is None
+
+
+def test_el_calendario_repite_las_fechas_con_el_ultimo_importe_y_no_muestra_lo_que_ya_paso(user):
+    pays, other = stock(), stock("BBB")
+    series(pays, {date(2026, 1, 5): 1, date(2026, 6, 1): D("1.5")})
+    series(other, {date(2026, 6, 10): 2})
+    buy(user, pays, 10, 50)
+    buy(user, other, 3, 50)
+    months = dividend_income(user, today=END)["calendar"]
+    assert [(m["month"], m["income"]) for m in months] == [
+        ("2027-01", "15.00"),
+        ("2027-05", "15.00"),
+        ("2027-06", "6.00"),
+    ]
+    # 364 días después cae en el mismo día de la semana.
+    assert months[0]["payments"] == [{"ticker": "AAA", "around": date(2027, 1, 4), "income": "15.00"}]
+    # Con cierres viejos, lo que ya habría pasado no se anuncia como próximo.
+    assert [m["month"] for m in dividend_income(user, today=date(2027, 6, 1))["calendar"]] == ["2027-06"]

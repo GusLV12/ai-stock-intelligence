@@ -9,6 +9,7 @@ from datetime import timedelta
 from decimal import Decimal
 from itertools import pairwise
 
+from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -21,6 +22,7 @@ from .report_lines import ticker_ids
 
 ZERO = Decimal(0)
 YEAR = timedelta(days=365)
+SAME_WEEKDAY = timedelta(days=364)
 MARGIN = timedelta(days=10)  # para tener el cierre anterior al primer día de la ventana
 NOISE = Decimal("0.00002")  # redondeo de los precios del proveedor
 SPLIT = Decimal("0.2")  # un salto así es un split a medio ajustar, no un dividendo
@@ -47,7 +49,8 @@ def _series(instrument_id) -> list:
 
 
 def trailing_dividends(instrument_id) -> dict:
-    """{'reason', 'as_of', 'per_share', 'payments', 'last_ex'}: pagos con fecha ex-dividendo en los últimos 365 días."""
+    """{'reason', 'as_of', 'per_share', 'payments', 'last_ex', 'history'}: pagos con fecha ex-dividendo en los últimos
+    365 días. `history` es [(día, importe por acción)]."""
     rows = _series(instrument_id)
     out = {
         "reason": None,
@@ -55,6 +58,7 @@ def trailing_dividends(instrument_id) -> dict:
         "per_share": None,
         "payments": 0,
         "last_ex": None,
+        "history": [],
     }
     if not rows or rows[0][0] > rows[-1][0] - YEAR:
         return out | {"reason": "falta un año de cierres"}
@@ -70,7 +74,33 @@ def trailing_dividends(instrument_id) -> dict:
             total += close * drop
             out["payments"] += 1
             out["last_ex"] = day
+            out["history"].append((day, close * drop))
     return out | {"per_share": total}
+
+
+def _calendar(rows, today) -> list:
+    """Los pagos del último año, repetidos un año después en la misma semana. No son anuncios.
+
+    Cada uno usa el importe por acción del pago más reciente: si la empresa lo subió o lo bajó, es el que sigue.
+    Se quedan fuera los que ya habrían pasado si los cierres guardados son viejos."""
+    months = defaultdict(list)
+    for r in rows:
+        latest = r["history"][-1][1]
+        for day, _ in r["history"]:
+            expected = day + SAME_WEEKDAY
+            if expected >= today:
+                months[expected.strftime("%Y-%m")].append((expected, r["ticker"], latest * r["quantity"]))
+    return [
+        {
+            "month": month,
+            "income": _q(sum((income for *_, income in found), ZERO)),
+            "payments": [
+                {"ticker": ticker, "around": day, "income": _q(income)}
+                for day, ticker, income in sorted(found)
+            ],
+        }
+        for month, found in sorted(months.items())
+    ]
 
 
 def _collected(user, currency) -> list:
@@ -87,7 +117,8 @@ def _collected(user, currency) -> list:
     ]
 
 
-def dividend_income(user, currency: str = "USD") -> dict:
+def dividend_income(user, currency: str = "USD", today=None) -> dict:
+    today = today or timezone.now().astimezone(MX).date()
     data = report_dashboard(user) or build_dashboard(user)
     positions = [p for p in data["positions"] if p["currency"] == currency and Decimal(p["quantity"]) > 0]
     found, rows = ticker_ids(), []
@@ -97,7 +128,11 @@ def dividend_income(user, currency: str = "USD") -> dict:
         per_share = info.get("per_share")
         income = None if per_share is None else per_share * Decimal(p["quantity"])
         cost, value = (None if p[k] is None else Decimal(p[k]) for k in ("cost_basis", "market_value"))
-        rows.append(info | {"ticker": p["ticker"], "income": income, "cost": cost, "value": value})
+        rows.append(
+            info
+            | {"ticker": p["ticker"], "quantity": Decimal(p["quantity"]), "income": income}
+            | {"cost": cost, "value": value}
+        )
 
     def pct(rows, key):
         """Sin todas las cifras no hay porcentaje: nunca uno parcial."""
@@ -126,6 +161,7 @@ def dividend_income(user, currency: str = "USD") -> dict:
             }
             for r in payers
         ],
+        "calendar": _calendar(payers, today),
         "without_dividends": [r["ticker"] for r in known if not r["income"]],
         "not_evaluable": [
             {"ticker": r["ticker"], "reason": r["reason"]} for r in rows if r["income"] is None

@@ -7,6 +7,8 @@ Responde a «¿cuánto me dan mis dividendos sobre lo que me costaron?» (plan �
 * **En 12 meses**: suma de los pagos con fecha ex-dividendo en los 365 días anteriores al último cierre, por los títulos de hoy. Es bruto:
   no descuenta la retención.
 * **Sobre costo y sobre valor**: ese importe entre el costo y entre el valor actual. El total incluye las posiciones que no pagan.
+* **Cuándo suelen pagar**: cada pago del último año, repetido 364 días después (mismo día de la semana), con el importe por acción del pago
+  más reciente y los títulos de hoy; si ese último pago fue extraordinario, el estimado sale alto. Es la fecha ex-dividendo aproximada, no la de cobro ni una fecha anunciada. Lo que ya habría pasado no se muestra.
 * **Cobrado cada año**: sale del libro (dividendos y retenciones confirmados), no de la deducción anterior.
 
 ## Límites

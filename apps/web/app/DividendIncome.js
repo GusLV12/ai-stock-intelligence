@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, fmtAmount, fmtDay, fmtNumber, fmtQuote } from "./lib/api";
+import { api, fmtAmount, fmtDay, fmtNumber, fmtQuote, plural } from "./lib/api";
 
+const monthFmt = new Intl.DateTimeFormat("es-MX", { month: "long", year: "numeric", timeZone: "UTC" });
 const pct = (value) => (value == null ? "—" : `${fmtNumber(value)}%`);
 
 /** Lo que pagaron tus acciones en 12 meses, a tus títulos de hoy, y lo cobrado cada año. No es un pronóstico. */
@@ -19,7 +20,7 @@ export default function DividendIncome({ currency }) {
   }, []);
   if (error) return <p className="notice warn" role="status">No se pudieron cargar los dividendos: {error}</p>;
   if (!data || data.currency !== currency || data.income == null) return null;
-  const { payers, without_dividends: none, not_evaluable: unknown, collected } = data;
+  const { payers, without_dividends: none, not_evaluable: unknown, collected, calendar = [] } = data;
   return (
     <section className="card dividend-income" aria-labelledby="dividend-income-title">
       <div>
@@ -34,6 +35,23 @@ export default function DividendIncome({ currency }) {
         <div className="portfolio-figure"><dt>Sobre lo que valen hoy</dt><dd>{pct(data.yield_pct)}</dd><dd className="portfolio-figure-sub">de todas tus posiciones</dd></div>
         {collected[0] && <div className="portfolio-figure"><dt>Cobrado en {collected[0].year}</dt><dd>{fmtAmount(collected[0].net, currency)}</dd><dd className="portfolio-figure-sub">neto, según tu libro</dd></div>}
       </dl>
+      {calendar.length > 0 && (
+        <details>
+          <summary>Cuándo suelen pagar ({plural(calendar.length, "mes", "meses")})</summary>
+          <p className="muted small">Estimado: repite las fechas del último año, con el importe por acción del pago más reciente y tus títulos de hoy, antes de la retención. No son fechas anunciadas. La fecha es la de corte aproximada: para cobrar hay que tener la acción desde antes, y el dinero suele llegar días o semanas después.</p>
+          <div className="data-table"><div className="tablewrap"><table>
+            <caption className="sr">Dividendos estimados de los próximos meses</caption>
+            <thead><tr><th scope="col">Mes de corte</th><th scope="col">Emisoras</th><th scope="col" className="num">Estimado</th></tr></thead>
+            <tbody>{calendar.map((m) => (
+              <tr key={m.month}>
+                <th scope="row">{monthFmt.format(new Date(`${m.month}-01T00:00:00Z`))}</th>
+                <td>{m.payments.map((p) => <div key={`${p.ticker}${p.around}`}>{p.ticker} <span className="muted small">cerca del {Number(p.around.slice(8))}: {fmtAmount(p.income, currency)}</span></div>)}</td>
+                <td className="num">{fmtAmount(m.income, currency)}</td>
+              </tr>
+            ))}</tbody>
+          </table></div></div>
+        </details>
+      )}
       {payers.length > 0 && (
         <details>
           <summary>Ver cada emisora ({payers.length})</summary>
