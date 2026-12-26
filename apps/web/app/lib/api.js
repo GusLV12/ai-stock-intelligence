@@ -128,6 +128,9 @@ const PROVIDERS = {
   TWELVE_DATA: "Twelve Data",
   YAHOO_UNOFFICIAL: "Yahoo (no oficial)",
   MANUAL: "captura manual",
+  SEC_EDGAR: "SEC",
+  CSV: "archivo CSV",
+  XLSX: "archivo Excel",
 };
 export const providerLabel = (code) => PROVIDERS[code] ?? code;
 

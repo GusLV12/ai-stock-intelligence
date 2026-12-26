@@ -10,3 +10,8 @@
 .form fieldset.fv-controls > fieldset { margin: 0; }
 .form fieldset[hidden] { display: none; }
 @media (max-width: 760px) { .fv-search { grid-template-columns: 1fr; } .fv-matches li, .fv-history li { align-items: flex-start; flex-direction: column; } }
+.fv-inputs-card { display: grid; gap: .6rem; margin-top: .75rem; }
+.fv-inputs-card :is(dl, p) { margin: 0; }
+.fv-inputs-card dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .75rem; }
+.fv-inputs-card dd { margin: 0; font-variant-numeric: tabular-nums; }
+.fv-inputs-card button { justify-self: start; }

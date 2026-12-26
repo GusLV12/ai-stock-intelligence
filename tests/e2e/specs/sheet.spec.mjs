@@ -83,3 +83,23 @@ test("el rendimiento separa precio, dividendos y S&P 500", async ({ page }) => {
     if (process.env.VER) await section.screenshot({ path: `${process.env.VER}/rend${width}.png` });
   }
 });
+
+test("la ficha muestra los resultados anuales de la empresa y caben en el celular", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.route("**/api/v1/research/sheet?*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const year = (fiscal_year, revenue, net_income) => ({ fiscal_year, period_end: `${fiscal_year}-12-31`, currency: "TWD", source: "YAHOO_UNOFFICIAL", revenue, net_income, free_cash_flow: null, net_debt: "-1548700000000" });
+    data.financials = [year(2025, "3900000000000", "1697600000000"), year(2024, "2900000000000", "-5000000")];
+    await route.fulfill({ response, json: data });
+  });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/accion/AAA");
+  const section = page.getByRole("region", { name: "Resultados de la empresa" });
+  await expect(section.getByRole("row", { name: /^2025/ })).toContainText("3,900.0");
+  await expect(section).toContainText("Miles de millones de TWD");
+  await expect(section).toContainText("Yahoo (no oficial)");
+  expect(await section.locator(".tablewrap").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});

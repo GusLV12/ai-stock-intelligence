@@ -6,7 +6,7 @@ test("Screener: lee estados con origen SEC, calcula el F-Score y declara la fuen
   await login(page);
   await page.goto("/screener");
   await expect(page.getByRole("heading", { name: "Screener", exact: true })).toBeVisible();
-  await expect(page.getByText(/informes de la SEC de tus acciones/)).toBeVisible();
+  await expect(page.getByText(/se traen solos de Yahoo/)).toBeVisible();
   await expect(page.getByLabel(/Datos hasta la fecha/)).toHaveAttribute("type", "date");
 
   await expect(page.getByText("No se muestran resultados de ejemplo.", { exact: false })).toBeVisible();

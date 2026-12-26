@@ -7,6 +7,7 @@ import { api, apiDownloadGet, apiUpload, ApiError, fmtExact, numText as num, pct
 import Icon from "../lib/Icon";
 import { MotionPanel } from "../lib/Motion";
 import ResultGuide from "../lib/ResultGuide";
+import Statements from "../lib/Statements";
 import SavedFilters from "./SavedFilters";
 import "./screener.css";
 
@@ -141,7 +142,8 @@ export default function Screener() {
       <div className="screener-sidebar card">
       <section className="screener-data stack" aria-label="Datos financieros">
         <h2>Datos financieros</h2>
-        <p className="muted">Carga estados financieros anuales en CSV o Excel (.xlsx) con las columnas de la plantilla. El XLSX de posiciones de GBM no contiene estos estados. También puedes traer los informes de la SEC de tus acciones desde <Link href="/fair-value">Fair Value</Link>. Los datos faltantes no se convierten en cero.</p>
+        <p className="muted">Carga estados financieros anuales en CSV o Excel (.xlsx) con las columnas de la plantilla. El XLSX de posiciones de GBM no contiene estos estados. Los de tus emisoras se traen solos de Yahoo (no oficial) una vez al mes; lo que cargues tú no se reemplaza. Los datos faltantes no se convierten en cero.</p>
+        <Statements />
         <div className="row-actions">
           <label className="btn screener-upload">
             Subir CSV o Excel

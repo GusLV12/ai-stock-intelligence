@@ -16,6 +16,28 @@ import { feeText, RangeBar, recoverText } from "../PriceRange";
 const OPERATIONS = { BUY: "Compra", SELL: "Venta" };
 const ORIGINS = { MANUAL: "Captura manual", IMPORT: "Importación", SNAPSHOT: "Estimado desde el reporte", OPENING: "Saldo de apertura", PDF_COVERED: "PDF anterior a la apertura" };
 const METRICS = [["pe", "P/E"], ["ps", "P/S"], ["p_b", "P/B"], ["p_fcf", "P/FCF"], ["ev_ebitda", "EV/EBITDA"], ["net_debt_ebitda", "Deuda neta/EBITDA"], ["roe", "ROE (%)"], ["net_margin", "Margen neto (%)"]];
+const MONEY_ROWS = ["revenue", "net_income", "free_cash_flow", "net_debt"];
+
+/** Los últimos ejercicios de la empresa, en la moneda en que informa. */
+function Financials({ rows }) {
+  if (!rows?.length) return null;
+  // En monedas como el yen los millones no caben en un celular.
+  const huge = rows.some((r) => MONEY_ROWS.some((key) => Math.abs(Number(r[key])) >= 1e12));
+  const digits = huge ? 1 : 0;
+  const short = (value) => (value == null ? "—" : (Number(value) / (huge ? 1e9 : 1e6)).toLocaleString("es-MX", { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+  const mixed = new Set(rows.map((r) => r.currency)).size > 1;
+  return <section className="card financials" aria-labelledby="sheet-financials">
+    <h2 id="sheet-financials">Resultados de la empresa</h2>
+    <div className="tablewrap"><table>
+      <caption className="sr">Resultados anuales de la empresa</caption>
+      <thead><tr><th scope="col">Año</th><th scope="col" className="num">Ingresos</th><th scope="col" className="num">Utilidad neta</th><th scope="col" className="num">Flujo libre</th><th scope="col" className="num">Deuda neta</th></tr></thead>
+      <tbody>{rows.map((r) => <tr key={r.fiscal_year}><th scope="row">{r.fiscal_year}{mixed && ` (${r.currency})`}</th>
+        {MONEY_ROWS.map((key) => <td key={key} className={`num ${Number(r[key]) < 0 && key !== "net_debt" ? "neg" : ""}`}>{short(r[key])}</td>)}</tr>)}</tbody>
+    </table></div>
+    <p className="muted small">{huge ? "Miles de millones" : "Millones"} de {mixed ? "cada moneda" : rows[0].currency}. El último ejercicio cerró el {fmtDay(rows[0].period_end)}; fuente: {[...new Set(rows.map((r) => providerLabel(r.source)))].join(", ")}. Deuda neta negativa: tiene más efectivo que deuda. «—»: el dato falta.</p>
+  </section>;
+}
+
 const STATUS = { OPEN: "Abierta", CONFIRMED: "Confirmada", INVALIDATED: "Invalidada", CLOSED: "Cerrada" };
 
 function PriceChart({ candles }) {
@@ -198,9 +220,11 @@ export default function Ficha({ ticker }) {
       <h2 id="sheet-multiples">Múltiplos</h2>
       {multiples.reason ? <p className="muted">{multiples.reason}</p> : <>
         <dl className="sales-breakdown">{METRICS.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{multiples[key] == null ? "—" : fmtNumber(multiples[key])}</dd></div>)}</dl>
-        <p className="muted small">Ejercicio {multiples.fiscal_year}, fuente {multiples.source}{multiples.stale ? "; informe atrasado" : ""}.</p>
+        <p className="muted small">Ejercicio {multiples.fiscal_year}, fuente {providerLabel(multiples.source)}{multiples.stale ? "; informe atrasado" : ""}.</p>
         {multiples.note && <p className="muted small">{multiples.note}</p>}</>}
     </section>
+
+    <Financials rows={d.financials} />
 
     <Comparables ticker={d.ticker} own={multiples} data={d.comparables} />
 

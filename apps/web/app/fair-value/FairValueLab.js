@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, fmtAmount, fmtMoney, numText as num, pctToDecimal as pct, plural, providerLabel } from "../lib/api";
+import { api, ApiError, fmtAmount, fmtDay, fmtExact, fmtMoney, numText as num, pctToDecimal as pct, plural, providerLabel } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
 import "./fair-value.css";
 
@@ -16,6 +16,22 @@ const EXAMPLE = {
   bear_wacc: "12", bull_growth: "4", ddm_d1: "", ddm_r: "", ddm_g: "",
   rel_method: "pe", rel_metric: "8", rel_multiples: "10, 12, 14",
 };
+
+const TERMS = { fcff_base: "Flujo de caja libre", net_debt: "Deuda neta", diluted_shares: "Acciones", eps: "Utilidad por acción" };
+
+/** Datos de los estados para copiar al formulario. El crecimiento y las tasas son supuestos del usuario: solo se le da el
+ * crecimiento pasado como referencia. */
+function Inputs({ data, onUse }) {
+  if (!data) return null;
+  if (data.reason) return <p className="muted small">{data.reason}</p>;
+  const grew = [["Ingresos", data.revenue_growth], ["Flujo libre", data.fcf_growth]].filter(([, g]) => g);
+  return <div className="fv-inputs-card">
+    <dl>{Object.entries(TERMS).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{data[key] == null ? "—" : fmtExact(data[key], key === "diluted_shares" ? undefined : data.currency)}</dd></div>)}</dl>
+    <p className="muted small">Ejercicio {data.fiscal_year}, cerrado el {fmtDay(data.period_end)}; fuente: {providerLabel(data.source)}. {data.notes.join(" ")}</p>
+    {grew.length > 0 && <p className="muted small">Crecimiento pasado por año: {grew.map(([label, g]) => `${label.toLowerCase()} ${g.pct}% (${g.from}–${g.to})`).join("; ")}. No significa que vaya a repetirse.</p>}
+    <button type="button" onClick={onUse}>Usar estos datos</button>
+  </div>;
+}
 
 function Field({ label, name, defaults, hint, type = "text" }) {
   return (
@@ -159,6 +175,8 @@ export default function FairValueLab({ multiples }) {
   const [priceMode, setPriceMode] = useState("manual");
   const [lastPayload, setLastPayload] = useState(null);
   const requestId = useRef(0);
+  const form = useRef(null);
+  const [copied, setCopied] = useState("");
 
   async function loadHistory() {
     try { setHistory(await api("/api/v1/valuations/fair-value")); }
@@ -175,17 +193,36 @@ export default function FairValueLab({ multiples }) {
 
   async function chooseInstrument(instrument) {
     const id = ++requestId.current;
-    setSelected(instrument); setQuery(""); setLocal({ loading: true }); setState({ status: "idle" });
-    const [priceResult, financialResult] = await Promise.allSettled([
+    setSelected(instrument); setQuery(""); setCopied(""); setLocal({ loading: true }); setState({ status: "idle" });
+    const [priceResult, financialResult, inputsResult] = await Promise.allSettled([
       api(`/api/v1/market/prices?instrument=${instrument.id}`), api(`/api/v1/fundamentals/${instrument.id}`),
+      api(`/api/v1/fundamentals/${instrument.id}/fair-value-inputs`),
     ]);
     if (id !== requestId.current) return;
     const price = priceResult.status === "fulfilled" ? priceResult.value : null;
     const financials = financialResult.status === "fulfilled" ? financialResult.value : null;
-    setLocal({ price, financials, priceError: priceResult.status === "rejected" && priceResult.reason.status !== 404 ? priceResult.reason.message : "", financialError: financialResult.status === "rejected" ? financialResult.reason.message : "" });
+    setLocal({ price, financials, inputs: inputsResult.status === "fulfilled" ? inputsResult.value : null, priceError: priceResult.status === "rejected" && priceResult.reason.status !== 404 ? priceResult.reason.message : "", financialError: financialResult.status === "rejected" ? financialResult.reason.message : "" });
     setPriceMode(price ? "registered" : "manual");
     setDefaults({ instrument_class: instrument.asset_class, sector_kind: instrument.sector_kind || "non_financial", currency: price?.currency || instrument.currency, market_price: price?.price || "", label: instrument.name });
     setFormKey((k) => k + 1);
+  }
+
+  /** Copia los datos al formulario sin tocar los supuestos que ya se hayan escrito. */
+  function copyInputs() {
+    const { inputs } = local, fields = form.current.elements;
+    const withPeers = inputs.eps && inputs.peers.length >= 3;
+    const values = {
+      fcff_base: inputs.fcff_base, net_debt: inputs.fcff_base && inputs.net_debt, diluted_shares: inputs.fcff_base && inputs.diluted_shares,
+      financials_as_of: inputs.period_end, rel_method: "pe",
+      rel_metric: withPeers ? inputs.eps : "", rel_multiples: withPeers ? inputs.peers.map((p) => p.pe).join(", ") : "",
+    };
+    for (const [name, value] of Object.entries(values)) fields[name].value = value ?? "";
+    setLastPayload(null); setState({ status: "idle" });
+    setCopied([
+      inputs.fcff_base ? "Listo: en el DCF faltan tus supuestos (crecimiento, años, WACC y crecimiento terminal)." : "Para esta emisora no se llenó el DCF.",
+      withPeers ? `En Múltiplos quedó el P/E de ${inputs.peers.map((p) => p.ticker).join(", ")}; quita los que no se le parezcan.` : "No hay tres comparables con P/E, así que Múltiplos quedó vacío.",
+    ].join(" "));
+    if (inputs.fcff_base) setStep(1);
   }
 
   async function onSubmit(e) {
@@ -237,7 +274,7 @@ export default function FairValueLab({ multiples }) {
           <p className="muted">El valor estimado depende de tus supuestos; no es un precio verdadero ni una predicción.</p>
         </div>
         <nav className="actions" aria-label="Principal">
-          <button className="ghost" type="button" disabled={state.status === "loading" || state.saving} onClick={() => { requestId.current++; setSelected(null); setLocal(null); setPriceMode("manual"); setState({ status: "idle" }); setDefaults(EXAMPLE); setFormKey((k) => k + 1); }}>Cargar ejemplo ficticio</button>
+          <button className="ghost" type="button" disabled={state.status === "loading" || state.saving} onClick={() => { requestId.current++; setSelected(null); setCopied(""); setLocal(null); setPriceMode("manual"); setState({ status: "idle" }); setDefaults(EXAMPLE); setFormKey((k) => k + 1); }}>Cargar ejemplo ficticio</button>
           <Link className="btn ghost" href="/">Portafolio</Link>
         </nav>
       </header>
@@ -259,14 +296,16 @@ export default function FairValueLab({ multiples }) {
             {local?.loading ? <p role="status">Consultando datos locales…</p> : <><p>Precio: {local?.price ? `${local.price.price} ${local.price.currency}` : "No disponible"}</p>
               {local?.price && <p className="muted small">Fuente: {providerLabel(local.price.provider)} · {new Date(local.price.observed_at).toLocaleString("es-MX")} · {local.price.age_hours} h</p>}
               <p>Estados financieros: {local?.financials?.length ? plural(local.financials.length, "registro", "registros") : "No disponibles"}</p>
-              {local?.financials?.slice(0, 3).map((f) => <p className="muted small" key={`${f.fiscal_year}-${f.version}`}>Ejercicio {f.fiscal_year}, versión {f.version} · {f.currency} · {f.source} · cierre {f.period_end} · publicado {f.published_at || "sin fecha"}</p>)}
-              {local?.financials?.[0] && <details><summary>Consultar datos del último estado</summary><p className="muted small">Fuente: {local.financials[0].source} · {local.financials[0].currency}. Son datos de referencia; no se copian automáticamente a los supuestos.</p><dl>{[["Ingresos", "revenue"], ["Flujo operativo", "cfo"], ["Inversión de capital", "capex"], ["Flujo libre (CFO − CAPEX)", "free_cash_flow"], ["Deuda total", "total_debt"], ["Efectivo", "cash"], ["Acciones", "shares_outstanding"]].map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{local.financials[0][key] ?? "No disponible"}</dd></div>)}</dl>{local.financials[0].currency !== selected.currency && <p className="notice warn">La moneda del estado financiero difiere de la del instrumento; verifica los datos antes de usarlos.</p>}</details>}
+              {local?.financials?.slice(0, 3).map((f) => <p className="muted small" key={`${f.fiscal_year}-${f.version}`}>Ejercicio {f.fiscal_year}, versión {f.version} · {f.currency} · {providerLabel(f.source)} · cierre {f.period_end} · publicado {f.published_at || "sin fecha"}</p>)}
+              {local?.financials?.[0] && <details><summary>Consultar datos del último estado</summary><p className="muted small">Fuente: {providerLabel(local.financials[0].source)} · {local.financials[0].currency}. Es lo publicado, sin convertir.</p><dl>{[["Ingresos", "revenue"], ["Flujo operativo", "cfo"], ["Inversión de capital", "capex"], ["Flujo libre (CFO − CAPEX)", "free_cash_flow"], ["Deuda total", "total_debt"], ["Efectivo", "cash"], ["Acciones", "shares_outstanding"]].map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{local.financials[0][key] ?? "No disponible"}</dd></div>)}</dl>{local.financials[0].currency !== selected.currency && <p className="notice warn">La moneda del estado financiero difiere de la del instrumento; verifica los datos antes de usarlos.</p>}</details>}
+              <Inputs data={local?.financials?.length ? local.inputs : null} onUse={copyInputs} />
               {(local?.priceError || local?.financialError) && <p role="alert" className="notice warn">No se pudieron consultar todos los datos: {local.priceError || local.financialError}</p>}
             </>}</>}
         </aside>
       </section>
       {mode === "guided" && <nav className="segmented" aria-label="Pasos de valoración">{["Instrumento", "DCF", "DDM", "Múltiplos", "Resultados"].map((name, i) => <button key={name} type="button" aria-current={step === i ? "step" : undefined} onClick={() => setStep(i)}>{i + 1}. {name}</button>)}</nav>}
-      <form key={formKey} className="card form" onSubmit={onSubmit} onChange={(e) => { if (e.target.name === "market_price") setPriceMode("manual"); setLastPayload(null); setState({ status: "idle" }); }}>
+      {copied && <p className="notice" role="status">{copied}</p>}
+      <form key={formKey} ref={form} className="card form" onSubmit={onSubmit} onChange={(e) => { if (e.target.name === "market_price") setPriceMode("manual"); setLastPayload(null); setState({ status: "idle" }); }}>
         <fieldset className="fv-controls" disabled={state.status === "loading" || state.saving}>
         <fieldset hidden={mode === "guided" && step !== 0}>
           <legend>Instrumento</legend>
