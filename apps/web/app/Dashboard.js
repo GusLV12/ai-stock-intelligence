@@ -16,6 +16,7 @@ import DividendIncome from "./DividendIncome";
 import PriceRange from "./PriceRange";
 import StockResults, { useStockResults } from "./StockResults";
 import ValueHistory from "./ValueHistory";
+import Watchlist from "./Watchlist";
 
 const STALE_HOURS = 48;
 const MARKET_REFRESH_MS = 5 * 60 * 1000;
@@ -436,6 +437,7 @@ export default function Dashboard() {
               <ReportChanges report={data.report} />
               <Allocation positions={positions} currency={cur} />
               {positions.length > 0 && <PositionsTable positions={positions} currency={cur} origin={data.report?.as_of ?? "libro"} />}
+              <Watchlist version={data} />
             </>
           )}
         </MotionPanel>

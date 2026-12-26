@@ -572,3 +572,48 @@ test("la ficha muestra el rango del año y el precio en que recuperas tu costo",
   await page.setViewportSize({ width: 1280, height: 900 }); // en escritorio la barra empieza donde empieza su cifra
   expect(await section.locator(".range-bar").evaluate((bar) => Math.round(bar.getBoundingClientRect().left - bar.parentElement.getBoundingClientRect().left))).toBe(0);
 });
+
+test("seguir una emisora: se agrega por símbolo, muestra lo que falta y se quita", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "En seguimiento" });
+  await expect(card.getByText(/Aún no sigues ninguna/)).toBeVisible();
+  await card.getByLabel("Símbolo").fill("noexiste");
+  await card.getByRole("button", { name: "Seguir", exact: true }).click();
+  await expect(card.getByRole("alert")).toContainText("No conozco NOEXISTE");
+  await card.getByLabel("Símbolo").fill("aaa");
+  await card.getByRole("button", { name: "Seguir", exact: true }).click();
+  await expect(card.getByRole("row", { name: /AAA/ })).toContainText("La tienes");
+  await expect(card.getByRole("alert")).toHaveCount(0);
+
+  await card.getByRole("link", { name: "AAA" }).click();
+  const follow = page.getByRole("button", { name: "Seguir AAA" });
+  await expect(follow).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+  await follow.click();
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
+  await page.goto("/");
+  await expect(card.getByText(/Aún no sigues ninguna/)).toBeVisible();
+  expect(errors.filter((e) => !/400/.test(e))).toEqual([]); // el símbolo desconocido responde 400 a propósito
+});
+
+test("la lista de seguimiento cabe en el celular y dice qué cierres están atrasados", async ({ page }) => {
+  const row = (ticker, id, extra) => ({
+    instrument_id: id, ticker, name: ticker, currency: "USD", held: false, sheet: true, followed_on: "2026-11-03", provider: "YAHOO_UNOFFICIAL", price: "1234.56", date: "2026-12-24",
+    stale: false, reason: null, high: "1500.00", low: "1000.00", from_high_pct: "-17.70", place_pct: "46.91", since: "2025-12-24", complete: true, day_pct: "-1.25", since_pct: "12.34", ...extra,
+  });
+  const rows = [
+    row("GOOD", 1), row("LATE", 2, { date: "2026-11-30", stale: true, day_pct: null, complete: false, since: "2026-08-03" }),
+    row("NONE", 3, { price: null, date: undefined, reason: "no hay cierres guardados", place_pct: null, day_pct: null, since_pct: null, provider: null, sheet: false }),
+  ];
+  await page.route("**/api/v1/portfolio/watchlist", (route) => route.fulfill({ json: { rows } }));
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "En seguimiento" });
+  await expect(card.getByText(/Cierres entre el 30 nov 2026 y el 24 dic 2026, de Yahoo.*Con cierres atrasados: LATE \(30 nov 2026\)\. Sin rango: NONE \(no hay cierres guardados\)\./)).toBeVisible();
+  await expect(card.getByRole("link", { name: "NONE" })).toHaveAttribute("href", "/tecnico?ticker=NONE");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await card.locator(".tablewrap").evaluate((e) => e.scrollWidth - e.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/sigo${width}.png` });
+  }
+});

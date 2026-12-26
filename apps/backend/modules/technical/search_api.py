@@ -157,7 +157,9 @@ class WatchlistView(APIView):
         if pk is None:
             raise serializers.ValidationError({"instrument_id": "Indica un instrumento válido."})
         instrument = get_object_or_404(Instrument, pk=pk)
-        WatchlistEntry.objects.get_or_create(user=request.user, instrument=instrument)
+        from .portfolio_refresh import follow  # ese módulo usa este
+
+        follow(request.user, instrument)
         return Response({"instrument_id": instrument.pk}, status=status.HTTP_201_CREATED)
 
 

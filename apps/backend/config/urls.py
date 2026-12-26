@@ -52,6 +52,7 @@ from modules.intelligence.sheet_api import SheetView
 from modules.intelligence.shocks_api import PresetsView, ScenarioView
 from modules.intelligence.thesis_api import FollowUpView, ThesesView, ThesisDetailView
 from modules.intelligence.trade_impact_api import TradeImpactView
+from modules.intelligence.watchlist import WatchedView
 from modules.mcp_access.api import McpKeysView, RevokeMcpKeyView
 from modules.paper import api as paper_api
 from modules.portfolio.api import (
@@ -138,6 +139,7 @@ urlpatterns = [
     path("api/v1/portfolio/dividends", DividendIncomeView.as_view(), name="portfolio-dividends"),
     path("api/v1/portfolio/attention", AttentionView.as_view(), name="portfolio-attention"),
     path("api/v1/portfolio/price-range", PriceRangeView.as_view(), name="portfolio-price-range"),
+    path("api/v1/portfolio/watchlist", WatchedView.as_view(), name="portfolio-watchlist"),
     path("api/v1/portfolio/results", StockResultsView.as_view(), name="portfolio-results"),
     path("api/v1/portfolio/history", HistoryView.as_view(), name="portfolio-history"),
     path("api/v1/portfolio/summary", SummaryView.as_view(), name="summary"),

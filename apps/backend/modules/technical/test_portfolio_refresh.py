@@ -14,7 +14,7 @@ from modules.portfolio.models import TaxLot
 from modules.portfolio.services import record_buy, record_sell
 from modules.pricing.history_models import DailyClose
 from modules.pricing.providers import YahooProvider
-from modules.technical.models import PortfolioHistoryRun, TechnicalClose
+from modules.technical.models import PortfolioHistoryRun, TechnicalClose, WatchlistEntry
 from modules.technical.portfolio_refresh import _portfolio, create_run, execute_run, is_due
 
 
@@ -399,6 +399,11 @@ def test_incluye_lo_que_ya_vendiste_pero_no_lo_de_otra_persona():
                 executed_at=datetime(2026, 1, day, tzinfo=UTC),
             )
     assert [ins.name for ins in _portfolio(user)] == ["VEND"]
+    # Lo que sigues también se actualiza, y solo para quien lo sigue.
+    seen = Instrument.objects.create(name="SIGO", market="US", currency="USD", asset_class="STOCK")
+    WatchlistEntry.objects.create(user=user, instrument=seen)
+    assert [ins.name for ins in _portfolio(user)] == ["VEND", "SIGO"]
+    assert [ins.name for ins in _portfolio(other)] == ["AJENA"]
 
 
 @pytest.mark.django_db
@@ -427,3 +432,49 @@ def test_dos_procesos_pueden_escribir_a_la_vez(tmp_path):
         release.join()
         app.close()
         job.close()
+
+
+@pytest.mark.django_db
+def test_al_seguir_una_emisora_se_traen_sus_cierres_si_faltan(monkeypatch):
+    from modules.pricing.providers import ProviderError
+    from modules.technical import portfolio_refresh
+
+    user = get_user_model().objects.create_user("uno")
+    asked = []
+
+    class Provider:
+        name = "YAHOO_UNOFFICIAL"
+
+        def _meta(self, symbol):
+            asked.append(symbol)
+            if symbol == "CAE":
+                raise ProviderError("caído", transient=True)
+            return {"symbol": symbol, "currency": "USD", "exchangeName": "NMS"}
+
+        def fetch_history(self, symbol, range_):
+            return {"currency": "USD", "bars": [(portfolio_refresh.last_session(), Decimal(11))]}
+
+    def follow(ticker):
+        ins = Instrument.objects.filter(name=ticker).first()
+        if ins is None:
+            ins = Instrument.objects.create(name=ticker, market="US", currency="USD", asset_class="STOCK")
+            InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value=ticker)
+        portfolio_refresh.follow(user, ins, Provider())
+        return ins
+
+    switches = {"auto": True, "yahoo": True}
+    monkeypatch.setattr(portfolio_refresh, "auto_refresh", lambda: switches["auto"])
+    monkeypatch.setattr(portfolio_refresh, "yahoo_enabled", lambda: switches["yahoo"])
+    first = follow("AAA")
+    assert TechnicalClose.objects.get().instrument == first and not DailyClose.objects.exists()
+    follow("AAA")  # ya la seguía
+    WatchlistEntry.objects.all().delete()
+    follow("AAA")  # la vuelve a seguir con los cierres al día
+    assert asked == ["AAA"]
+    follow("CAE")  # la descarga falla, pero queda en seguimiento
+    for name in switches:
+        switches[name] = False
+        follow(name.upper())
+        switches[name] = True
+    assert asked == ["AAA", "CAE"] and TechnicalClose.objects.count() == 1
+    assert WatchlistEntry.objects.count() == 4

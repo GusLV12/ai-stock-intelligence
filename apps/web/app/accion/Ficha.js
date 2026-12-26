@@ -7,6 +7,7 @@ import { createChart, LineSeries } from "lightweight-charts";
 import { api, ApiError, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "../lib/api";
 import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
+import Icon from "../lib/Icon";
 import Loading from "../lib/Loading";
 import Value from "../lib/Value";
 import { feeText, RangeBar, recoverText } from "../PriceRange";
@@ -70,6 +71,26 @@ function Performance({ data }) {
       {data.missing.length > 0 && <p className="muted small">Sin historial suficiente para: {data.missing.join(", ")}. Hay cierres desde el {fmtDay(data.since)}.</p>}
       <p className="muted small">Hasta el {fmtDay(data.as_of)}, con cierres de {providerLabel(data.provider)}. «Con dividendos» los reinvierte el día ex-dividendo, antes de impuestos{data.index ? `; el S&P 500 se mide con ${data.index} y también los incluye` : ""}. «Por año» solo aparece en periodos de más de uno. Es lo que hizo la acción, no tu ganancia, y no predice lo que hará.</p></>}
   </section>;
+}
+
+/** Agrega o quita la emisora de «En seguimiento». */
+function Follow({ instrumentId, ticker, initial }) {
+  const [on, setOn] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function toggle() {
+    setBusy(true); setError("");
+    try {
+      if (on) await api(`/api/v1/technical/watchlist/${instrumentId}`, { method: "DELETE" });
+      else await api("/api/v1/technical/watchlist", { method: "POST", body: { instrument_id: instrumentId } });
+      setOn(!on);
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+  return <div>
+    <button type="button" className="ghost" disabled={busy} aria-pressed={on} aria-label={`Seguir ${ticker}`} onClick={toggle}><Icon name="star" filled={on} /> {on ? "Siguiendo" : "Seguir"}</button>
+    {error && <p role="alert" className="error">{error}</p>}
+  </div>;
 }
 
 function Range({ data: r }) {
@@ -137,7 +158,7 @@ export default function Ficha({ ticker }) {
   const multiples = d.multiples;
   return <main className="wrap stack">
     <header className="top"><div><h1>{d.ticker}</h1>
-      <p className="muted">{d.name === d.ticker ? "" : `${d.name} · `}{d.price ? `${fmtMoney(d.price.value, d.price.currency)} al ${fmtDay(d.price.date)} (${providerLabel(d.price.provider)})` : "Sin precio guardado"}</p></div></header>
+      <p className="muted">{d.name === d.ticker ? "" : `${d.name} · `}{d.price ? `${fmtMoney(d.price.value, d.price.currency)} al ${fmtDay(d.price.date)} (${providerLabel(d.price.provider)})` : "Sin precio guardado"}</p></div><Follow key={d.instrument_id} instrumentId={d.instrument_id} ticker={d.ticker} initial={d.watched} /></header>
 
     <section className="card" aria-labelledby="sheet-position">
       <h2 id="sheet-position">Tu posición</h2>

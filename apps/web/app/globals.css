@@ -437,7 +437,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .multiples { display: flex; flex-direction: column; gap: 12px; }
 .multiples h2, .multiples p { margin: 0; }
 .multiples-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
-.value-history, .cash-flows, .dividend-income, .stock-results, .price-range { display: flex; flex-direction: column; gap: 14px; }
+.value-history, .cash-flows, .dividend-income, .stock-results, .price-range, .watchlist { display: flex; flex-direction: column; gap: 14px; }
 .value-history :is(h2, h3) { margin: 0; }
 .attention :is(h2, p, ul) { margin: 0; }
 .attention ul { padding: 0; list-style: none; }
@@ -464,6 +464,11 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .price-range :is(h2, p) { margin: 0; }
 .price-range > ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 20px; }
 .price-range thead th { white-space: normal; vertical-align: bottom; }
+.watchlist :is(h2, p) { margin: 0; }
+.watchlist form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.watchlist form input { flex: 0 1 160px; min-width: 0; }
+.watchlist td .symbol-star { margin-left: auto; }
+.watchlist thead th { white-space: normal; vertical-align: bottom; }
 .range-bar { position: relative; display: block; width: 100%; max-width: 120px; height: 4px; margin: 6px 0 4px auto; border-radius: 2px; background: var(--line); }
 .range-bar > span { position: absolute; top: -3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--accent); }
 .portfolio-result dd { font-size: var(--fs-lg); }
