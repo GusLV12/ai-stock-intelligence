@@ -13,7 +13,7 @@ const difference = (r) => `${r.ticker} (${fmtQty(String(r.quantity_diff).replace
 
 /** Cada aviso dice el hecho con su fecha y lleva a la pantalla donde se ve completo; nunca qué comprar o vender. */
 const NOTICES = {
-  alert: (i) => ({ title: i.title, text: i.text, href: "/tecnico", link: "Ver en Técnico" }),
+  alert: (i) => ({ title: i.title, text: i.text, href: "/tecnico?tab=alerts", link: "Ver en Técnico" }),
   policy: (i) => ({
     title: i.type === "min_cash" ? "Efectivo por debajo de tu mínimo" : `${ASSET_CLASSES[i.subject] ?? i.subject}: arriba de tu máximo`,
     text: `Es el ${pct(i.weight_pct)} de tu portafolio; tu límite es ${pct(i.limit_pct)}.`, href: "/inteligencia", link: "Ver en Inteligencia",

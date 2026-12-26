@@ -337,3 +337,13 @@ test("un patrón se traza punto por punto o escribiendo sus fechas", async ({ pa
   }
   expect(errors).toEqual([]);
 });
+
+test("un enlace a Técnico abre la emisora o la pestaña que pide", async ({ page }) => {
+  await page.goto("/tecnico?ticker=ccc");
+  await expect(page.getByLabel("Emisora", { exact: true }).locator("option:checked")).toHaveText(/^CCC/, { timeout: 30_000 });
+  await page.goto("/tecnico?tab=alerts");
+  await expect(page.getByRole("tab", { name: "Alertas" })).toHaveAttribute("aria-selected", "true");
+  await page.goto("/tecnico?ticker=NOEXISTE&tab=nada"); // lo desconocido no rompe la pantalla
+  await expect(page.getByRole("tab", { selected: true })).toHaveText("Diario");
+  await expect(page.getByLabel("Emisora", { exact: true }).locator("option:checked")).toHaveText(/^\w+/);
+});

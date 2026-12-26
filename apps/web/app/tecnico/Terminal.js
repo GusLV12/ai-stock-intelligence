@@ -957,9 +957,9 @@ function RefreshStatus({ run }) {
   );
 }
 
-export default function Terminal() {
+export default function Terminal({ askedTicker = "", askedTab = "" }) {
   const guard = useGuard();
-  const [tab, setTab] = useState("daily");
+  const [tab, setTab] = useState(TABS.some(([key]) => key === askedTab) ? askedTab : "daily");
   const [symbols, setSymbols] = useState(null);
   const [selectedId, setSelectedId] = useState("");
   const [historyVersion, setHistoryVersion] = useState(0);
@@ -975,11 +975,12 @@ export default function Terminal() {
       .then((s) => {
         if (!alive) return;
         setSymbols(s);
-        setSelectedId((cur) => cur || String((s.find((x) => x.held && x.bars > 0) ?? s.find((x) => x.bars > 0) ?? s[0])?.instrument_id ?? ""));
+        const asked = s.find((x) => x.ticker.toUpperCase() === askedTicker);
+        setSelectedId((cur) => cur || String((asked ?? s.find((x) => x.held && x.bars > 0) ?? s.find((x) => x.bars > 0) ?? s[0])?.instrument_id ?? ""));
       })
       .catch((err) => { if (alive) guard(err); });
     return () => { alive = false; };
-  }, [guard]);
+  }, [guard, askedTicker]);
 
   useEffect(() => {
     let active = true;
