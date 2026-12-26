@@ -2,11 +2,14 @@
 
 from decimal import Decimal
 
+from modules.portfolio.dividends import trailing_dividends
+
 from .multiples import comparables, fx_to, price_of, shares_today
 from .quality import measures
 from .services import latest_years
 
 YEARS = 5
+COLUMNS = {"p_s": "ps"}  # nombre en Múltiplos cuando no coincide con el de Fair Value
 
 
 def history(instrument) -> list[dict]:
@@ -41,6 +44,15 @@ def _yearly_growth(years, value) -> dict | None:
     return {"pct": f"{rate * 100:.1f}", "from": seen[-1][0], "to": seen[0][0]}
 
 
+def _roe(y, before) -> Decimal | None:
+    """Utilidad / capital contable promedio (el del cierre, si falta el del año anterior)."""
+    if y.net_income is None or y.equity is None or y.equity <= 0:
+        return None
+    usable = before and before.fiscal_year == y.fiscal_year - 1 and before.currency == y.currency
+    prior = before.equity if usable and before.equity and before.equity > 0 else y.equity
+    return y.net_income / ((y.equity + prior) / 2)
+
+
 def fair_value_inputs(instrument) -> dict:
     """Solo datos publicados, en la moneda del precio y por acción cotizada (o por ADR). No propone supuestos."""
     years = latest_years(instrument)[:YEARS]
@@ -65,6 +77,8 @@ def fair_value_inputs(instrument) -> dict:
     def money(value):
         return None if value is None else str((value / fx[0]).quantize(Decimal(1)))
 
+    # Solo cierres en la moneda del precio: así el dividendo es comparable con él.
+    paid = trailing_dividends(instrument.id)["per_share"] if price[1] == instrument.currency else None
     bank, fcf = instrument.sector_kind == "bank", fy.free_cash_flow
     if bank:
         notes.append("Es un banco: el flujo de caja libre no sirve para valorarlo.")
@@ -75,10 +89,27 @@ def fair_value_inputs(instrument) -> dict:
         eps = str((fy.net_income / fx[0] / shares).quantize(Decimal("0.0001")))
     else:
         notes.append("Sin utilidad por acción positiva no hay P/E.")
+    if fy.equity is None or fy.equity <= 0:
+        notes.append("Sin un capital contable positivo no hay valor en libros por acción.")
+
+    def per_share(value):
+        if not shares or value is None or value <= 0:
+            return None
+        return str((value / fx[0] / shares).quantize(Decimal("0.0001")))
+
+    metrics = {"pe": eps, "p_b": per_share(fy.equity)}
+    if not bank:
+        metrics |= {
+            "p_s": per_share(fy.revenue),
+            "p_fcf": per_share(fcf),
+            "ev_ebitda": money(fy.ebitda) if fy.ebitda is not None and fy.ebitda > 0 else None,
+        }
     ticker = instrument.identifiers.filter(kind="TICKER").values_list("value", flat=True).first() or ""
-    peers = [
-        {"ticker": r["ticker"], "pe": r["pe"]} for r in comparables(instrument, ticker)["rows"] if r.get("pe")
-    ]
+    peers = []
+    for row in comparables(instrument, ticker)["rows"]:
+        found = {key: row.get(COLUMNS.get(key, key)) for key in metrics}
+        if any(found.values()):
+            peers.append({"ticker": row["ticker"], **found})
     return {
         "reason": None,
         "fiscal_year": fy.fiscal_year,
@@ -88,8 +119,17 @@ def fair_value_inputs(instrument) -> dict:
         "fcff_base": money(fcf) if not bank and fcf is not None and fcf > 0 else None,
         "net_debt": None if bank or fy.total_debt is None or fy.cash is None else money(fy.total_debt - fy.cash),
         "diluted_shares": str(shares.quantize(Decimal(1))) if shares else None,
+        "bank": bank,
         "eps": eps,
+        "book_value": metrics["p_b"],
+        "metrics": metrics,
         "peers": peers,
+        "roe": [
+            {"year": y.fiscal_year, "pct": f"{value * 100:.1f}"}
+            for y, before in zip(years, [*years[1:], None], strict=False)
+            if (value := _roe(y, before)) is not None
+        ],
+        "dividend_12m": str(paid.quantize(Decimal("0.0001"))) if paid is not None else None,
         "revenue_growth": _yearly_growth(years, lambda y: y.revenue),
         "fcf_growth": None if bank else _yearly_growth(years, lambda y: y.free_cash_flow),
         "notes": notes,

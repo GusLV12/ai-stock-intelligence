@@ -20,7 +20,7 @@ SECTORS = {"non_financial", "bank"}
 
 # (clase, sector) -> métodos permitidos y motivo cuando no
 DCF_BLOCK = {
-    "bank": "Un DCF por FCFF/WACC industrial no aplica a bancos: usa DDM, P/B o P/E.",
+    "bank": "Un DCF por FCFF/WACC industrial no aplica a bancos: usa retorno sobre capital, DDM, P/B o P/E.",
     "ETF": "Un ETF no es una empresa: no se valora con DCF; valora sus componentes o revisa NAV y tracking.",
     "CRYPTO": "Una criptomoneda no tiene flujos atribuibles: un DCF empresarial no aplica.",
 }
@@ -31,6 +31,10 @@ DDM_BLOCK = {
 REL_BLOCK_ALL = {
     "ETF": "Los múltiplos de empresa no aplican a un ETF.",
     "CRYPTO": "Los múltiplos de empresa no aplican a una criptomoneda.",
+}
+RESIDUAL_BLOCK = {
+    "ETF": "Un ETF no tiene capital propio que valorar como empresa.",
+    "CRYPTO": "Una criptomoneda no tiene capital contable.",
 }
 BANK_ALLOWED_REL = {"pe", "p_b"}
 
@@ -128,13 +132,48 @@ def run_dcf(block: dict, asset_class: str, sector: str) -> dict:
     return out
 
 
+def parse_residual(block: dict) -> dict:
+    return {
+        "book_value": D(block.get("book_value"), "book_value"),
+        "roe": D(block.get("roe"), "roe"),
+        "cost_of_equity": D(block.get("cost_of_equity"), "cost_of_equity"),
+        "payout": D(block.get("payout"), "payout"),
+        "years": _whole(block.get("years"), "years"),
+        "persistence": D(block.get("persistence", 0), "persistence"),
+    }
+
+
+def run_residual(block: dict, asset_class: str, sector: str, price: Decimal) -> dict:
+    if reason := RESIDUAL_BLOCK.get(asset_class):
+        return _blocked(reason, "residual")
+    params = parse_residual(block)
+    out = {"method": "residual", **engine.residual_income(**params)}
+    if not out["applicable"]:
+        return out
+    out["sensitivity"] = engine.sensitivity_roe_r(params)
+    out["implied"] = engine.implied_roe(price, {k: v for k, v in params.items() if k != "roe"})
+    if sector == "bank":
+        out["warnings"].append(
+            "No revisa el capital regulatorio, la calidad de la cartera ni las provisiones del banco."
+        )
+    if asset_class == "ADR":
+        out["warnings"].append("ADR: el valor en libros debe ser por ADR y en la moneda del precio.")
+    return out
+
+
 def run_ddm(block: dict, asset_class: str) -> dict:
     if reason := DDM_BLOCK.get(asset_class):
         return _blocked(reason, "ddm")
     r = D(block.get("cost_of_equity"), "cost_of_equity")
     if block.get("mode", "gordon") == "two_stage":
+        g_high = D(block.get("g_high"), "g_high")
+        # Se puede dar el dividendo ya pagado (d0) o el esperado (d1), que es d0 con un año de crecimiento.
+        if block.get("d0") is None and g_high > -1:
+            d0 = D(block.get("d1"), "d1") / (1 + g_high)
+        else:
+            d0 = D(block.get("d0"), "d0")
         res = engine.ddm_two_stage(
-            D(block.get("d0"), "d0"), D(block.get("g_high"), "g_high"), _whole(block.get("years_high"), "years_high"),
+            d0, g_high, _whole(block.get("years_high"), "years_high"),
             D(block.get("g_stable"), "g_stable"), r,
         )  # fmt: skip
     else:
@@ -181,12 +220,16 @@ def asi_fair_value_v1(inputs: dict) -> dict:
     methods, warnings = [], []
     if inputs.get("dcf") is not None:
         methods.append(run_dcf(inputs["dcf"], asset_class, sector))
+    if inputs.get("residual") is not None:
+        methods.append(run_residual(inputs["residual"], asset_class, sector, price))
     if inputs.get("ddm") is not None:
         methods.append(run_ddm(inputs["ddm"], asset_class))
     if inputs.get("relative"):
         methods.extend(run_relative(inputs["relative"], asset_class, sector))
     if not methods:
-        raise ValuationError("Captura los supuestos de al menos un método: DCF, DDM o múltiplos.")
+        raise ValuationError(
+            "Captura los supuestos de al menos un método: DCF, DDM, múltiplos o retorno sobre capital."
+        )
 
     applicable = [m for m in methods if m.get("applicable")]
     values = [m["value_per_share"] for m in applicable]

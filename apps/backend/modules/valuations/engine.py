@@ -11,6 +11,8 @@ ZERO = Decimal(0)
 ONE = Decimal(1)
 MAX_YEARS = 30
 TV_SHARE_WARNING = Decimal("0.75")
+HIGH_ROE = Decimal("0.25")
+HIGH_BOOK_GROWTH = Decimal("0.15")
 HIGH_TERMINAL_G = Decimal("0.04")  # por encima del crecimiento nominal de largo plazo típico
 
 
@@ -160,6 +162,97 @@ def ddm_two_stage(
         tv = div * (1 + g_stable) / (cost_of_equity - g_stable)
         pv_tv = tv / (1 + cost_of_equity) ** years_high
     return {"applicable": True, "value_per_share": pv + pv_tv, "pv_terminal_value": pv_tv, "warnings": []}
+
+
+def residual_income(
+    book_value: Decimal,
+    roe: Decimal,
+    cost_of_equity: Decimal,
+    payout: Decimal,
+    years: int,
+    persistence: Decimal = ZERO,
+) -> dict:
+    """Retorno en exceso sobre el capital (plan 5.7), pensado para bancos.
+
+    V = B0 + Σ (ROE − r)·B_(t−1)/(1+r)^t + RI_n·w/(1+r−w)/(1+r)^n,  B_t = B_(t−1)·(1 + ROE·(1 − reparto))
+    `w` es la parte del exceso que sobrevive cada año después del periodo; con 0 el exceso termina ahí.
+    """
+    if book_value <= 0:
+        return {
+            "applicable": False,
+            "reason": "El valor en libros por acción no es positivo.",
+            "warnings": [],
+        }
+    if not 1 <= years <= MAX_YEARS:
+        raise ValuationError(f"Los años con ese retorno deben estar entre 1 y {MAX_YEARS}.")
+    _check_rate("Retorno sobre el capital (ROE)", roe, Decimal("-0.5"), Decimal(2))
+    _check_rate("Costo de capital", cost_of_equity, ZERO, ONE)
+    if not ZERO <= payout <= ONE:
+        raise ValuationError("La parte de la utilidad que reparte debe estar entre 0 y 100 %.")
+    if not ZERO <= persistence < ONE:
+        raise ValuationError("La parte del exceso que se conserva debe estar entre 0 y menos de 100 %.")
+    book_growth = roe * (1 - payout)
+    with localcontext() as ctx:
+        ctx.prec = 40
+        book, pv, excess, flows = book_value, ZERO, ZERO, []
+        for t in range(1, years + 1):
+            excess = (roe - cost_of_equity) * book
+            pv += excess / (1 + cost_of_equity) ** t
+            flows.append({"year": t, "book_value": book, "excess": excess})
+            book *= 1 + book_growth
+        tail = excess * persistence / (1 + cost_of_equity - persistence) / (1 + cost_of_equity) ** years
+        value = book_value + pv + tail
+    warnings = []
+    if roe > HIGH_ROE:
+        warnings.append(
+            "Un ROE superior a 25 % rara vez se sostiene muchos años: revisa que no sea pasajero."
+        )
+    if book_growth > HIGH_BOOK_GROWTH:
+        warnings.append(
+            f"Con esos supuestos su capital crecería {book_growth * 100:.0f} % al año durante {years} años."
+        )
+    if value <= 0:
+        warnings.append("El valor del capital es no positivo con estos supuestos.")
+    return {
+        "applicable": True, "value_per_share": value, "book_value": book_value, "pv_excess": pv, "pv_tail": tail,
+        "book_growth": book_growth, "flows": flows, "warnings": warnings,
+    }  # fmt: skip
+
+
+def sensitivity_roe_r(params: dict, steps=(-4, -2, 0, 2, 4), r_steps=(-2, -1, 0, 1, 2)) -> dict:
+    """Matriz costo de capital × ROE (pasos en puntos porcentuales). Lo inválido queda en null."""
+    roes = [params["roe"] + Decimal(s) / 100 for s in steps]
+    rates = [params["cost_of_equity"] + Decimal(s) / 100 for s in r_steps]
+    grid = []
+    for r in rates:
+        row = []
+        for roe in roes:
+            try:
+                row.append(
+                    residual_income(**{**params, "roe": roe, "cost_of_equity": r}).get("value_per_share")
+                )
+            except ValuationError:
+                row.append(None)
+        grid.append(row)
+    return {"cost_of_equity": rates, "roe": roes, "value_per_share": grid}
+
+
+def implied_roe(price: Decimal, params: dict) -> dict:
+    """ROE que justificaría el precio con los demás supuestos, entre 0 y 100 %. `params` sin `roe`."""
+    low, high = ZERO, Decimal(1)
+
+    def value(roe):
+        return residual_income(**params, roe=roe)["value_per_share"]
+
+    if not value(low) <= price <= value(high):
+        return {
+            "solved": False,
+            "reason": "Ningún ROE entre 0 y 100 % justifica el precio con esos supuestos.",
+        }
+    for _ in range(60):
+        mid = (low + high) / 2
+        low, high = (mid, high) if value(mid) < price else (low, mid)
+    return {"solved": True, "implied_roe": (low + high) / 2}
 
 
 RELATIVE_METHODS = {

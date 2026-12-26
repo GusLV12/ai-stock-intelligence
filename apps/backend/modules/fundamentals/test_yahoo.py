@@ -232,9 +232,13 @@ def test_datos_para_fair_value():
         "fcff_base": "120", "net_debt": "200", "diluted_shares": "50", "eps": "2.0000",
     }  # fmt: skip
     assert data["revenue_growth"] == {"pct": "100.0", "from": 2023, "to": 2025}  # de 250 a 1,000 en dos años
+    assert data["bank"] is False and data["metrics"]["p_fcf"] == "2.4000"  # 120 entre 50
+    assert D(data["book_value"]) == FinancialYear.objects.get(fiscal_year=2025).equity / 50
     ins.sector_kind = "bank"
     ins.save()
-    assert fair_value_inputs(ins)["fcff_base"] is None
+    bank = fair_value_inputs(ins)
+    assert bank["fcff_base"] is None and bank["bank"] is True
+    assert set(bank["metrics"]) == {"pe", "p_b"} and bank["roe"][0]["year"] == 2025
 
 
 @pytest.mark.django_db
@@ -248,3 +252,20 @@ def test_perdidas_y_flujo_negativo_no_se_copian():
     client.force_authenticate(get_user_model().objects.create_user("u"))
     assert client.get(f"/api/v1/fundamentals/{ins.id}/fair-value-inputs").json()["fcff_base"] is None
     assert client.get("/api/v1/fundamentals/99999/fair-value-inputs").status_code == 404
+
+
+@pytest.mark.django_db
+def test_no_pagar_dividendos_no_es_lo_mismo_que_no_saberlo():
+    from modules.technical.models import TechnicalClose
+
+    ins = make("AAA", price="20")
+    run_batch(10, provider=Fake({"AAA": payload({"2025-12-31": BASE})}))
+    assert fair_value_inputs(ins)["dividend_12m"] is None  # sin un año de cierres no se sabe
+    today = timezone.localdate()
+    TechnicalClose.objects.bulk_create(
+        TechnicalClose(
+            instrument=ins, date=today - timedelta(days=back), close=D(20), adj_close=D(20), currency="USD", provider="Y"
+        )
+        for back in range(380)
+    )  # fmt: skip
+    assert D(fair_value_inputs(ins)["dividend_12m"]) == 0
