@@ -23,16 +23,17 @@ def sector_kind_for(ticker: str) -> str:
 # Agrupación propia por giro, para poner juntas emisoras parecidas. No es una clasificación oficial (GICS o SIC).
 PEER_GROUPS = {
     "Semiconductores": ("AMD", "ASML", "AVGO", "INTC", "MU", "NVDA", "QCOM", "TSM", "TXN"),
-    "Software": ("ADBE", "CRM", "IBM", "INTU", "MSFT", "ORCL", "PLTR", "SAP"),
+    "Software": ("ADBE", "CRM", "CRWD", "IBM", "INTU", "MSFT", "ORCL", "PLTR", "SAP"),
     "Publicidad en internet": ("GOOG", "GOOGL", "META"),
     "Comercio y plataformas": ("AMZN", "MELI", "UBER"),
-    "Entretenimiento": ("CMCSA", "DIS", "NFLX", "SONY", "TTWO"),
+    "Entretenimiento": ("CMCSA", "DIS", "NFLX", "SONY", "SPOT", "TTWO"),
     "Pagos": ("AXP", "MA", "V"),
     "Banca": ("BAC", "GS", "JPM", "MS", "NU", "WFC"),
     "Seguros de salud": ("CI", "UNH"),
     "Farmacéuticas y biotecnología": ("ABBV", "AMGN", "HALO", "JNJ", "LLY", "MRK", "PFE"),
     "Equipo médico": ("ABT", "ISRG", "TMO"),
     "Electricidad": ("CEG", "DUK", "NEE", "SO"),
+    "Petróleo y gas": ("COP", "CVX", "XOM"),
     "Restaurantes": ("MCD", "SBUX"),
     "Bebidas y consumo básico": ("KO", "PEP", "PG"),
     "Tiendas": ("COST", "HD", "LOW", "TGT", "WMT"),
@@ -45,8 +46,8 @@ ABROAD = {
     "SPOT": "Suecia", "TSM": "Taiwán",
 }  # fmt: skip
 OTHER_US = frozenset({
-    "BA", "BRK-B", "CAT", "COP", "CRWD", "CSCO", "CVX", "DE", "GE", "HON", "IONQ",
-    "LMT", "MMM", "MP", "NKE", "T", "TMUS", "TSLA", "UPS", "VZ", "XOM",
+    "BA", "BRK-B", "CAT", "CSCO", "DE", "GE", "HON", "IONQ",
+    "LMT", "MMM", "MP", "NKE", "T", "TMUS", "TSLA", "UPS", "VZ",
 })  # fmt: skip
 
 METALS, OTHER_FUNDS, UNGROUPED = "Oro y plata", "Otros fondos", "Sin clasificar"

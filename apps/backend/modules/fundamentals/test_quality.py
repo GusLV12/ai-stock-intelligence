@@ -1,20 +1,28 @@
-"""Calidad del negocio. Datos ficticios."""
+"""Calidad del negocio y filtros nuevos del Screener. Datos ficticios."""
 
+import csv
+import io
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
 
 import pytest
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
 
 from modules.instruments.models import Instrument, InstrumentIdentifier
+from modules.pricing.history_models import DailyClose
+from modules.pricing.models import FxRate
 from modules.pricing.services import record_price
 from modules.technical.models import TechnicalClose
 
 from .models import FinancialYear
 from .quality import measures
+from .screener import ScreenError, parse_params, run_screen
 from .statements import history
 
 NOW = datetime.now(UTC)
-LAST = date.today().year - 1
+TODAY = date.today()
+LAST = TODAY.year - 1
 BASE = {
     "revenue": 1000, "gross_profit": 400, "operating_income": 200, "net_income": 100, "cfo": 150, "capex": 50,
     "total_assets": 2000, "equity": 700, "total_debt": 400, "cash": 100, "shares_outstanding": 100,
@@ -38,6 +46,15 @@ def year(ins, fiscal_year=LAST, **changes):
 
 
 EXTRA = ("source", "currency", "published_at")
+
+
+@pytest.fixture
+def user(db):
+    return get_user_model().objects.create_user("ana", password="x")
+
+
+def only(user, params=None):
+    return {r["ticker"]: r for r in run_screen(user, params or {})["rows"]}
 
 
 def test_medidas_de_un_ejercicio(db):
@@ -99,3 +116,107 @@ def test_un_split_no_es_dilucion(db):
     before = year(ins, LAST - 1, published_at=date(LAST, 2, 1))
     now = year(ins, published_at=date(LAST + 1, 2, 1), shares_outstanding=210)
     assert measures(now, before)["dilution"] == D("0.05")
+
+
+def test_filtros_de_precio_negocio_y_tamano(user):
+    """NVDA: 100 acciones a 50 = 5,000; P/E 50."""
+    ins = stock("NVDA")
+    year(ins, LAST - 1)
+    year(ins, shares_outstanding=102)
+    row = only(user)["NVDA"]
+    assert D(row["metrics"]["pe"]) == D(51) and D(row["metrics"]["market_cap"]) == D(5100)
+    for params, ok in (
+        ({"max_pe": "51"}, True), ({"max_pe": "50"}, False),
+        ({"min_roic": "0.15"}, True), ({"min_roic": "0.16"}, False),
+        ({"max_dilution": "0.02"}, True), ({"max_dilution": "0"}, False),
+        ({"min_market_cap": "5100"}, True), ({"min_market_cap": "5101"}, False),
+        ({"sector": "Semiconductores"}, True), ({"sector": "Software"}, False),
+        ({"country": "Estados Unidos"}, True), ({"country": "Japón"}, False),
+    ):  # fmt: skip
+        row = only(user, params)["NVDA"]
+        assert row["passed"] is ok and row["missing_data_filters"] == [], params
+
+
+def test_lo_que_falta_no_aprueba_y_una_perdida_no_es_un_dato_que_falte(user):
+    year(stock("ZZZ", price=None), equity=None)
+    year(stock("YYY"), net_income=-10)
+    every = {"max_pe": "99", "min_roic": "-1", "max_dilution": "20", "min_market_cap": "0",
+             "min_dollar_volume": "0", "sector": "Software", "country": "Japón"}  # fmt: skip
+    rows = only(user, every)
+    assert set(rows["ZZZ"]["missing_data_filters"]) == set(every) and not rows["ZZZ"]["passed"]
+    assert rows["YYY"]["failed_filters"] == ["max_pe"] and rows["YYY"]["metrics"]["loss"] is True
+
+
+def closes(ins, model, days, volume, end=TODAY):
+    model.objects.bulk_create(
+        model(instrument=ins, date=end - timedelta(days=i), close=D(10), adj_close=D(10), volume=volume,
+              currency="USD", provider="P")
+        for i in range(days)
+    )  # fmt: skip
+
+
+def test_volumen_de_las_ultimas_veinte_sesiones(user):
+    ins = stock("NVDA")
+    year(ins)
+    closes(ins, DailyClose, 25, 1, end=TODAY - timedelta(days=5))
+    closes(ins, TechnicalClose, 19, 1000)
+    assert D(only(user)["NVDA"]["metrics"]["dollar_volume"]) == 10  # la serie reciente aún no tiene veinte
+    closes(ins, TechnicalClose, 1, 1000, end=TODAY - timedelta(days=19))
+    assert D(only(user)["NVDA"]["metrics"]["dollar_volume"]) == 10_000
+    TechnicalClose.objects.filter(date__gt=TODAY - timedelta(days=3)).update(volume=None)
+    DailyClose.objects.all().delete()
+    assert only(user)["NVDA"]["metrics"]["dollar_volume"] is None  # faltan tres de veinte
+
+
+def test_un_volumen_viejo_no_cuenta(user):
+    ins = stock("NVDA")
+    year(ins)
+    closes(ins, DailyClose, 20, 1000, end=TODAY - timedelta(days=8))
+    assert only(user)["NVDA"]["metrics"]["dollar_volume"] is None
+
+
+def test_con_fecha_pasada_no_se_usa_el_tipo_de_cambio_de_hoy(user):
+    ins = stock("SAP")
+    FxRate.objects.create(base="USD", quote="EUR", rate=D("0.5"), provider="P", observed_at=NOW)
+    past = NOW - timedelta(days=30)
+    record_price(ins, D(50), "MANUAL", past)
+    year(ins, LAST - 1, currency="EUR", published_at=date(LAST, 2, 1))
+    assert D(only(user)["SAP"]["metrics"]["pe"]) == D(25)
+    assert only(user, {"as_of": (TODAY - timedelta(days=20)).isoformat()})["SAP"]["metrics"]["pe"] is None
+
+
+@pytest.mark.parametrize(
+    "bad", [{"sector": "Nada"}, {"country": ["Japón"]}, {"max_pe": "-1"}, {"min_roic": "x"}]
+)
+def test_opciones_invalidas_se_rechazan(bad):
+    with pytest.raises(ScreenError):
+        parse_params(bad)
+
+
+def test_opciones_exportacion_y_corridas_anteriores(user):
+    from .screen_models import ScreenRun
+
+    year(stock("NVDA"))
+    api = APIClient()
+    api.force_authenticate(user)
+    url = "/api/v1/screeners/fair-value"
+    options = api.get(url).json()
+    assert "Semiconductores" in options["sectors"] and "Taiwán" in options["countries"]
+    run = api.post(url, {"sector": "Semiconductores"}, format="json").json()
+
+    def exported(pk):
+        body = api.get(f"/api/v1/screeners/runs/{pk}?format=csv").content.decode()
+        return next(csv.DictReader(io.StringIO(body)))
+
+    row = exported(run["id"])
+    assert (row["sector"], row["pais"], D(row["pe"])) == ("Semiconductores", "Estados Unidos", D(50))
+    old = ScreenRun.objects.get(pk=run["id"])  # una corrida guardada antes de existir estas medidas
+    metrics = {
+        k: v for k, v in old.results["rows"][0]["metrics"].items() if k not in ("pe", "sector", "roic")
+    }
+    old.results["rows"][0]["metrics"] = metrics
+    saved = ScreenRun.objects.create(
+        user=user, model_version="screener-v1", params={}, coverage={}, results=old.results
+    )
+    assert exported(saved.id)["pe"] == ""
+    assert api.get(f"/api/v1/screeners/runs/{saved.id}?format=xlsx").status_code == 200

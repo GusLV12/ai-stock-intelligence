@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, apiDownloadGet, apiUpload, ApiError, fmtExact, numText as num, pctToDecimal as pct } from "../lib/api";
 import Icon from "../lib/Icon";
 import { MotionPanel } from "../lib/Motion";
 import ResultGuide from "../lib/ResultGuide";
 import Statements from "../lib/Statements";
-import SavedFilters from "./SavedFilters";
+import SavedFilters, { UNITS } from "./SavedFilters";
 import "./screener.css";
 
+const signed = (v) => (v == null ? null : `${Number(v) > 0 ? "+" : ""}${(Number(v) * 100).toFixed(1)}%`);
 const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toFixed(1)}%`);
 
 const TEMPLATE =
@@ -24,10 +25,17 @@ const FILTER_LABELS = {
   max_debt_to_assets: "Deuda sobre activos",
   min_revenue_growth: "Crecimiento de ventas",
   require_fresh_data: "Datos vigentes",
+  max_pe: "P/E máximo",
+  min_roic: "ROIC mínimo",
+  max_dilution: "Dilución máxima",
+  min_market_cap: "Valor de mercado",
+  min_dollar_volume: "Volumen diario",
+  sector: "Sector",
+  country: "País",
 };
 
-function Rating({ rating }) {
-  return <span className={rating.label === "No evaluable" ? "muted" : undefined} title={rating.basis}>{rating.label}</span>;
+function Rating({ rating, detail }) {
+  return <><span className={rating.label === "No evaluable" ? "muted" : undefined} title={rating.basis}>{rating.label}</span>{detail && <small className="src">{detail}</small>}</>;
 }
 
 // Los cortes son los de _ratings en modules/fundamentals/screener.py: si cambian allá, cambian aquí.
@@ -35,7 +43,7 @@ const RESULT_ITEMS = [
   ["Cobertura", "Cuántas acciones y ADR de tu catálogo tienen estados financieros, y cuáles quedaron sin evaluar."],
   ["F-Score", "Cuántos de los 9 criterios contables de Piotroski cumple. Más alto es mejor."],
   ["Valoración", "Atractiva con un margen de seguridad de 25 % o más, neutral entre 0 y 25 %, y cara si el precio supera tu valor estimado."],
-  ["Calidad", "Sale del F-Score: alta desde 7, media de 4 a 6 y baja por debajo de 4."],
+  ["Calidad", "Sale del F-Score: alta desde 7, media de 4 a 6 y baja por debajo de 4. Debajo va el ROIC, lo que gana por cada peso invertido en el negocio."],
   ["Crecimiento", "Ventas del último año: alto si suben más de 10 %, moderado hasta 10 % y negativo si bajan."],
   ["Riesgo", "Alto si la deuda pasa de 60 % de los activos o el activo circulante no cubre el pasivo circulante; medio si la deuda pasa de 40 %."],
   ["Datos", "Buena, parcial o pobre, según lo completos y recientes que sean los estados y el precio."],
@@ -53,6 +61,14 @@ function payload(f) {
   if (f.get("require_positive_fcf")) body.require_positive_fcf = true;
   if (num(f.get("max_debt_to_assets"))) body.max_debt_to_assets = pct(num(f.get("max_debt_to_assets")));
   if (num(f.get("min_revenue_growth"))) body.min_revenue_growth = pct(num(f.get("min_revenue_growth")));
+  if (num(f.get("max_pe"))) body.max_pe = num(f.get("max_pe"));
+  if (num(f.get("min_roic"))) body.min_roic = pct(num(f.get("min_roic")));
+  if (num(f.get("max_dilution"))) body.max_dilution = pct(num(f.get("max_dilution")));
+  for (const [key, unit] of Object.entries(UNITS)) {
+    const value = num(f.get(key));
+    if (value) body[key] = Number.isFinite(Number(value)) ? String(Number(value) * unit) : value;
+  }
+  for (const key of ["sector", "country"]) if (f.get(key)) body[key] = f.get(key);
   if (f.get("require_fresh_data")) body.require_fresh_data = true;
   if (num(f.get("as_of"))) body.as_of = num(f.get("as_of"));
   return body;
@@ -73,6 +89,14 @@ export default function Screener() {
   const [showAll, setShowAll] = useState(false);
   const [upload, setUpload] = useState({ status: "idle" });
   const filters = useRef(null);
+  const results = useRef(null);
+  const [options, setOptions] = useState({ sectors: [], countries: [] });
+  useEffect(() => {
+    let alive = true;
+    // Sin la lista, los demás filtros siguen sirviendo.
+    api("/api/v1/screeners/fair-value").then((d) => { if (alive) setOptions(d); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   function onAuthError(err) {
     if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
@@ -85,6 +109,7 @@ export default function Screener() {
   async function onRun(e) {
     e.preventDefault();
     setState({ status: "loading" });
+    results.current?.scrollIntoView({ block: "start" }); // el botón queda lejos de los resultados
     try {
       const data = await api("/api/v1/screeners/fair-value", { method: "POST", body: payload(new FormData(e.currentTarget)) });
       setState({ status: "ready", data });
@@ -172,6 +197,18 @@ export default function Screener() {
             <small className="muted">Solo usa lo que ya era público ese día; vacío, usa hoy</small></label>
         </fieldset>
         <fieldset>
+          <legend>Precio, tamaño y negocio</legend>
+          <label className="field"><span>P/E máximo</span><input name="max_pe" inputMode="decimal" placeholder="25" /></label>
+          <label className="field"><span>ROIC mínimo (%)</span><input name="min_roic" inputMode="decimal" placeholder="15" />
+            <small className="muted">Lo que gana por cada peso invertido en el negocio</small></label>
+          <label className="field"><span>Dilución anual máxima (%)</span><input name="max_dilution" inputMode="decimal" placeholder="2" />
+            <small className="muted">Cuánto creció su número de acciones; 0 pide que no emita</small></label>
+          <label className="field"><span>Valor de mercado mínimo (miles de millones USD)</span><input name="min_market_cap" inputMode="decimal" placeholder="10" /></label>
+          <label className="field"><span>Volumen diario mínimo (millones USD)</span><input name="min_dollar_volume" inputMode="decimal" placeholder="50" /></label>
+          <label className="field"><span>Sector</span><select name="sector"><option value="">Todos</option>{options.sectors.map((s) => <option key={s}>{s}</option>)}</select></label>
+          <label className="field"><span>País de la sede</span><select name="country"><option value="">Todos</option>{options.countries.map((s) => <option key={s}>{s}</option>)}</select></label>
+        </fieldset>
+        <fieldset>
           <legend>Opciones</legend>
           <label className="check"><input type="checkbox" name="require_positive_fcf" /> Exigir flujo de caja libre positivo</label>
           <label className="check"><input type="checkbox" name="require_fresh_data" /> Exigir estados financieros vigentes (≤ 15 meses)</label>
@@ -181,7 +218,7 @@ export default function Screener() {
       </form>
       </div>
 
-      <div className="screener-main">
+      <div className="screener-main" ref={results}>
       {state.status === "error" && <p role="alert" className="error">{state.message}</p>}
       {state.status === "idle" && (
         <ResultGuide title="Resultados del screener" lead="Ejecuta una corrida, con o sin filtros. Así se lee lo que verás:" items={RESULT_ITEMS}
@@ -229,14 +266,14 @@ export default function Screener() {
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.ticker}>
-                      <th scope="row">{r.ticker}</th>
+                      <th scope="row"><Link href={`/accion/${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link></th>
                       <td><span className={`screener-status ${r.passed ? "is-passed" : "is-failed"}`}>{r.passed ? "Aprobada" : "No aprobada"}</span></td>
                       <td className="num">{r.fscore.score ?? "—"}{r.fscore.status === "parcial" ? ` /${r.fscore.evaluable_criteria}` : ""}</td>
                       <td className="num">{fmtPct(r.metrics.margin_of_safety)}</td>
                       <td className="num">{fmtExact(r.metrics.free_cash_flow, r.data_refs.currency)}</td>
-                      <td><Rating rating={r.ratings.valuation} /></td>
-                      <td><Rating rating={r.ratings.financial_quality} /></td>
-                      <td><Rating rating={r.ratings.growth} /></td>
+                      <td><Rating rating={r.ratings.valuation} detail={r.metrics.pe != null ? `P/E ${Number(r.metrics.pe).toFixed(1)}` : r.metrics.loss && "pierde"} /></td>
+                      <td><Rating rating={r.ratings.financial_quality} detail={r.metrics.roic != null && `ROIC ${fmtPct(r.metrics.roic)}`} /></td>
+                      <td><Rating rating={r.ratings.growth} detail={signed(r.metrics.revenue_growth)} /></td>
                       <td><Rating rating={r.ratings.risk} /></td>
                       <td><Rating rating={r.ratings.data_quality} /></td>
                       <td>

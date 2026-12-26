@@ -11,18 +11,27 @@ from decimal import Decimal, InvalidOperation
 
 from django.utils import timezone
 
+from modules.instruments.known import ABROAD, PEER_GROUPS, country_of, industry_of
 from modules.instruments.models import Instrument, InstrumentIdentifier
+from modules.pricing.history_models import DailyClose
+from modules.technical.models import TechnicalClose
 from modules.technical.quotes import latest_quote
 from modules.technical.split_view import split_ratio
 from modules.valuations.fair_value import plain
 from modules.valuations.models import Valuation
 
 from . import piotroski
+from .multiples import fx_to, measure
+from .quality import measures
 from .services import latest_years
 
-MODEL_VERSION = "screener-v1"
+MODEL_VERSION = "screener-v2"  # v2: precio, tamaño, liquidez, giro, país, ROIC y dilución
 STALE_MONTHS = 15
 STALE_PRICE_DAYS = 7
+VOLUME_DAYS = 20  # sesiones con las que se promedia lo negociado al día
+MIN_VOLUME_DAYS = 18
+COUNTRIES = tuple(sorted({"Estados Unidos", *ABROAD.values()}))
+HUGE = Decimal(10) ** 15
 KEY_FIELDS = ["revenue", "gross_profit", "net_income", "cfo", "total_assets", "current_assets",
               "current_liabilities", "long_term_debt", "shares_outstanding"]  # fmt: skip
 CONSENSUS_NOTE = (
@@ -46,6 +55,15 @@ def _dec(params: dict, key: str, low=None, high=None):
     if not d.is_finite() or (low is not None and d < low) or (high is not None and d > high):
         raise ScreenError(f"{key}: fuera de rango.")
     return d
+
+
+def _choice(params: dict, key: str, allowed) -> str | None:
+    v = params.get(key)
+    if v is None or v == "":
+        return None
+    if not isinstance(v, str) or v not in allowed:
+        raise ScreenError(f"{key}: opción desconocida.")
+    return v
 
 
 def _flag(params: dict, key: str) -> bool:
@@ -78,6 +96,13 @@ def parse_params(params: dict) -> dict:
         "require_positive_fcf": _flag(params, "require_positive_fcf"),
         "max_debt_to_assets": _dec(params, "max_debt_to_assets", Decimal(0), Decimal(5)),
         "min_revenue_growth": _dec(params, "min_revenue_growth", Decimal(-1), Decimal(20)),
+        "max_pe": _dec(params, "max_pe", Decimal(0), Decimal(10_000)),
+        "min_roic": _dec(params, "min_roic", Decimal(-1), Decimal(20)),
+        "max_dilution": _dec(params, "max_dilution", Decimal(-1), Decimal(20)),
+        "min_market_cap": _dec(params, "min_market_cap", Decimal(0), HUGE),
+        "min_dollar_volume": _dec(params, "min_dollar_volume", Decimal(0), HUGE),
+        "sector": _choice(params, "sector", PEER_GROUPS),
+        "country": _choice(params, "country", COUNTRIES),
         "require_fresh_data": _flag(params, "require_fresh_data"),
         "as_of": as_of or None,
     }
@@ -97,9 +122,33 @@ def _as_dict(fy) -> dict:
 
 
 def _price_for(instrument, as_of: date | None):
-    """(precio, proveedor, momento). Con `as_of`, solo lo observado hasta esa fecha: nunca un precio posterior."""
+    """(precio, proveedor, momento, moneda). Con `as_of`, solo lo observado hasta esa fecha: nunca un precio posterior."""
     quote = latest_quote(instrument, as_of)
-    return (quote.price, quote.provider, quote.close_date or quote.observed_at) if quote else None
+    return (
+        (quote.price, quote.provider, quote.close_date or quote.observed_at, quote.currency)
+        if quote
+        else None
+    )
+
+
+def dollar_volume(instrument, until: date) -> Decimal | None:
+    """Promedio negociado al día, en USD, en las últimas 20 sesiones guardadas hasta `until`. None si faltan o son viejas."""
+    if instrument.currency != "USD":
+        return None
+    found = []
+    for model in (DailyClose, TechnicalClose):
+        rows = list(
+            model.objects.filter(instrument=instrument, date__lte=until)
+            .order_by("-date")
+            .values_list("date", "close", "volume")[:VOLUME_DAYS]
+        )
+        if len(rows) == VOLUME_DAYS:
+            found.append(rows)
+    rows = max(found, key=lambda r: r[0][0], default=None)
+    if rows is None or (until - rows[0][0]).days > STALE_PRICE_DAYS:
+        return None
+    traded = [close * volume for _, close, volume in rows if volume and volume > 0]
+    return sum(traded) / len(traded) if len(traded) >= MIN_VOLUME_DAYS else None
 
 
 def _day(moment) -> date:
@@ -203,6 +252,63 @@ def _check(name, passed, detail):
     return {"filter": name, "passed": passed, "detail": detail}
 
 
+def _limit(name, value, limit, text, missing, at_most=False):
+    passed = None if value is None else (value <= limit if at_most else value >= limit)
+    return _check(name, passed, missing if value is None else text)
+
+
+def _same(name, value, wanted):
+    return _check(name, None if value is None else value == wanted, value or "La app no lo tiene registrado.")
+
+
+def _business(instrument, ticker, years, quote, f, today) -> dict:
+    """Lo que no depende de una valoración del usuario: precio, tamaño, liquidez, giro, país, ROIC y dilución."""
+    cur, prev = years[0], (years[1] if len(years) > 1 else None)
+    out = {"pe": None, "market_cap": None}
+    if quote:
+        # Con una fecha pasada no se usa el tipo de cambio de hoy.
+        past = f["as_of"] is not None and f["as_of"] < date.today()
+        fx = None if past and cur.currency != quote[3] else fx_to(cur.currency, quote[3])
+        found = measure(instrument, years, quote[0], _day(quote[2]), fx)
+        out = {"pe": found["pe"], "market_cap": found["market_cap"] if quote[3] == "USD" else None}
+    sector = industry_of(ticker, instrument.asset_class)
+    quality = measures(cur, prev, instrument.sector_kind == "bank")
+    return {
+        **out,
+        "loss": cur.net_income is not None and cur.net_income <= 0,
+        "roic": quality["roic"],
+        "dilution": quality["dilution"],
+        "dollar_volume": dollar_volume(instrument, today),
+        "sector": sector if sector in PEER_GROUPS else None,
+        "country": country_of(ticker),
+    }
+
+
+def _business_checks(b: dict, f: dict) -> list[dict]:
+    checks = []
+    if f["max_pe"] is not None:
+        if b["loss"]:  # se sabe que pierde: no es un dato que falte
+            checks.append(_check("max_pe", False, "Perdió dinero: no tiene P/E."))
+        else:
+            checks.append(_limit("max_pe", b["pe"], f["max_pe"], f"P/E {b['pe']}.", "Sin P/E.", at_most=True))
+    percent = {k: "" if b[k] is None else f"{b[k]:+.1%}" for k in ("roic", "dilution")}
+    if f["min_roic"] is not None:
+        checks.append(_limit("min_roic", b["roic"], f["min_roic"], f"ROIC {percent['roic']}.", "Sin ROIC."))
+    if f["max_dilution"] is not None:
+        checks.append(_limit("max_dilution", b["dilution"], f["max_dilution"], f"Acciones {percent['dilution']}.",
+                             "Sin las acciones de dos años seguidos.", at_most=True))  # fmt: skip
+    if f["min_market_cap"] is not None:
+        checks.append(_limit("min_market_cap", b["market_cap"], f["min_market_cap"],
+                             f"Vale {b['market_cap']} USD.", "Sin valor de mercado en USD."))  # fmt: skip
+    if f["min_dollar_volume"] is not None:
+        checks.append(_limit("min_dollar_volume", b["dollar_volume"], f["min_dollar_volume"],
+                             f"Negocia {b['dollar_volume'] or 0:.0f} USD al día.", "Sin volumen reciente guardado."))  # fmt: skip
+    for key in ("sector", "country"):
+        if f[key] is not None:
+            checks.append(_same(key, b[key], f[key]))
+    return checks
+
+
 def _evaluate_instrument(user, instrument, f, today):
     years = latest_years(instrument, as_of=f["as_of"])
     if not years:
@@ -241,7 +347,11 @@ def _evaluate_instrument(user, instrument, f, today):
     fin_months = _months_between(anchor, today)
     coverage = Decimal(sum(1 for k in KEY_FIELDS if getattr(cur, k) is not None)) / Decimal(len(KEY_FIELDS))
 
-    checks = []
+    ticker = next(
+        iter(instrument.identifiers.filter(kind="TICKER").values_list("value", flat=True)), instrument.name
+    )
+    business = _business(instrument, ticker, years, quote, f, today)
+    checks = _business_checks(business, f)
     if f["min_fscore"] is not None:
         if fscore["status"] == "no_aplica":
             checks.append(_check("min_fscore", None, "F-Score no aplica a este sector."))
@@ -285,10 +395,7 @@ def _evaluate_instrument(user, instrument, f, today):
     missing = [c["filter"] for c in checks if c["passed"] is None]
     return {
         "instrument": instrument.id,
-        "ticker": next(
-            iter(instrument.identifiers.filter(kind="TICKER").values_list("value", flat=True)),
-            instrument.name,
-        ),
+        "ticker": ticker,
         "name": instrument.name,
         "sector_kind": instrument.sector_kind,
         "passed": not failed and not missing,
@@ -303,6 +410,7 @@ def _evaluate_instrument(user, instrument, f, today):
             "revenue_growth": growth,
             "margin_of_safety": margin,
             "price": price,
+            **business,
         },
         "ratings": _ratings(
             fscore, margin, growth, debt_ratio, current_ratio, coverage, fin_months, price_age

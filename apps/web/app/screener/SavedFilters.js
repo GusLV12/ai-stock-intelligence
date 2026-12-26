@@ -3,14 +3,20 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 
-const PERCENTS = ["min_margin_of_safety", "max_debt_to_assets", "min_revenue_growth"];
+/** Lo que se escribe en miles de millones o en millones de dólares. */
+export const UNITS = { min_market_cap: 1e9, min_dollar_volume: 1e6 };
+
+const PERCENTS = ["min_margin_of_safety", "max_debt_to_assets", "min_revenue_growth", "min_roic", "max_dilution"];
+const PLAIN = ["min_fscore", "max_pe", "sector", "country"];
+const text = (v) => (v == null ? "" : String(v));
 const FLAGS = ["require_positive_fcf", "require_fresh_data", "allow_partial_fscore"];
 
 /** 0.07 → "7" (sin los decimales sobrantes de multiplicar en binario). */
 const toPercent = (v) => (v == null ? "" : String(Number((Number(v) * 100).toFixed(6))));
 
 function fill(form, params) {
-  form.elements.min_fscore.value = params.min_fscore ?? "";
+  for (const key of PLAIN) form.elements[key].value = text(params[key]);
+  for (const [key, unit] of Object.entries(UNITS)) form.elements[key].value = params[key] == null ? "" : String(Number(params[key]) / unit);
   for (const key of PERCENTS) form.elements[key].value = toPercent(params[key]);
   for (const key of FLAGS) form.elements[key].checked = Boolean(params[key]);
   form.elements.as_of.value = "";

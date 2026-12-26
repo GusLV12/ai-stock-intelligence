@@ -103,6 +103,20 @@ def _missing(instrument) -> str:
     return check.reason if check and check.reason else "Sin estados financieros cargados."
 
 
+def measure(instrument, years: list, price: Decimal, day: date, fx: tuple | None) -> dict:
+    """Múltiplos del ejercicio más reciente de `years` con el precio de `day`. El valor de mercado, en la moneda del precio."""
+    fy = years[0]
+    data = {k: getattr(fy, k) for k in ("revenue", "net_income", "equity", "ebitda", "cfo", "capex",
+                                        "total_debt", "cash", "adr_ratio")}  # fmt: skip
+    data["shares_outstanding"] = shares_today(fy, day)
+    previous = next((y for y in years[1:] if y.fiscal_year == fy.fiscal_year - 1), None)
+    data["equity_prev"] = previous.equity if previous else None
+    values = ratios(price * fx[0] if fx else None, data, instrument.asset_class == "ADR")
+    if values["market_cap"] is not None:
+        values["market_cap"] = (values["market_cap"] / fx[0]).quantize(Decimal(1))
+    return values
+
+
 def for_instrument(instrument, ticker: str) -> dict:
     out = {"instrument_id": instrument.id, "ticker": ticker, "name": instrument.name, "reason": None}
     years = latest_years(instrument)
@@ -115,14 +129,9 @@ def for_instrument(instrument, ticker: str) -> dict:
         return {**out, "reason": "Sin precio guardado."}
     value, currency, day, provider = price
     fx = fx_to(fy.currency, currency)
-    data = {k: getattr(fy, k) for k in ("revenue", "net_income", "equity", "ebitda", "cfo", "capex",
-                                        "total_debt", "cash", "shares_outstanding", "adr_ratio")}  # fmt: skip
-    data["shares_outstanding"] = shares_today(fy, day)
-    is_adr = instrument.asset_class == "ADR"
-    previous = next((y for y in years[1:] if y.fiscal_year == fy.fiscal_year - 1), None)
-    data["equity_prev"] = previous.equity if previous else None
+    values = measure(instrument, years, value, day, fx)
     notes = []
-    if is_adr and not data["adr_ratio"]:
+    if instrument.asset_class == "ADR" and not fy.adr_ratio:
         notes.append(
             "Falta adr_ratio (acciones por ADR): sin él no se calculan P/E, P/S, P/FCF, P/B ni EV/EBITDA."
         )
@@ -134,9 +143,6 @@ def for_instrument(instrument, ticker: str) -> dict:
         notes.append(
             f"Sus estados están en {fy.currency}: precio convertido a {fx[0]:.4f} por {currency}, del {fx[1].isoformat()}."
         )
-    values = ratios(value * fx[0] if fx else None, data, is_adr)
-    if values["market_cap"] is not None:  # de vuelta a la moneda del precio
-        values["market_cap"] = (values["market_cap"] / fx[0]).quantize(Decimal(1))
     return {
         **out,
         "price": str(value),

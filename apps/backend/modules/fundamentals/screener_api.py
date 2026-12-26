@@ -8,14 +8,17 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.instruments.known import PEER_GROUPS
+
 from .screen_models import ScreenRun
-from .screener import MODEL_VERSION, ScreenError, run_screen
+from .screener import COUNTRIES, MODEL_VERSION, ScreenError, run_screen
 from .spreadsheet import make_xlsx
 
 CSV_COLUMNS = [
     "ticker", "aprobada", "filtros_fallidos", "filtros_sin_dato", "fscore", "fscore_estado", "margen_de_seguridad",
     "fcf", "deuda_sobre_activos", "crecimiento_ventas", "valoracion", "calidad", "crecimiento", "riesgo",
     "calidad_de_datos", "anio_fiscal", "version_datos",
+    "pe", "roic", "dilucion", "valor_de_mercado_usd", "volumen_diario_usd", "sector", "pais",
 ]  # fmt: skip
 
 
@@ -40,6 +43,7 @@ def to_csv(results: dict) -> str:
                 m["margin_of_safety"], m["free_cash_flow"], m["debt_to_assets"], m["revenue_growth"],
                 rt["valuation"]["label"], rt["financial_quality"]["label"], rt["growth"]["label"], rt["risk"]["label"],
                 rt["data_quality"]["label"], r["data_refs"]["fiscal_year"], r["data_refs"]["version"],
+                *(m.get(k) for k in ("pe", "roic", "dilution", "market_cap", "dollar_volume", "sector", "country")),
             ]
         )  # fmt: skip
     return out.getvalue()
@@ -48,7 +52,7 @@ def to_csv(results: dict) -> str:
 def xlsx_rows(results):
     rows = csv.reader(io.StringIO(to_csv(results)))
     yield next(rows)
-    numeric = {4, 6, 7, 8, 9, 15, 16}
+    numeric = {4, 6, 7, 8, 9, *range(15, 22)}
     for row in rows:
         for index in numeric:
             try:
@@ -61,6 +65,10 @@ def xlsx_rows(results):
 
 
 class RunScreenView(APIView):
+    def get(self, request):
+        """Opciones de los filtros de lista."""
+        return Response({"sectors": sorted(PEER_GROUPS), "countries": list(COUNTRIES)})
+
     def post(self, request):
         params = dict(request.data) if isinstance(request.data, dict) else {}
         try:

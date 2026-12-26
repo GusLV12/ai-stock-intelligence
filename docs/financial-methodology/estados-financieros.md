@@ -37,6 +37,13 @@ y al abrir Fair Value o el Screener. A Yahoo solo se envía el símbolo. Si una 
   significar nada. No resta inversiones, solo efectivo, así que sale algo bajo en empresas con muchas inversiones.
 * En los bancos solo se muestra la dilución.
 
+## Filtros del Screener
+
+Además del F-Score, margen, deuda, crecimiento y flujo: P/E, ROIC, dilución, valor de mercado y volumen diario en USD, sector y país de
+la sede (agrupación propia, en `instruments/known.py`). Un dato que falta no aprueba. Una empresa que perdió dinero **no cumple** un P/E
+máximo: ahí no falta el dato. El volumen es el promedio negociado en las últimas 20 sesiones guardadas. En una corrida con fecha pasada
+no se usa el tipo de cambio de hoy.
+
 ## Otra moneda
 
 Si la empresa no informa en dólares, el precio se convierte a su moneda con el último tipo de cambio guardado (de diez días

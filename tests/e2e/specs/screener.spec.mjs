@@ -43,6 +43,40 @@ test("Screener en móvil conserva filtros, exportación y acceso por teclado", a
   expect((await template).suggestedFilename()).toBe("plantilla-estados-financieros.xlsx");
 });
 
+test("filtros de precio, tamaño y negocio, y su versión guardada", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/screener");
+  await page.getByLabel("País de la sede").selectOption("Estados Unidos");
+  await page.getByLabel(/P\/E máximo/).fill("50");
+  await page.getByLabel(/Valor de mercado mínimo/).fill("2.5");
+  const sent = page.waitForRequest((r) => r.url().endsWith("/screeners/fair-value") && r.method() === "POST");
+  await page.getByRole("button", { name: "Ejecutar y guardar" }).click();
+  expect((await sent).postDataJSON()).toEqual({ max_pe: "50", min_market_cap: "2500000000", country: "Estados Unidos" });
+  await expect(page.getByRole("region", { name: "Resultados" })).toBeInViewport();
+  await page.getByLabel("Mostrar también las no aprobadas").check();
+  const row = page.getByRole("row", { name: /^AAA No aprobada/ }); // P/E sobre 50; la app no conoce su país
+  await expect(row).toContainText("P/E máximo");
+  await expect(row).toContainText("Sin dato: País");
+  await expect(row).toContainText(/P\/E \d+/);
+
+  await page.getByLabel(/Nombre para guardar estos filtros/).fill("Grandes y baratas");
+  await page.getByRole("button", { name: "Guardar filtros" }).click();
+  await page.reload();
+  await expect(page.getByLabel("País de la sede").locator("option")).not.toHaveCount(1);
+  await page.getByRole("button", { name: /^Grandes y baratas/ }).click();
+  await expect(page.getByLabel("País de la sede")).toHaveValue("Estados Unidos");
+  await expect(page.getByLabel(/Valor de mercado mínimo/)).toHaveValue("2.5");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    if (process.env.VER) await page.screenshot({ path: `${process.env.VER}/filtros${width}.png`, fullPage: true });
+  }
+  await page.getByRole("button", { name: /^Borrar Grandes/ }).click();
+  await expect(page.getByText(/se borró/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("un F-Score mínimo mal escrito se avisa y no se ignora", async ({ page }) => {
   await login(page);
   await page.goto("/screener");
