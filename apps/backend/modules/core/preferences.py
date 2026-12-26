@@ -4,10 +4,12 @@ Lo guardado aquí manda sobre la variable de entorno del mismo nombre; al borrar
 """
 
 import os
+from datetime import datetime
 
 from .models import ServerPreference
 
 YAHOO, AUTO_REFRESH, MODEL = "YAHOO_FALLBACK", "MARKET_AUTO_REFRESH", "OLLAMA_MODEL"
+OUTSIDE_BACKUP = "BACKUP_OUTSIDE_LAST"  # no es un ajuste: cuándo se copió la base a otra unidad
 NAMES = (YAHOO, AUTO_REFRESH, MODEL)
 YAHOO_OFF = "Yahoo está desactivado en Ajustes."
 _OFF = {"0", "false", "no", "off"}
@@ -33,6 +35,11 @@ def auto_refresh() -> bool:
 def ollama_model() -> str | None:
     """None: que el cliente use su valor por omisión."""
     return (_value(MODEL) or "").strip() or None
+
+
+def last_outside_backup() -> datetime | None:
+    stored = ServerPreference.objects.filter(name=OUTSIDE_BACKUP).values_list("value", flat=True).first()
+    return datetime.fromisoformat(stored) if stored else None
 
 
 def save(values: dict[str, str]) -> None:

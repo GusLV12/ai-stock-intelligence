@@ -685,6 +685,10 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .quant-checks summary, .quant-guide-more summary { color: var(--accent-fg); cursor: pointer; font-weight: 600; }
 .quant-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; font-size: var(--fs-xs); }
 .quant-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.backup-outside { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.backup-outside h3 { margin: 0 0 6px; }
+.backup-outside ul { margin: 0 0 10px; padding: 0; list-style: none; }
+.backup-outside li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-block: 8px; }
 .price-alerts { display: grid; gap: 12px; }
 .price-alerts > * { min-width: 0; }
 .price-alerts :is(h2, p) { margin: 0; }

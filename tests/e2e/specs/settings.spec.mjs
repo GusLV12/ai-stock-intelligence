@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { DEMO_PASS } from "../playwright.config.mjs";
 import { watchErrors } from "./helpers.mjs";
 
-const backup = (last, stale) => ({ available: true, where: "Desktop", count: last ? 1 : 0, last, stale });
+const backup = (last, stale) => ({ available: true, where: "Desktop", count: last ? 1 : 0, last, stale, outside: { last: null, drives: [] } });
 
 test("respaldos: Portafolio avisa si falta y Ajustes lo crea", async ({ page }) => {
   const errors = watchErrors(page);
@@ -32,6 +32,35 @@ test("respaldos: Portafolio avisa si falta y Ajustes lo crea", async ({ page }) 
   await expect(page.getByRole("heading", { name: "Mi portafolio" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Respaldar en Ajustes" })).toHaveCount(0);
   expect(errors.filter((e) => !/400/.test(e))).toEqual([]);
+});
+
+test("respaldos: copiar a otra unidad y volver a buscarla", async ({ page }) => {
+  const errors = watchErrors(page);
+  const status = backup("2026-01-05T10:00:00Z", false);
+  const sent = [];
+  await page.route("**/api/v1/settings/backup", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: status });
+    sent.push(route.request().postDataJSON());
+    status.outside = { last: "2026-01-06T10:00:00Z", drives: [{ drive: "E", free_bytes: 180e9, last: "2026-01-06T10:00:00Z" }] };
+    return route.fulfill({ status: 201, json: { ...status, name: "db-2026-01-06_100000-fuera.sqlite3" } });
+  });
+  await page.goto("/ajustes");
+  const card = page.getByRole("region", { name: "Respaldos" });
+  await expect(card).toContainText("No hay otra unidad conectada.");
+  await expect(card).toContainText("Todavía no has hecho ninguna desde aquí.");
+  status.outside = { last: null, drives: [{ drive: "E", free_bytes: 180e9, last: null }] };
+  await card.getByRole("button", { name: "Buscar unidades" }).click();
+  await expect(card).toContainText("180 GB libres · sin copias de la app");
+  await card.getByRole("button", { name: "Copiar a E:" }).click();
+  await expect(card.getByRole("status")).toContainText("E:\\backups: db-2026-01-06_100000-fuera.sqlite3");
+  await expect(card).toContainText("La última se hizo el");
+  expect(sent).toEqual([{ drive: "E" }]);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/fuera${width}.png` });
+  }
+  expect(errors).toEqual([]);
 });
 
 test("ajustes: estado sin claves, crear una clave MCP y revocarla", async ({ page }, testInfo) => {

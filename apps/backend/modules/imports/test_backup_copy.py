@@ -130,3 +130,56 @@ def test_una_instalacion_nueva_no_tiene_nada_que_copiar(project):
     (project / "proyecto" / "db.sqlite3").write_bytes(b"")
     call_command("copy_db", "antes-de-migrar")
     assert not (project / "home").exists()
+
+
+@pytest.fixture
+def usb(project, monkeypatch):
+    root = project / "usb"
+    root.mkdir()
+    monkeypatch.setattr(backup, "other_drives", lambda: {"E": root})
+    return root
+
+
+def test_copia_a_otra_unidad_verificada_y_recuerda_la_fecha_al_desconectarla(
+    project, client, usb, monkeypatch
+):
+    before = client.get(URL).json()["outside"]
+    assert before["last"] is None and [(d["drive"], d["last"]) for d in before["drives"]] == [("E", None)]
+    assert list(usb.iterdir()) == []  # mirar no escribe nada
+    made = client.post(URL, {"drive": "e"}, format="json")
+    assert made.status_code == 201 and str(project) not in made.content.decode()
+    con = sqlite3.connect(usb / "backups" / made.json()["name"])
+    assert con.execute("select x from t").fetchone() == (7,)
+    con.close()
+    assert made.json()["outside"]["drives"][0]["last"] and made.json()["outside"]["last"]
+    assert made.json()["count"] == 0 and made.json()["stale"] is True  # no cuenta como respaldo de esta PC
+    monkeypatch.setattr(backup, "other_drives", dict)
+    gone = client.get(URL).json()["outside"]
+    assert gone["drives"] == [] and gone["last"] == made.json()["outside"]["last"]
+
+
+def test_otra_unidad_que_no_sirve_se_explica_y_no_deja_nada(project, client, usb, monkeypatch):
+    for drive in ("C", "Z"):
+        res = client.post(URL, {"drive": drive}, format="json")
+        assert res.status_code == 400 and f"{drive}: no está conectada" in res.json()["detail"]
+    for bad in ("..", "E:\\x", ""):
+        assert client.post(URL, {"drive": bad}, format="json").status_code == 400
+    real = backup.shutil.disk_usage
+    monkeypatch.setattr(backup.shutil, "disk_usage", lambda p: real(p)._replace(free=10))
+    assert "No hay espacio" in client.post(URL, {"drive": "E"}, format="json").json()["detail"]
+    monkeypatch.setattr(backup.shutil, "disk_usage", real)
+    (usb / "backups").write_text("no es una carpeta")
+    res = client.post(URL, {"drive": "E"}, format="json")
+    assert res.status_code == 400 and "siga conectada" in res.json()["detail"]
+    assert not (project / "home").exists() and client.get(URL).json()["outside"]["last"] is None
+
+
+def test_una_unidad_que_no_responde_no_se_ofrece(project, client, usb, monkeypatch):
+    monkeypatch.setattr(backup, "other_drives", lambda: {"D": usb / "vacia", "E": usb})
+    assert [d["drive"] for d in client.get(URL).json()["outside"]["drives"]] == ["E"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="letras de unidad de Windows")
+def test_no_ofrece_la_unidad_de_la_base_ni_la_del_sistema(project):
+    offered = backup.other_drives()
+    assert project.drive[0].upper() not in offered and os.environ["SystemDrive"][0].upper() not in offered

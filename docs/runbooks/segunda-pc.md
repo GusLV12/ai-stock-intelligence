@@ -33,7 +33,12 @@ No viajan por git (`db.sqlite3`, `imports/`, PDF y XLSX están ignorados). Para 
 La app guarda copias sin cifrar en `Escritorio\backups`: al abrirla con `iniciar.ps1`, si la última tiene más de siete días; antes de
 migrar o de reescribir el libro; y con «Respaldar ahora», en Ajustes. Portafolio avisa si falta un respaldo o es viejo. Para usar otra
 carpeta (si sueles limpiar el Escritorio), define `BACKUP_DIR` en las variables de tu usuario de Windows. Guarda también una copia fuera
-de esta PC. Para el respaldo cifrado:
+de esta PC.
+
+«Copiar a E:», en Ajustes, deja además una copia verificada en la carpeta `backups` de otra unidad conectada. Solo escribe al pulsarlo;
+la copia no va cifrada. Un disco USB y otra partición del mismo disco se ven igual desde la app: comprueba cuál es.
+
+Para el respaldo cifrado:
 
 `.\respaldar.ps1 -NuevaClave` muestra una clave (guárdala en tu gestor de contraseñas; sin ella el respaldo no se abre).
 Después, `.\respaldar.ps1` pide la clave, crea un respaldo cifrado en `Escritorio\backups` y comprueba que se restaura.
