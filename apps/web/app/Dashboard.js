@@ -13,6 +13,7 @@ import BackupNotice from "./BackupNotice";
 import GbmImport from "./GbmImport";
 import PositionsTable from "./PositionsTable";
 import DividendIncome from "./DividendIncome";
+import PriceRange from "./PriceRange";
 import StockResults, { useStockResults } from "./StockResults";
 import ValueHistory from "./ValueHistory";
 
@@ -428,6 +429,7 @@ export default function Dashboard() {
               <Summary data={data} currency={cur} results={results.data?.[cur]} />
               <ValueHistory currency={cur} />
               <StockResults currency={cur} results={results} />
+              <PriceRange currency={cur} version={data} />
               <CashFlows flows={data.cash_flows?.[cur]} currency={cur} />
               <DividendIncome currency={cur} />
               <Omitted report={data.report} />

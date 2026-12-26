@@ -517,3 +517,58 @@ test("cada acción se compara con el mismo dinero en el S&P 500 y dice cuándo n
   await expect(card.getByText("+4.92% de todo lo que compraste")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("dice dónde está cada precio en su año y a cuánto se recupera el costo", async ({ page }) => {
+  const errors = watchErrors(page);
+  const row = (ticker, extra) => ({
+    ticker, currency: "USD", price: "1080.00", date: "2026-12-24", reason: null, high: "1200.00", high_date: "2026-10-01", low: "900.00", low_date: "2026-03-02",
+    from_high_pct: "-10.00", from_low_pct: "20.00", place_pct: "60.00", since: "2025-12-26", complete: true, provider: "YAHOO_UNOFFICIAL",
+    average_cost: "1347.00", break_even: "1350.38", to_break_even_pct: "25.04", fee_pct: "0.25", fee_year: 2026, ...extra,
+  });
+  const rows = [
+    row("NEAR", { from_high_pct: "-1.20", place_pct: "96.00", break_even: "900.00", to_break_even_pct: "-16.67", complete: false, since: "2026-08-03" }),
+    row("FAR"),
+    { ticker: "NEW", currency: "USD", price: "10.00", date: "2026-12-24", reason: "faltan cierres guardados", provider: null, average_cost: "9.00", break_even: "9.02", to_break_even_pct: "-9.80", fee_pct: "0.25", fee_year: 2026 },
+  ];
+  await page.route("**/api/v1/portfolio/price-range", (route) => route.fulfill({ json: { rows } }));
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "Dónde está el precio de cada acción" });
+  await expect(card.getByText("A 5% o menos de su máximo: NEAR.")).toBeVisible();
+  await expect(card.getByText("La más lejos de su máximo: FAR, 10.00% abajo.")).toBeVisible();
+  await expect(card.getByText("1 de 3 está por debajo de tu costo. La que más tendría que subir: FAR, 25.04%.")).toBeVisible();
+  await expect(card.getByText(/Sin rango: NEW \(faltan cierres guardados\)\. Con menos de 52 semanas de historial: NEAR \(desde el 3 ago 2026\)/)).toBeVisible();
+  await card.getByText("Ver cada emisora (3)").click();
+  await expect(card.getByRole("rowheader")).toHaveText([/^FAR/, /^NEAR/, /^NEW/]);
+  await expect(card.getByRole("row", { name: /^FAR/ })).toContainText("tiene que subir 25.04%");
+  await expect(card.getByRole("row", { name: /^NEAR/ })).toContainText("16.67% debajo del precio actual");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await card.locator(".tablewrap").evaluate((e) => e.scrollWidth - e.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/rango${width}.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("la ficha muestra el rango del año y el precio en que recuperas tu costo", async ({ page }) => {
+  await page.route("**/api/v1/research/sheet?*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.range = {
+      ticker: "AAA", currency: "USD", price: "80.00", date: "2026-12-24", reason: null, high: "100.00", high_date: "2026-10-01", low: "75.00", low_date: "2026-03-02",
+      from_high_pct: "-20.00", from_low_pct: "6.67", place_pct: "20.00", since: "2025-12-26", complete: true, provider: "YAHOO_UNOFFICIAL",
+      average_cost: "100.00", break_even: "100.25", to_break_even_pct: "25.31", fee_pct: "0.25", fee_year: 2026,
+    };
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/accion/AAA");
+  const section = page.getByRole("region", { name: "Dónde está el precio" });
+  await expect(section).toContainText("$100.25 tiene que subir 25.31%", { timeout: 30_000 });
+  await expect(section).toContainText("−20.00%");
+  await expect(section).toContainText("con 0.25% de comisión al vender, lo que te han cobrado en 2026");
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  if (process.env.VER) await section.screenshot({ path: `${process.env.VER}/rangoficha.png` });
+  await page.setViewportSize({ width: 1280, height: 900 }); // en escritorio la barra empieza donde empieza su cifra
+  expect(await section.locator(".range-bar").evaluate((bar) => Math.round(bar.getBoundingClientRect().left - bar.parentElement.getBoundingClientRect().left))).toBe(0);
+});

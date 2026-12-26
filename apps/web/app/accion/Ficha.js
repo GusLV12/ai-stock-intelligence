@@ -9,6 +9,7 @@ import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import Loading from "../lib/Loading";
 import Value from "../lib/Value";
+import { feeText, RangeBar, recoverText } from "../PriceRange";
 
 const OPERATIONS = { BUY: "Compra", SELL: "Venta" };
 const ORIGINS = { MANUAL: "Captura manual", IMPORT: "Importación", SNAPSHOT: "Estimado desde el reporte", OPENING: "Saldo de apertura", PDF_COVERED: "PDF anterior a la apertura" };
@@ -68,6 +69,26 @@ function Performance({ data }) {
       </table></div>
       {data.missing.length > 0 && <p className="muted small">Sin historial suficiente para: {data.missing.join(", ")}. Hay cierres desde el {fmtDay(data.since)}.</p>}
       <p className="muted small">Hasta el {fmtDay(data.as_of)}, con cierres de {providerLabel(data.provider)}. «Con dividendos» los reinvierte el día ex-dividendo, antes de impuestos{data.index ? `; el S&P 500 se mide con ${data.index} y también los incluye` : ""}. «Por año» solo aparece en periodos de más de uno. Es lo que hizo la acción, no tu ganancia, y no predice lo que hará.</p></>}
+  </section>;
+}
+
+function Range({ data: r }) {
+  if (r.reason && r.break_even == null) return null;
+  return <section className="card" aria-labelledby="sheet-range">
+    <h2 id="sheet-range">Dónde está el precio</h2>
+    <dl className="sales-breakdown">
+      {!r.reason && <>
+        <div><dt>Máximo de 52 semanas</dt><dd>{fmtAmount(r.high, r.currency)} <small className="muted">{fmtDay(r.high_date)}</small></dd></div>
+        <div><dt>Mínimo de 52 semanas</dt><dd>{fmtAmount(r.low, r.currency)} <small className="muted">{fmtDay(r.low_date)}</small></dd></div>
+        <div><dt>Desde el máximo</dt><dd>{fmtSigned(r.from_high_pct, "%")}<RangeBar place={r.place_pct} /></dd></div>
+      </>}
+      {r.break_even != null && <div><dt>Recuperas tu costo en</dt><dd>{fmtAmount(r.break_even, r.currency)} <small className="muted">{recoverText(r)}</small></dd></div>}
+    </dl>
+    <p className="muted small">
+      {r.reason ? `Sin rango de 52 semanas: ${r.reason}. ` : `Con precios de cierre de ${providerLabel(r.provider)}. `}
+      {!r.reason && !r.complete && `El historial empieza el ${fmtDay(r.since)}: son menos de 52 semanas. `}
+      {r.break_even != null && `Recuperas tu costo ${feeText(r)}; no incluye impuestos ni el cambio a pesos. `}
+      Describe el pasado; no dice a dónde irá el precio.</p>
   </section>;
 }
 
@@ -142,6 +163,8 @@ export default function Ficha({ ticker }) {
       </dl>
       <p className="muted small">Según tu libro contable, con comisiones; el porcentaje es sobre todo lo que compraste. No es tu ganancia fiscal.{d.result.total == null && " Sin precio guardado no hay total."}{d.result.estimated && " Incluye compras o ventas estimadas."}</p>
     </section>}
+
+    {d.range && <Range data={d.range} />}
 
     <History ticker={d.ticker} instrumentId={d.instrument_id} />
 

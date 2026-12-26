@@ -45,6 +45,7 @@ from modules.intelligence.api import ExposureView, PoliciesView
 from modules.intelligence.attention import AttentionView
 from modules.intelligence.fund_api import FundCompositionView
 from modules.intelligence.goal_api import GoalView
+from modules.intelligence.price_range import PriceRangeView
 from modules.intelligence.rebalance_api import RebalancePreviewView
 from modules.intelligence.risk_api import RiskView
 from modules.intelligence.sheet_api import SheetView
@@ -136,6 +137,7 @@ urlpatterns = [
     path("api/v1/portfolio/dashboard", DashboardView.as_view(), name="dashboard"),
     path("api/v1/portfolio/dividends", DividendIncomeView.as_view(), name="portfolio-dividends"),
     path("api/v1/portfolio/attention", AttentionView.as_view(), name="portfolio-attention"),
+    path("api/v1/portfolio/price-range", PriceRangeView.as_view(), name="portfolio-price-range"),
     path("api/v1/portfolio/results", StockResultsView.as_view(), name="portfolio-results"),
     path("api/v1/portfolio/history", HistoryView.as_view(), name="portfolio-history"),
     path("api/v1/portfolio/summary", SummaryView.as_view(), name="summary"),

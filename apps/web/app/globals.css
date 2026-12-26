@@ -437,7 +437,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .multiples { display: flex; flex-direction: column; gap: 12px; }
 .multiples h2, .multiples p { margin: 0; }
 .multiples-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
-.value-history, .cash-flows, .dividend-income, .stock-results { display: flex; flex-direction: column; gap: 14px; }
+.value-history, .cash-flows, .dividend-income, .stock-results, .price-range { display: flex; flex-direction: column; gap: 14px; }
 .value-history :is(h2, h3) { margin: 0; }
 .attention :is(h2, p, ul) { margin: 0; }
 .attention ul { padding: 0; list-style: none; }
@@ -461,6 +461,11 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .value-history dd:not(.small) { font-size: var(--fs-lg); font-weight: 650; font-variant-numeric: tabular-nums; }
 .cash-flows h2, .dividend-income :is(h2, p), .stock-results :is(h2, p) { margin: 0; }
 .cash-flows dl, .dividend-income dl, .stock-results dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px 24px; margin: 0; }
+.price-range :is(h2, p) { margin: 0; }
+.price-range > ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 20px; }
+.price-range thead th { white-space: normal; vertical-align: bottom; }
+.range-bar { position: relative; display: block; width: 100%; max-width: 120px; height: 4px; margin: 6px 0 4px auto; border-radius: 2px; background: var(--line); }
+.range-bar > span { position: absolute; top: -3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--accent); }
 .portfolio-result dd { font-size: var(--fs-lg); }
 .portfolio-result dd.portfolio-figure-sub { font-size: var(--fs-sm); }
 .portfolio-fx-stale { color: var(--warn-fg); font-weight: 600; }
@@ -572,6 +577,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .sales-breakdown div { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .sales-breakdown div:last-child { border-bottom: 0; }
 .sales-breakdown dd { margin: 0; text-align: right; font-weight: 650; }
+.sales-breakdown dd small { font-weight: 400; white-space: nowrap; }
 /* En una tarjeta ancha, etiqueta y cifra van juntas en columnas; en el cajón y en el teléfono siguen en renglones. */
 @media (min-width: 701px) {
   .card > .sales-breakdown { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 24px; }
@@ -579,6 +585,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
   .card > .sales-breakdown div { flex-direction: column; justify-content: flex-start; gap: 2px; padding: 0; border: 0; }
   .card > .sales-breakdown dt { color: var(--muted); font-size: var(--fs-sm); }
   .card > .sales-breakdown dd { text-align: left; font-size: var(--fs-md); }
+  .card > .sales-breakdown .range-bar { margin-left: 0; }
 }
 .card > .sales-breakdown + p { margin-top: 14px; }
 #sales-import-region:empty { display: none; }
