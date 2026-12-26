@@ -12,6 +12,7 @@ import "./informe.css";
 const SOURCES = {
   dashboard: "/api/v1/portfolio/dashboard?source=report",
   history: "/api/v1/portfolio/history",
+  results: "/api/v1/portfolio/results",
   exposure: "/api/v1/portfolio/exposure",
   risk: "/api/v1/portfolio/risk?window_days=365",
   valuations: "/api/v1/valuations/fair-value",
@@ -29,13 +30,27 @@ function Section({ title, result, children }) {
   </section>;
 }
 
-function Totals({ data }) {
+/** Lo metido y lo ganado en total, según el libro: la ganancia no realizada no cuenta ventas ni dividendos. */
+function moneyFacts(results, cur) {
+  if (results.error) return [["Lo que has metido y tu ganancia total", "No disponible", results.error]];
+  const found = results.data.by_currency[cur];
+  if (!found?.money) return [];
+  const { money, totals } = found;
+  const extra = Number(money.unrecorded) > 0;
+  return [
+    ["Has metido", money.invested == null ? "No evaluable" : `${extra ? "≈ " : ""}${fmtMoney(money.invested, cur)}`, money.reason ?? `depósitos menos retiros${extra ? `; ${fmtAmount(money.unrecorded, cur)} son estimados` : ""}`],
+    ["Ganancia total", totals.total == null ? "No evaluable" : fmtGain(totals.total, cur), totals.total == null ? "falta algún precio" : `${money.gain_pct != null ? `${fmtSigned(money.gain_pct, "%")} de lo metido; ` : ""}ventas, dividendos y lo no vendido, según tu libro`],
+  ];
+}
+
+function Totals({ data, results }) {
   const entries = Object.entries(data.totals_by_currency);
   if (!entries.length) return <p>Aún no hay posiciones.</p>;
   return entries.map(([cur, t]) => {
     const mxn = cur === "USD" ? data.fx?.total_value_mxn : null;
     return <Facts key={cur} items={[
       [t.total_value != null ? "Valor total con efectivo" : "Valor de las posiciones", fmtMoney(t.total_value ?? t.market_value, cur), mxn != null && fmtMoney(mxn, "MXN")],
+      ...moneyFacts(results, cur),
       ["Costo", fmtAmount(t.cost_basis, cur)],
       ["Ganancia no realizada", fmtGain(t.unrealized_pnl, cur), t.unrealized_pct != null && `${fmtSigned(t.unrealized_pct, "%")} sobre el costo`],
       ["Ganancia realizada", t.realized_pnl == null ? "No disponible" : fmtGain(t.realized_pnl, cur), t.realized_pnl == null && "el reporte de GBM no la incluye"],
@@ -57,6 +72,11 @@ function Performance({ data }) {
       b && !b.reason && [`Mismo dinero en ${b.ticker} (S&P 500)`, fmtGain(b.gain, data.currency), b.money_pct != null && `${fmtSigned(b.money_pct, "%")}${d.annualized ? " anual" : ""}`],
     ]} />
     {b?.reason && <p className="muted">{b.reason}</p>}
+    {d.monthly && <><h3>Por año</h3><div className="tablewrap"><table>
+      <caption className="sr">Resultado por año</caption>
+      <thead><tr><th scope="col">Año</th><th scope="col" className="num">Resultado ({data.currency})</th><th scope="col" className="num">Tus acciones</th>{b && !b.reason && <th scope="col" className="num">{b.ticker} (S&amp;P 500)</th>}</tr></thead>
+      <tbody>{d.monthly.years.map((y) => <tr key={y.year}><th scope="row">{y.year}</th><td className="num">{fmtGain(y.gain, data.currency)}</td><td className="num">{fmtSigned(y.twr_pct, "%")}</td>{b && !b.reason && <td className="num">{fmtSigned(y.index_pct, "%")}</td>}</tr>)}</tbody>
+    </table></div><p className="muted">Rendimiento sin el efecto de tus aportaciones. El primer y el último año solo cuentan los días del periodo.</p></>}
     {d.mxn && <><h3>En pesos</h3><Facts items={[
       ["Resultado en pesos", d.mxn.gain == null ? "No evaluable" : fmtGain(d.mxn.gain, "MXN"), d.mxn.gain == null ? "faltan tipos de cambio" : d.mxn.money_pct != null && `${fmtSigned(d.mxn.money_pct, "%")}${d.annualized ? " anual" : ""}`],
       d.mxn.fx_effect != null && ["De eso, por el tipo de cambio", fmtGain(d.mxn.fx_effect, "MXN")],
@@ -184,7 +204,7 @@ export default function Informe() {
     </header>
     <p className="muted small report-help">Se abre el cuadro de impresión: en «Destino» elige «Guardar como PDF». El archivo contiene tus posiciones; compártelo solo con quien quieras que las vea.</p>
     {!report ? <Loading rows={[200, 320, 200]} /> : <article className="card report">
-      <Section title="Resumen" result={report.dashboard}>{(d) => <Totals data={d} />}</Section>
+      <Section title="Resumen" result={report.dashboard}>{(d) => <Totals data={d} results={report.results} />}</Section>
       <Section title="Rendimiento de tus acciones" result={report.history}>{(d) => <Performance data={d} />}</Section>
       <Section title="Posiciones" result={report.dashboard}>{(d) => <Positions data={d} />}</Section>
       <Section title="Exposición" result={report.exposure}>{(d) => <Exposure data={d} />}</Section>

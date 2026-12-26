@@ -58,3 +58,27 @@ test("informe: dice qué operaciones de los PDF cuenta y cuáles no", async ({ p
   await page.goto("/informe");
   await expect(page.getByText(/Incluye 1 operación de AAA de tus PDF que todavía no está en tu libro\. Estas cifras no cuentan 2 operaciones de BBB/)).toBeVisible();
 });
+
+test("informe: lo metido, la ganancia total y el resultado por año", async ({ page }) => {
+  const found = {
+    totals: { total: "250.00" }, rows: [], unpriced: [], price_at: null,
+    money: { invested: "1000.00", unrecorded: "40.00", gain_pct: "25.00", reason: null, to: "2026-06-03", recorded_mxn: null },
+  };
+  await page.route("**/api/v1/portfolio/results", (route) => route.fulfill({ json: { by_currency: { USD: found } } }));
+  const year = (y, gain, twr) => ({ year: y, gain, twr_pct: twr, index_pct: "4.00", months: [] });
+  const documented = {
+    from: "2025-06-01", to: "2026-06-03", gain: "10.00", income: "0.00", money_pct: null, twr_pct: "1.00", annualized: false, reason: null,
+    benchmark: { reason: null, ticker: "VOO", gain: "5.00", money_pct: null }, mxn: null, monthly: { years: [year(2025, "30.00", "3.00"), year(2026, "-20.00", null)] },
+  };
+  await page.route("**/api/v1/portfolio/history", (route) => route.fulfill({ json: { available: true, currency: "USD", documented, reports: [] } }));
+  await page.goto("/informe");
+  await expect(page.getByText("≈ $1,000.00 USD")).toBeVisible();
+  await expect(page.getByText("+$250.00", { exact: true })).toBeVisible();
+  await expect(page.getByText(/\+25\.00\s?% de lo metido; ventas, dividendos y lo no vendido/)).toBeVisible();
+  await expect(page.getByRole("table", { name: "Resultado por año" }).getByRole("row", { name: /^2026.*20\.00/ })).toContainText("—");
+  await page.unroute("**/api/v1/portfolio/results");
+  await page.route("**/api/v1/portfolio/results", (route) => route.fulfill({ status: 500, json: { detail: "Falla de prueba." } }));
+  await page.reload();
+  await expect(page.getByText("Lo que has metido y tu ganancia total")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Posiciones" })).toBeVisible();
+});
