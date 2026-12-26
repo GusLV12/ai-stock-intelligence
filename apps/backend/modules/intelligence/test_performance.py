@@ -4,6 +4,7 @@ from decimal import Decimal as D
 import pytest
 
 from modules.pricing.history_models import DailyClose
+from modules.technical.models import TechnicalClose
 
 from . import performance as perf
 from .test_sheet import client_for, instrument
@@ -82,3 +83,17 @@ def test_la_ficha_incluye_el_rendimiento(db):
     _, client = client_for("demo")
     data = client.get("/api/v1/research/sheet?ticker=AAA").json()["performance"]
     assert data["rows"][0]["price_pct"] == "10.00" and data["provider"] == "YAHOO_UNOFFICIAL"
+
+
+@pytest.mark.parametrize(("shorter_by", "newest"), [(3, True), (perf.SPARE + 5, False)])
+def test_entre_dos_historiales_casi_iguales_manda_el_mas_reciente(db, shorter_by, newest):
+    ins = instrument("AAA")
+    load(ins, [(100, 100)] * 100, END - timedelta(days=4))
+    count = 100 - shorter_by
+    TechnicalClose.objects.bulk_create(
+        TechnicalClose(instrument=ins, date=END - timedelta(days=n), close=D(120), adj_close=D(120), currency="USD",
+                       provider="YAHOO_UNOFFICIAL")
+        for n in range(count)
+    )  # fmt: skip
+    rows, _ = perf._series(ins.id)
+    assert (rows[-1][0] == END) is newest and len(rows) == (count if newest else 100)

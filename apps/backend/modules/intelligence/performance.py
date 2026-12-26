@@ -17,6 +17,7 @@ from modules.technical.models import TechnicalClose
 from modules.technical.split_view import split_factors
 
 GAP = 7  # días: un puente largo no deja sin cierre de partida
+SPARE = 22  # velas: un mes menos de historial no compensa terminar días antes
 MONTHS = (("1 mes", 1), ("6 meses", 6), ("1 año", 12), ("3 años", 36), ("5 años", 60))
 YEAR_DAYS = 365.25
 
@@ -29,7 +30,7 @@ def _months_before(day: date, months: int) -> date:
 
 def _series(instrument_id) -> tuple[list, str | None]:
     """[(día, cierre, cierre ajustado)] de una sola tabla y proveedor: cada descarga ajusta su propia serie. Entre las
-    que están al día gana la más larga."""
+    que están al día gana la más larga, salvo que otra casi igual de larga tenga cierres más recientes."""
     found = defaultdict(list)
     for model in (DailyClose, TechnicalClose):
         for provider, *row in (
@@ -42,7 +43,9 @@ def _series(instrument_id) -> tuple[list, str | None]:
         return [], None
     newest = max(rows[-1][0] for rows in found.values())
     recent = {k: rows for k, rows in found.items() if (newest - rows[-1][0]).days <= GAP}
-    key = max(recent, key=lambda k: len(recent[k]))
+    longest = max(len(rows) for rows in recent.values())
+    near = {k: rows for k, rows in recent.items() if longest - len(rows) <= SPARE}
+    key = max(near, key=lambda k: (near[k][-1][0], len(near[k])))
     return recent[key], key[1]
 
 
