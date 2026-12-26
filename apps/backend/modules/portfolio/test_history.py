@@ -175,6 +175,52 @@ def test_sin_cierres_del_fondo_se_dice_y_se_prueba_con_el_siguiente(world):
     assert value_history(user)["documented"]["benchmark"]["ticker"] == "SPY"
 
 
+def test_cada_mes_suma_y_encadena_lo_mismo_que_el_periodo(world):
+    user, account, ins = world
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(6, 1))
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(110), executed_at=at(7, 1))
+    record_sell(account=account, instrument=ins, quantity=D(1), price=D(88), executed_at=at(8, 3))
+    closes(ins, ((6, 1), 100), ((6, 30), 110), ((7, 1), 110), ((7, 31), 99), ((8, 3), 88))
+    fund("VOO", ((6, 1), 100), ((6, 30), 105), ((7, 1), 105), ((7, 31), 100), ((8, 3), 101))
+    doc = value_history(user)["documented"]
+    (year,) = doc["monthly"]["years"]
+    got = [(m["month"], m["gain"], m["twr_pct"], m["index_pct"]) for m in year["months"]]
+    # Junio: 100 → 110. Julio: compra a 110 y dos títulos bajan a 99. Agosto: los dos valen 88 y se vende uno.
+    assert got == [
+        ("2026-06", "10.00", "10.00", "5.00"),
+        ("2026-07", "-22.00", "-10.00", "-4.76"),
+        ("2026-08", "-22.00", "-11.11", "1.00"),
+    ]
+    assert (year["year"], year["gain"], year["twr_pct"]) == (2026, doc["gain"], doc["twr_pct"])
+    assert year["index_pct"] == doc["benchmark"]["twr_pct"] and "prices" not in doc["benchmark"]
+    m = doc["monthly"]
+    assert (m["count"], m["positive"], m["compared"], m["beat_index"]) == (3, 1, 3, 1)
+    assert (m["best"]["month"], m["worst"]["month"]) == ("2026-06", "2026-08")
+
+
+def test_un_mes_sin_acciones_no_tiene_rendimiento_ni_se_compara(world):
+    user, account, ins = world
+    other = Instrument.objects.create(asset_class="STOCK", name="BBB", quantity_scale=8)
+    InstrumentIdentifier.objects.create(instrument=other, kind="TICKER", value="BBB")
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(6, 1))
+    record_sell(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(6, 2))
+    record_buy(account=account, instrument=other, quantity=D(1), price=D(50), executed_at=at(8, 3))
+    record_buy(account=account, instrument=other, quantity=D(1), price=D(50), executed_at=at(8, 4))
+    closes(ins, ((6, 1), 100), ((6, 2), 100), ((7, 15), 100))
+    closes(other, ((8, 3), 50), ((8, 4), 60))
+    monthly = value_history(user)["documented"]["monthly"]
+    july = monthly["years"][0]["months"][1]
+    assert (july["month"], july["twr_pct"], july["gain"]) == ("2026-07", None, "0.00")
+    assert monthly["count"] == 2 and monthly["compared"] == 0 and july["index_pct"] is None
+
+
+def test_un_solo_dia_no_tiene_meses(world):
+    user, account, ins = world
+    record_buy(account=account, instrument=ins, quantity=D(1), price=D(100), executed_at=at(6, 1))
+    closes(ins, ((6, 1), 100))
+    assert value_history(user)["documented"]["monthly"] is None
+
+
 def read_from_pdf(account, *trades, ticker="AAA"):
     """Operaciones leídas de un PDF que no se pudieron anexar al libro: (mes, día), operación, títulos, precio."""
     batch = ImportBatch.objects.create(

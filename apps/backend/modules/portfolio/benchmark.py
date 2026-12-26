@@ -70,6 +70,7 @@ def compare(days: list, net: dict, values: dict, gap: int) -> dict:
         "ticker": ticker,
         "points": [{"date": d.isoformat(), "value": f"{v:.2f}"} for d, v in zip(days, held, strict=True)],
         "flows": [*flows, (days[-1], float(held[-1]))],
+        "prices": prices,
         "end_value": held[-1],
         "gain": gain + held[-1],
         "twr_pct": (prices[-1] / prices[0] - 1) * 100,

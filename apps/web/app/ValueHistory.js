@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createChart, LineSeries } from "lightweight-charts";
 import { api, fmtAmount, fmtDay, fmtGain, fmtSigned, fromPdfNote, notCountedNote, plural, signClass } from "./lib/api";
 import Value from "./lib/Value";
+import MonthlyResults from "./MonthlyResults";
 import { chartOptions, chartPalette } from "./lib/chartTheme";
 import { useResolvedTheme } from "./lib/theme";
 
@@ -134,6 +135,7 @@ export default function ValueHistory({ currency }) {
         {index?.reason && `${index.reason} `}
         {last && `Último reporte de GBM: ${fmtAmount(last.value, currency)} el ${fmtDay(last.date)}.`}
       </p></>}
+      {doc.monthly && <MonthlyResults data={doc.monthly} from={doc.from} to={doc.to} currency={currency} ticker={index?.points && index.ticker} />}
       {doc.mxn && <Pesos data={doc.mxn} annualized={doc.annualized} onData={setData} />}
     </section>
   );

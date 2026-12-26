@@ -358,3 +358,40 @@ test("los dividendos de 12 meses se comparan con el costo y dicen lo que no se p
   await expect(card.getByText("—", { exact: true })).toHaveCount(2);
   expect(errors).toEqual([]);
 });
+
+test("la evolución detalla cada mes frente al S&P 500 y cabe en el celular", async ({ page }) => {
+  const errors = watchErrors(page);
+  const month = (name, gain, twr, index) => ({ month: name, gain, twr_pct: twr, index_pct: index });
+  const [dec, jan, feb] = [month("2025-12", "1234567.89", "110.25", "1.00"), month("2026-01", "-20.00", "-3.10", "0.50"), month("2026-02", "0.00", null, "2.00")];
+  const point = (date) => ({ date, value: "100.00", invested: "100.00" });
+  const documented = {
+    from: "2025-12-05", to: "2026-02-20", points: [point("2025-12-05"), point("2026-02-20")], start_value: "100.00", end_value: "100.00",
+    bought: "0.00", sold: "0.00", income: "0.00", gain: "1234547.89", twr_pct: "103.73", money_pct: null, split_adjusted: "", annualized: false, reason: null,
+    benchmark: { ticker: "VOO", points: [point("2025-12-05"), point("2026-02-20")], end_value: "103.00", gain: "3.00", twr_pct: "3.53", difference: "1234544.89", money_pct: null, reason: null },
+    monthly: {
+      years: [{ year: 2025, gain: "1234567.89", twr_pct: "110.25", index_pct: "1.00", months: [dec] }, { year: 2026, gain: "-20.00", twr_pct: "-3.10", index_pct: "2.51", months: [jan, feb] }],
+      count: 2, positive: 1, compared: 2, beat_index: 1, best: dec, worst: jan,
+    },
+  };
+  await page.route("**/api/v1/portfolio/history", (route) => route.fulfill({ json: { available: true, currency: "USD", documented, reports: [] } }));
+  await login(page);
+  const card = page.getByRole("region", { name: "Evolución de tus acciones" });
+  await expect(card.getByText(/Ganaste en 1 de 2 meses y le ganaste al S&P 500 en 1 de 2/)).toBeVisible();
+  await expect(card.getByText(/no están completos: el periodo va del 5 dic 2025 al 20 feb 2026/)).toBeVisible();
+  await card.getByText("Ver cada mes").click();
+  const rows = card.getByRole("table", { name: "Resultado por año y por mes" }).getByRole("row");
+  await expect(rows).toHaveText([/^Periodo/, /^2026.*3\.10/, /^feb.*—/, /^ene.*20\.00/, /^2025/, /^dic.*1,234,567\.89.*110\.25/]);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    const wrap = card.locator(".monthly .tablewrap");
+    if (process.env.VER) await wrap.screenshot({ path: `${process.env.VER}/mestabla${width}.png` });
+    expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.locator(".monthly").screenshot({ path: `${process.env.VER}/mes${width}.png` });
+  }
+  documented.benchmark = { reason: "Sin comparación con el S&P 500." };
+  await page.reload();
+  await card.getByText("Ver cada mes").click();
+  await expect(card.getByRole("columnheader", { name: "VOO" })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

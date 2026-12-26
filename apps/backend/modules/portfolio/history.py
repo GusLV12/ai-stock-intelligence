@@ -23,6 +23,7 @@ from modules.technical.split_view import trade_split_ratio
 
 from .benchmark import compare
 from .models import CashEvent, StockSplit, Transaction
+from .monthly import month_by_month
 from .performance import MIN_DAYS, xirr
 from .pesos import in_pesos
 
@@ -174,12 +175,15 @@ def _documented(account, currency: str) -> dict:
             income[bucket(when)] += e.signed_amount
 
     growth, invested, points, previous = Decimal(1), values[start], [], None
+    steps = []  # (día, factor de crecimiento, resultado) para el detalle por mes
     flows = [(start, -values[start])]
     for day in days:
         if previous is not None:
-            base = values[previous] + buys[day]
-            if base > 0:
-                growth *= (values[day] + sells[day] + income[day]) / base
+            base, after = values[previous] + buys[day], values[day] + sells[day] + income[day]
+            factor = after / base if base > 0 else None
+            if factor is not None:
+                growth *= factor
+            steps.append((day, factor, after - base))
             invested += buys[day] - sells[day]
             net = sells[day] + income[day] - buys[day]
             if net:
@@ -202,6 +206,7 @@ def _documented(account, currency: str) -> dict:
     )  # fmt: skip
     net_by_day = {start: values[start], **{d: buys[d] - sells[d] - income[d] for d in days[1:]}}
     benchmark = compare(days, net_by_day, values, CLOSE_GAP)
+    monthly = month_by_month(steps, benchmark.pop("prices", None))
     if not benchmark["reason"]:
         benchmark["difference"] = gain - benchmark["gain"]
         benchmark["money_pct"] = money_return(benchmark.pop("flows"))
@@ -230,6 +235,7 @@ def _documented(account, currency: str) -> dict:
         else None,
         "annualized": money is not None and span >= 365,
         "benchmark": benchmark,
+        "monthly": monthly,
         "mxn": in_pesos(flows, gain, money_return) if currency == "USD" else None,
         "reason": None,
     }  # fmt: skip
