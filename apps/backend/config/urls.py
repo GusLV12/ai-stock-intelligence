@@ -69,6 +69,7 @@ from modules.portfolio.api import (
 from modules.portfolio.dashboard import DashboardView, HistoryView
 from modules.portfolio.dividends import DividendIncomeView
 from modules.portfolio.results import StockResultsView
+from modules.portfolio.sales_review import SalesReviewView
 from modules.pricing.api import FxRefreshView, FxView, HistoricalFixView, PriceRefreshView, PricesView
 from modules.quant.api import (
     ExperimentDetailView,
@@ -134,6 +135,7 @@ urlpatterns = [
     path("api/v1/portfolio/history", HistoryView.as_view(), name="portfolio-history"),
     path("api/v1/portfolio/summary", SummaryView.as_view(), name="summary"),
     path("api/v1/portfolio/sales", SalesView.as_view(), name="sales"),
+    path("api/v1/portfolio/sales-review", SalesReviewView.as_view(), name="sales-review"),
     path("api/v1/tax/accountant.xlsx", AccountantXlsxView.as_view(), name="tax-accountant"),
     path("api/v1/tax/years/<int:year>/summary", TaxYearSummaryView.as_view(), name="tax-summary"),
     path("api/v1/tax/years/<int:year>/sales", TaxYearSalesView.as_view(), name="tax-sales"),

@@ -143,3 +143,36 @@ test("el costo promedio actualizado dice qué falta y muestra el resultado al tr
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("el balance de las ventas dice aciertos, promedios y lo que valdrían hoy", async ({ page }) => {
+  const errors = watchErrors(page);
+  const side = (count, average, average_pct, average_days) => ({ count, total: "0.00", average, average_pct, average_days, days_from: count });
+  const row = (ticker, over) => ({ ticker, date: "2026-04-22", quantity: "10", net: "12345.67", result: "2345.67", result_pct: "23.46", days: 120, today: "11111.11", after: "-1234.56", estimated: false, ...over });
+  const summary = { count: 3, result: "2300.00", won_pct: "66.67", won: side(2, "1200.00", "20.00", 120), lost: side(1, "-100.00", "-5.00", 1), estimated: 1, after: { count: 2, rose: 0, fell: 2, difference: "-1234.56", missing: ["CCC"], date: "2026-12-18" } };
+  await page.route("**/api/v1/portfolio/sales-review", (route) => route.fulfill({ json: { by_currency: { USD: { summary, rows: [row("AAA"), row("BBB", { result: "-100.00", result_pct: "-5.00" }), row("CCC", { today: null, after: null, days: null, estimated: true })] } } } }));
+  await page.goto("/ventas");
+  const card = page.getByRole("region", { name: "Cómo te ha ido al vender" });
+  await expect(card.getByText("2 de 3", { exact: true })).toBeVisible();
+  await expect(card.getByText(/20\.00\s?% por venta; 120 días con los títulos/)).toBeVisible();
+  await expect(card.getByText(/0 subieron y 2 bajaron\. Hoy esos títulos valdrían \$1,234\.56 USD menos de lo que recibiste, contando 2 de 3 ventas\./)).toBeVisible();
+  await expect(card.getByText(/Sin cierres para comparar con hoy: CCC/)).toBeVisible();
+  await card.getByText("Ver cada venta (3)").click();
+  await expect(card.getByRole("row", { name: /CCC/ })).toContainText("Estimada");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await card.locator(".tablewrap").evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/vender${width}.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("el balance de las ventas se calcula con el libro y no depende del ejercicio", async ({ page }) => {
+  await page.goto("/ventas");
+  const card = page.getByRole("region", { name: "Cómo te ha ido al vender" });
+  await card.getByText(/^Ver cada venta/).click();
+  await expect(card.getByRole("row", { name: /AAA/ }).first()).toBeVisible();
+  await page.getByLabel("Ejercicio (hora de México)").selectOption("2025");
+  await expect(page.getByRole("heading", { name: "Sin ventas en 2025" })).toBeVisible();
+  await expect(card.getByRole("row", { name: /AAA/ }).first()).toBeVisible();
+});

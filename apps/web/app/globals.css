@@ -445,7 +445,8 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .monthly p { margin: 0; }
 .monthly summary { cursor: pointer; font-weight: 600; color: var(--accent-fg); }
 .monthly .data-table { margin-top: 12px; }
-.monthly thead th { white-space: normal; vertical-align: bottom; }
+.monthly thead th, .sales-review thead th { white-space: normal; vertical-align: bottom; }
+.sales-review-pct { display: block; }
 .monthly tbody tr:first-child > * { font-weight: 650; background: var(--surface-2); }
 .value-history dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px 24px; margin: 0; }
 .value-history dd { margin: 0; }
@@ -900,7 +901,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
   :root, :root[data-theme] { color-scheme: light; }
   body { background: #fff; font-size: 11px; }
   .shell { display: block; }
-  .sidebar, .skip, .sales-drawer, .sales-accountant, .sales-page .actions, .sales-page button, .sales-filters, #sales-import-region, .sales-table-section, .sales-empty .actions { display: none !important; }
+  .sidebar, .skip, .sales-drawer, .sales-accountant, .sales-review, .sales-page .actions, .sales-page button, .sales-filters, #sales-import-region, .sales-table-section, .sales-empty .actions { display: none !important; }
   .print-only { display: block; }
   .print-only table { width: 100%; border-collapse: collapse; }
   .print-only th, .print-only td { padding: 3px 5px; border: 1px solid #bbb; text-align: left; vertical-align: top; }
