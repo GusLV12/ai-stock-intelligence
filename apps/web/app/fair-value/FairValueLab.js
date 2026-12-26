@@ -17,7 +17,9 @@ const EXAMPLE = {
   rel_method: "pe", rel_metric: "8", rel_multiples: "10, 12, 14",
 };
 
-const TERMS = { fcff_base: "Flujo de caja libre", net_debt: "Deuda neta", diluted_shares: "Acciones", eps: "Utilidad por acción" };
+const TERMS = { fcff_base: "Flujo de caja libre", net_debt: "Deuda neta", diluted_shares: "Acciones", eps: "Utilidad por acción", book_value: "Valor en libros por acción", dividend_12m: "Dividendos por acción, 12 meses" };
+const BANK_TERMS = ["eps", "book_value", "dividend_12m"]; // en un banco el flujo libre y la deuda neta no sirven
+const MIN_PEERS = 3;
 
 /** Datos de los estados para copiar al formulario. El crecimiento y las tasas son supuestos del usuario: solo se le da el
  * crecimiento pasado como referencia. */
@@ -26,9 +28,10 @@ function Inputs({ data, onUse }) {
   if (data.reason) return <p className="muted small">{data.reason}</p>;
   const grew = [["Ingresos", data.revenue_growth], ["Flujo libre", data.fcf_growth]].filter(([, g]) => g);
   return <div className="fv-inputs-card">
-    <dl>{Object.entries(TERMS).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{data[key] == null ? "—" : fmtExact(data[key], key === "diluted_shares" ? undefined : data.currency)}</dd></div>)}</dl>
+    <dl>{Object.entries(TERMS).filter(([key]) => !data.bank || BANK_TERMS.includes(key)).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{data[key] == null ? "—" : fmtExact(data[key], key === "diluted_shares" ? undefined : data.currency)}</dd></div>)}</dl>
     <p className="muted small">Ejercicio {data.fiscal_year}, cerrado el {fmtDay(data.period_end)}; fuente: {providerLabel(data.source)}. {data.notes.join(" ")}</p>
     {grew.length > 0 && <p className="muted small">Crecimiento pasado por año: {grew.map(([label, g]) => `${label.toLowerCase()} ${g.pct}% (${g.from}–${g.to})`).join("; ")}. No significa que vaya a repetirse.</p>}
+    {data.roe?.length > 0 && <p className="muted small">Retorno sobre su capital (ROE): {data.roe.map((y) => `${y.pct}% en ${y.year}`).join(", ")}. Tampoco es un pronóstico.</p>}
     <button type="button" onClick={onUse}>Usar estos datos</button>
   </div>;
 }
@@ -62,22 +65,61 @@ function buildPayload(f) {
     body.dcf = dcf;
   }
   if (num(f.get("ddm_d1"))) {
-    body.ddm = { mode: "gordon", d1: num(f.get("ddm_d1")), cost_of_equity: pct(num(f.get("ddm_r"))), growth: pct(num(f.get("ddm_g"))) };
+    const d1 = num(f.get("ddm_d1")), cost_of_equity = pct(num(f.get("ddm_r"))), stable = pct(num(f.get("ddm_g")));
+    const high = num(f.get("ddm_high")), years = num(f.get("ddm_years"));
+    if (Boolean(high) !== Boolean(years)) throw new Error("Para dos etapas de dividendos indica el crecimiento inicial y sus años, o deja los dos vacíos.");
+    body.ddm = high ? { mode: "two_stage", d1, g_high: pct(high), years_high: years, g_stable: stable, cost_of_equity }
+      : { mode: "gordon", d1, cost_of_equity, growth: stable };
   }
   if (num(f.get("rel_metric"))) {
-    body.relative = [{ method: f.get("rel_method"), metric: num(f.get("rel_metric")), multiples: list(f.get("rel_multiples")) }];
+    const relative = { method: f.get("rel_method"), metric: num(f.get("rel_metric")), multiples: list(f.get("rel_multiples")) };
+    if (relative.method === "ev_ebitda") {
+      relative.net_debt = num(f.get("net_debt")); relative.diluted_shares = num(f.get("diluted_shares"));
+      if (!relative.net_debt || !relative.diluted_shares) throw new Error("EV/EBITDA necesita la deuda neta y las acciones: escríbelas en el paso DCF.");
+    }
+    body.relative = [relative];
+  }
+  if (num(f.get("res_book"))) {
+    body.residual = {
+      book_value: num(f.get("res_book")), roe: pct(num(f.get("res_roe"))), cost_of_equity: pct(num(f.get("res_r"))),
+      payout: pct(num(f.get("res_payout"))), years: num(f.get("res_years")), persistence: pct(num(f.get("res_keep")) || "0"),
+    };
   }
   return body;
 }
 
-const MULTIPLES = { pe: "P/E", p_fcf: "P/FCF", p_s: "P/S", p_b: "P/B" };
-const METHODS = { dcf: "Flujo de caja descontado (DCF)", ddm: "Dividendos descontados (DDM)" };
+const MULTIPLES = { pe: "P/E", p_fcf: "P/FCF", p_s: "P/S", p_b: "P/B", ev_ebitda: "EV/EBITDA" };
+const METHODS = { dcf: "Flujo de caja descontado (DCF)", ddm: "Dividendos descontados (DDM)", residual: "Retorno sobre capital" };
 const methodName = (method) => METHODS[method] ?? (method.startsWith("relative:") ? `Múltiplo ${MULTIPLES[method.slice(9)] ?? method.slice(9)}` : method);
+/** Las advertencias llegan como «dcf: texto»; aquí se cambia la clave por el nombre del método. */
+const warning = (text) => text.replace(/^(dcf|ddm|residual|relative:\w+): /, (_, method) => `${methodName(method)}: `);
 const fmtPct = (v) => (v == null ? "—" : `${(Number(v) * 100).toFixed(1)}%`);
+
+function Sensitivity({ caption, corner, rows, columns, values, format }) {
+  return (
+    <div className="tablewrap">
+      <table>
+        <caption className="sr">{caption}</caption>
+        <thead>
+          <tr><th scope="col">{corner}</th>{columns.map((c) => (<th key={c} scope="col" className="num">{fmtPct(c)}</th>))}</tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={row}>
+              <th scope="row">{fmtPct(row)}</th>
+              {values[i].map((v, j) => (<td key={j} className="num">{format(v)}</td>))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function Result({ r, saved }) {
   const value = (v) => fmtAmount(v, r.currency);
   const dcf = r.methods.find((m) => m.method === "dcf" && m.applicable);
+  const residual = r.methods.find((m) => m.method === "residual" && m.applicable);
   return (
     <section className="stack" aria-label="Resultado">
       <p className="notice" role="note">{r.disclaimer} {saved ? `Guardada como valoración #${r.id}` : "Cálculo sin guardar"} (versión {r.assumptions_version ?? r.model_version}).</p>
@@ -112,6 +154,13 @@ function Result({ r, saved }) {
             <span className="sub">DCF inverso del FCFF</span>
           </div>
         )}
+        {residual && (
+          <div className="card stat">
+            <span className="label">ROE implícito en el precio</span>
+            <strong>{residual.implied.solved ? `${fmtPct(residual.implied.implied_roe)} anual` : "—"}</strong>
+            <span className="sub">{residual.implied.solved ? "El que justificaría el precio con tus demás supuestos" : residual.implied.reason}</span>
+          </div>
+        )}
       </div>
 
       <div className="tablewrap">
@@ -130,29 +179,13 @@ function Result({ r, saved }) {
         </table>
       </div>
 
-      {dcf?.sensitivity && (
-        <div className="tablewrap">
-          <table>
-            <caption className="sr">Sensibilidad WACC por crecimiento terminal</caption>
-            <thead>
-              <tr><th scope="col">WACC \ g</th>{dcf.sensitivity.terminal_growth.map((g) => (<th key={g} scope="col" className="num">{fmtPct(g)}</th>))}</tr>
-            </thead>
-            <tbody>
-              {dcf.sensitivity.wacc.map((w, i) => (
-                <tr key={w}>
-                  <th scope="row">{fmtPct(w)}</th>
-                  {dcf.sensitivity.value_per_share[i].map((v, j) => (<td key={j} className="num">{value(v)}</td>))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {dcf?.sensitivity && <Sensitivity caption="Sensibilidad WACC por crecimiento terminal" corner="WACC \ g" rows={dcf.sensitivity.wacc} columns={dcf.sensitivity.terminal_growth} values={dcf.sensitivity.value_per_share} format={value} />}
+      {residual && <Sensitivity caption="Sensibilidad del costo de capital por ROE" corner="Costo \ ROE" rows={residual.sensitivity.cost_of_equity} columns={residual.sensitivity.roe} values={residual.sensitivity.value_per_share} format={value} />}
 
       {r.warnings.length > 0 && (
         <div className="card">
           <h2>Advertencias</h2>
-          <ul className="pending-list">{r.warnings.map((w) => (<li key={w}>{w}</li>))}</ul>
+          <ul className="pending-list">{r.warnings.map((w) => (<li key={w}>{warning(w)}</li>))}</ul>
         </div>
       )}
     </section>
@@ -207,22 +240,32 @@ export default function FairValueLab({ multiples }) {
     setFormKey((k) => k + 1);
   }
 
+  /** Métrica de la emisora y múltiplos de sus comparables para el método elegido; vacío si no hay al menos tres. */
+  function fillMultiple(method) {
+    const { inputs } = local, fields = form.current.elements;
+    const peers = (inputs.peers ?? []).filter((p) => p[method] != null), metric = inputs.metrics?.[method];
+    const enough = metric != null && peers.length >= MIN_PEERS;
+    fields.rel_metric.value = enough ? metric : "";
+    fields.rel_multiples.value = enough ? peers.map((p) => p[method]).join(", ") : "";
+    return enough ? `En Múltiplos quedó el ${MULTIPLES[method]} de ${peers.map((p) => p.ticker).join(", ")}; quita los que no se le parezcan.`
+      : `No hay tres comparables con ${MULTIPLES[method]}, así que Múltiplos quedó vacío.`;
+  }
+
   /** Copia los datos al formulario sin tocar los supuestos que ya se hayan escrito. */
   function copyInputs() {
     const { inputs } = local, fields = form.current.elements;
-    const withPeers = inputs.eps && inputs.peers.length >= 3;
     const values = {
-      fcff_base: inputs.fcff_base, net_debt: inputs.fcff_base && inputs.net_debt, diluted_shares: inputs.fcff_base && inputs.diluted_shares,
-      financials_as_of: inputs.period_end, rel_method: "pe",
-      rel_metric: withPeers ? inputs.eps : "", rel_multiples: withPeers ? inputs.peers.map((p) => p.pe).join(", ") : "",
+      fcff_base: inputs.fcff_base, net_debt: inputs.net_debt, diluted_shares: inputs.diluted_shares, financials_as_of: inputs.period_end,
+      rel_method: inputs.bank ? "p_b" : "pe", res_book: inputs.bank ? inputs.book_value : fields.res_book.value,
     };
     for (const [name, value] of Object.entries(values)) fields[name].value = value ?? "";
+    const multiple = fillMultiple(values.rel_method);
     setLastPayload(null); setState({ status: "idle" });
-    setCopied([
-      inputs.fcff_base ? "Listo: en el DCF faltan tus supuestos (crecimiento, años, WACC y crecimiento terminal)." : "Para esta emisora no se llenó el DCF.",
-      withPeers ? `En Múltiplos quedó el P/E de ${inputs.peers.map((p) => p.ticker).join(", ")}; quita los que no se le parezcan.` : "No hay tres comparables con P/E, así que Múltiplos quedó vacío.",
-    ].join(" "));
-    if (inputs.fcff_base) setStep(1);
+    const main = inputs.bank && inputs.book_value ? "Listo: en Capital faltan tus supuestos (ROE, costo de capital, reparto y años)."
+      : inputs.fcff_base ? "Listo: en el DCF faltan tus supuestos (crecimiento, años, WACC y crecimiento terminal)." : "Para esta emisora no se llenó el DCF.";
+    setCopied(`${main} ${multiple}`);
+    if (inputs.bank && inputs.book_value) setStep(4);
+    else if (inputs.fcff_base) setStep(1);
   }
 
   async function onSubmit(e) {
@@ -239,7 +282,7 @@ export default function FairValueLab({ multiples }) {
         body.expected_price_provider = local.price.provider;
       }
       const data = await api("/api/v1/valuations/fair-value/preview", { method: "POST", body });
-      setLastPayload(body); setState({ status: "ready", data, saved: false }); setStep(4);
+      setLastPayload(body); setState({ status: "ready", data, saved: false }); setStep(5);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         router.replace("/login");
@@ -261,7 +304,7 @@ export default function FairValueLab({ multiples }) {
   async function openHistory(id) {
     try {
       const detail = await api(`/api/v1/valuations/${id}`);
-      setLastPayload(null); setState({ status: "ready", data: { ...detail.result, id: detail.id }, saved: true, detail }); setStep(4);
+      setLastPayload(null); setState({ status: "ready", data: { ...detail.result, id: detail.id }, saved: true, detail }); setStep(5);
     } catch (err) { setNotice(`No se pudo abrir la valoración: ${err.message}`); }
   }
   const matches = query.trim() ? instruments.filter((i) => `${i.name} ${(i.identifiers ?? []).map((x) => x.value).join(" ")}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 12) : [];
@@ -303,7 +346,7 @@ export default function FairValueLab({ multiples }) {
             </>}</>}
         </aside>
       </section>
-      {mode === "guided" && <nav className="segmented" aria-label="Pasos de valoración">{["Instrumento", "DCF", "DDM", "Múltiplos", "Resultados"].map((name, i) => <button key={name} type="button" aria-current={step === i ? "step" : undefined} onClick={() => setStep(i)}>{i + 1}. {name}</button>)}</nav>}
+      {mode === "guided" && <nav className="segmented" aria-label="Pasos de valoración">{["Instrumento", "DCF", "DDM", "Múltiplos", "Capital", "Resultados"].map((name, i) => <button key={name} type="button" aria-current={step === i ? "step" : undefined} onClick={() => setStep(i)}>{i + 1}. {name}</button>)}</nav>}
       {copied && <p className="notice" role="status">{copied}</p>}
       <form key={formKey} ref={form} className="card form" onSubmit={onSubmit} onChange={(e) => { if (e.target.name === "market_price") setPriceMode("manual"); setLastPayload(null); setState({ status: "idle" }); }}>
         <fieldset className="fv-controls" disabled={state.status === "loading" || state.saving}>
@@ -340,21 +383,33 @@ export default function FairValueLab({ multiples }) {
         </fieldset>
 
         <fieldset hidden={mode === "guided" && step !== 2}>
-          <legend>DDM (Gordon, opcional)</legend>
+          <legend>DDM: dividendos descontados (opcional)</legend>
           <Field label="Dividendo esperado D1" name="ddm_d1" defaults={defaults} />
           <Field label="Costo de capital (%)" name="ddm_r" defaults={defaults} />
-          <Field label="Crecimiento del dividendo (%)" name="ddm_g" defaults={defaults} />
+          <Field label="Crecimiento del dividendo (%)" name="ddm_g" defaults={defaults} hint="El que mantendría a largo plazo" />
+          <Field label="Crecimiento inicial (%)" name="ddm_high" defaults={defaults} hint="Opcional: si al principio crecería a otro ritmo" />
+          <Field label="Años con ese crecimiento inicial" name="ddm_years" defaults={defaults} />
         </fieldset>
 
         <fieldset hidden={mode === "guided" && step !== 3}>
           <legend>Múltiplos (opcional)</legend>
           <label className="field"><span>Método</span>
-            <select name="rel_method" defaultValue={defaults.rel_method ?? "pe"}>
-              <option value="pe">P/E</option><option value="p_fcf">P/FCF</option><option value="p_s">P/S</option><option value="p_b">P/B</option>
+            <select name="rel_method" defaultValue={defaults.rel_method ?? "pe"} onChange={(e) => { if (copied) setCopied(fillMultiple(e.target.value)); }}>
+              <option value="pe">P/E</option><option value="p_fcf">P/FCF</option><option value="p_s">P/S</option><option value="p_b">P/B</option><option value="ev_ebitda">EV/EBITDA</option>
             </select>
           </label>
-          <Field label="Métrica por acción (EPS, FCF, ventas o valor en libros)" name="rel_metric" defaults={defaults} />
+          <Field label="Métrica por acción (EPS, FCF, ventas o valor en libros)" name="rel_metric" defaults={defaults} hint="En EV/EBITDA va el EBITDA total; usa la deuda neta y las acciones del paso DCF" />
           <Field label="Múltiplos de comparables" name="rel_multiples" defaults={defaults} hint="Separados por coma" />
+        </fieldset>
+
+        <fieldset hidden={mode === "guided" && step !== 4}>
+          <legend>Retorno sobre capital (para bancos, opcional)</legend>
+          <Field label="Valor en libros por acción" name="res_book" defaults={defaults} />
+          <Field label="ROE esperado (%)" name="res_roe" defaults={defaults} hint="Utilidad anual entre su capital" />
+          <Field label="Costo de capital propio (%)" name="res_r" defaults={defaults} hint="Lo que exigirías ganar por el riesgo" />
+          <Field label="Utilidad que reparte (%)" name="res_payout" defaults={defaults} hint="0 si no paga dividendos ni recompra" />
+          <Field label="Años con ese ROE" name="res_years" defaults={defaults} />
+          <Field label="Exceso que conserva después (% por año)" name="res_keep" defaults={defaults} hint="Vacío: después de esos años solo gana su costo de capital" />
         </fieldset>
 
         <div className="actions"><button type="submit" disabled={state.status === "loading" || local?.loading}>{state.status === "loading" ? "Calculando…" : "Calcular sin guardar"}</button>
