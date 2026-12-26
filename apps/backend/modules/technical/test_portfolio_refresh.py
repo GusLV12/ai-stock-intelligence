@@ -1,8 +1,11 @@
+import sqlite3
+import threading
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connections
 from rest_framework.test import APIClient
 
 from modules.accounts.models import InvestmentAccount
@@ -396,3 +399,31 @@ def test_incluye_lo_que_ya_vendiste_pero_no_lo_de_otra_persona():
                 executed_at=datetime(2026, 1, day, tzinfo=UTC),
             )
     assert [ins.name for ins in _portfolio(user)] == ["VEND"]
+
+
+@pytest.mark.django_db
+def test_dos_procesos_pueden_escribir_a_la_vez(tmp_path):
+    """La descarga lee y luego escribe en una transacción mientras la app guarda precios: debe esperar, no fallar."""
+    config = connections["default"].settings_dict
+    if "sqlite3" not in config["ENGINE"]:
+        pytest.skip("Solo aplica a SQLite")
+    path = str(tmp_path / "dos.sqlite3")
+    app = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    app.execute("create table t (n integer)")
+    app.execute("begin immediate")
+    app.execute("insert into t values (1)")
+    release = threading.Timer(0.5, lambda: app.execute("commit"))
+    release.start()
+    job = connections["default"].__class__(config | {"NAME": path}, "dos")
+    try:
+        job.connect()
+        job.set_autocommit(False, force_begin_transaction_with_broken_autocommit=True)
+        with job.cursor() as cursor:
+            cursor.execute("select count(*) from t")
+            assert cursor.fetchone()[0] == 1  # esperó: ya ve lo que guardó la app
+            cursor.execute("insert into t values (2)")
+        job.commit()
+    finally:
+        release.join()
+        app.close()
+        job.close()

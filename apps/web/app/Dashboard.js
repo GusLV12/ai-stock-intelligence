@@ -341,18 +341,15 @@ export default function Dashboard() {
         // sin conexión o sesión vencida: la pantalla conserva lo que ya mostraba
       }
     };
-    refresh();
+    // Los cierres diarios se descargan en segundo plano, solo si falta la última sesión. Van después de los precios: comparten
+    // el límite de consultas por minuto.
+    refresh().then(() => api("/api/v1/technical/portfolio-history-refresh", { method: "POST", body: { auto: true } })).catch(() => {});
     const timer = setInterval(refresh, MARKET_REFRESH_MS);
     return () => {
       alive = false;
       clearInterval(timer);
     };
   }, [ready, source]);
-
-  // Los cierres diarios se descargan aparte, en segundo plano y solo si falta la última sesión.
-  useEffect(() => {
-    if (ready) api("/api/v1/technical/portfolio-history-refresh", { method: "POST", body: { auto: true } }).catch(() => {});
-  }, [ready]);
 
   if (state.status === "loading") return <Loading />;
   if (state.status === "error")

@@ -98,6 +98,9 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": os.getenv("SQLITE_PATH") or str(BASE_DIR / "db.sqlite3"),
+            # Dos procesos escriben a la vez (la app y la descarga de cierres). Con el modo por omisión, una transacción que
+            # lee y luego escribe falla al instante con «database is locked»; así espera su turno.
+            "OPTIONS": {"transaction_mode": "IMMEDIATE", "timeout": 20},
         }
     }
 
