@@ -55,6 +55,7 @@ from modules.paper import api as paper_api
 from modules.portfolio.api import (
     AccountantXlsxView,
     AverageCostView,
+    DividendTaxView,
     MovementsView,
     PositionsView,
     SalesView,
@@ -146,6 +147,7 @@ urlpatterns = [
     ),
     path("api/v1/tax/accountant.xlsx", AccountantXlsxView.as_view(), name="tax-accountant"),
     path("api/v1/tax/year-end", YearEndView.as_view(), name="tax-year-end"),
+    path("api/v1/tax/dividends", DividendTaxView.as_view(), name="tax-dividends"),
     path("api/v1/tax/years/<int:year>/summary", TaxYearSummaryView.as_view(), name="tax-summary"),
     path("api/v1/tax/years/<int:year>/sales", TaxYearSalesView.as_view(), name="tax-sales"),
     path("api/v1/tax/years/<int:year>/export", TaxYearExportView.as_view(), name="tax-export"),

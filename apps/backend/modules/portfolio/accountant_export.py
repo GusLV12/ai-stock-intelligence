@@ -1,6 +1,6 @@
 """Libro de Excel para el contador: ventas, compras de cada venta y dividendos de todos los ejercicios.
 
-Reúne lo que ya calculan `fiscal.py` y `average_cost.py`; aquí no hay otro cálculo fiscal. Las cifras van como números,
+Reúne lo que ya calculan `fiscal.py`, `average_cost.py` y `dividend_tax.py`; aquí no hay otro cálculo fiscal. Las cifras van como números,
 no como fórmulas, para que se vean también en el celular o en la vista previa de un correo. Un total al que le falta un
 dato dice «No disponible». No lleva nombres de cuentas ni datos personales."""
 
@@ -13,6 +13,7 @@ from openpyxl.utils import get_column_letter
 from modules.instruments.models import Instrument
 
 from .average_cost import average_cost_year
+from .dividend_tax import dividend_tax
 from .fiscal import CENT, MX, ZERO, FixRates, _dividends, sales_for_year
 from .models import CashEvent, LotDisposal, Transaction
 
@@ -73,12 +74,24 @@ DIVIDENDS = [
     ("Dividendo bruto MXN", "gross_mxn", MONEY, 14),
     ("Retención MXN", "withheld_mxn", MONEY, 14),
 ]
+MONTHS = [
+    ("Ejercicio", "year", INT, 10),
+    ("Mes de cobro", "month", "mm/yyyy", 12),
+    ("Emisoras", "names", None, 34),
+    ("Menos retención MXN", "net_mxn", MONEY, 16),
+    ("10 % adicional MXN", "tax_mxn", MONEY, 16),
+    ("Fecha límite", "due", DAY, 12),
+]
 SALES_NOTE = (
     "(A) Primeras entradas, primeras salidas (PEPS), con el FIX de la fecha de cada operación. (B) Costo promedio "
     "actualizado por INPC, con el tipo de cambio publicado en el DOF el día anterior."
 )
 LOTS_NOTE = "Qué compras se asignaron a cada venta con primeras entradas, primeras salidas (A)."
 DIVIDENDS_NOTE = "Dividendos y retenciones registrados en el libro, sumados por día y emisora."
+MONTHS_NOTE = (
+    "Dividendos extranjeros por mes de cobro, menos la retención del otro país, con el tipo de cambio publicado en el DOF "
+    "el día anterior. No dice si ya se pagó ni incluye recargos."
+)
 
 
 def _purchase_data(purchase) -> str:
@@ -172,7 +185,8 @@ def collect(user) -> dict:
             _mxn(row["gross"], row["fx"]),
             _mxn(row["withheld"], row["fx"]),
         )
-    return {"years": years, "sales": sales, "lots": lots, "dividends": paid}
+    months = [r | {"names": ", ".join(r["tickers"])} for r in dividend_tax(user)["rows"]]
+    return {"years": years, "sales": sales, "lots": lots, "dividends": paid, "months": months}
 
 
 def _put(ws, row, column, value, number_format=None, **font):
@@ -235,6 +249,11 @@ def _questions(data, today, funds) -> list[str]:
     if data["dividends"]:
         out.append(
             "¿Cómo se declaran los dividendos extranjeros y cómo se acredita la retención del otro país?"
+        )
+    if data["months"]:
+        out.append(
+            "¿Corresponde pagar el 10 % adicional del art. 142, fracción V, por cada mes de la hoja «10 % de dividendos»? "
+            "¿También por lo que repartieron los fondos?"
         )
     if data["years"][0] < today.year:
         out.append("¿Hace falta presentar o corregir algo de ejercicios anteriores?")
@@ -345,6 +364,10 @@ def _summary(ws, data, today, funds):
         totals("Retención", group, "withheld")
         totals("Dividendo bruto MXN", group, "gross_mxn")
         totals("Retención MXN", group, "withheld_mxn")
+    if data["months"]:
+        section("Dividendos extranjeros: 10 % adicional (art. 142, fracción V)")
+        totals("Menos retención MXN, tipo de cambio del día anterior", data["months"], "net_mxn")
+        totals("10 % adicional", data["months"], "tax_mxn", bold=True)
     row += 1
     section("Preguntas para el contador")
     for i, text in enumerate(_questions(data, today, funds), 1):
@@ -369,6 +392,8 @@ def build_accountant_xlsx(user, today) -> bytes | None:
     _table(wb, "Ventas", SALES, data["sales"], SALES_NOTE)
     _table(wb, "Compras de cada venta", LOTS, data["lots"], LOTS_NOTE)
     _table(wb, "Dividendos", DIVIDENDS, data["dividends"], DIVIDENDS_NOTE)
+    if data["months"]:
+        _table(wb, "10 % de dividendos", MONTHS, data["months"], MONTHS_NOTE)
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()

@@ -20,6 +20,7 @@ from modules.pricing.services import record_fx
 
 from .accountant_export import build_accountant_xlsx
 from .average_cost import average_cost_year
+from .dividend_tax import dividend_tax
 from .documented import covered_pdf_trades
 from .fiscal import CENT, FIX_MAX_GAP, FixRates, needed_fix_dates, sales_for_year, year_summary
 from .models import CashEvent, LotDisposal, StockSplit, TaxLot, Transaction
@@ -359,6 +360,17 @@ class AverageCostView(APIView):
         days, months = out["missing_fix"], out["missing_inpc"]
         reason = fetch_banxico(days, months)
         return Response({**self._result(request, year), "reason": reason})
+
+
+class DividendTaxView(APIView):
+    """10 % adicional de los dividendos extranjeros (referencia). El POST trae de Banxico el FIX que falte."""
+
+    def get(self, request):
+        return Response(dividend_tax(request.user))
+
+    def post(self, request):
+        reason = fetch_banxico(dividend_tax(request.user)["missing_fix"], [])
+        return Response(dividend_tax(request.user) | {"reason": reason})
 
 
 def _tax_account(request):

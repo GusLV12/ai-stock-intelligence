@@ -204,3 +204,30 @@ test("antes de cerrar el año: lo ganado, las pérdidas sin vender y lo que falt
   }
   expect(errors).toEqual([]);
 });
+
+test("el 10 % de los dividendos: por mes, fecha límite y lo que falta", async ({ page }) => {
+  const errors = watchErrors(page);
+  const row = (month, year, due, tax, tickers = ["AAA"]) => ({ month, year, due, tickers, net_mxn: tax && String(Number(tax) * 10), tax_mxn: tax });
+  const old = row("2025-12-01", 2025, "2026-01-17", "16.20");
+  const last = row("2026-12-01", 2026, "2027-01-17", "1234.50", ["AAA", "BBB", "CCC", "DDD", "EEE", "FND"]);
+  const base = { year: 2026, before_mxn: "16.20", funds: ["FND"] };
+  const missing = { ...base, rows: [old, { ...last, net_mxn: null, tax_mxn: null }], current_mxn: null, total_mxn: null, next: { ...last, tax_mxn: null }, missing_fix: ["2026-12-08"] };
+  const full = { ...base, reason: null, rows: [old, last], current_mxn: "1234.50", total_mxn: "1250.70", next: last, missing_fix: [] };
+  await page.route("**/api/v1/tax/dividends", (route) => route.fulfill({ json: route.request().method() === "POST" ? full : missing }));
+  await page.goto("/ventas");
+  const card = page.getByRole("region", { name: "El 10 % de tus dividendos" });
+  await expect(card.getByText("No evaluable", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "Traer tipos de cambio" }).click();
+  await expect(card.getByText("$1,234.50 MXN por diciembre de 2026")).toBeVisible();
+  await expect(card.getByText(/repartieron fondos \(FND\)/)).toBeVisible();
+  await expect(card.getByRole("button", { name: "Traer tipos de cambio" })).toHaveCount(0);
+  await card.getByText("Ver cada mes (2)").click();
+  await expect(card.getByRole("row").nth(1)).toContainText("diciembre de 2026");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await card.locator(".tablewrap").evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/diez${width}.png` });
+  }
+  expect(errors).toEqual([]);
+});

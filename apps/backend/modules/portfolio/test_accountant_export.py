@@ -93,7 +93,7 @@ def test_reune_los_ejercicios_con_las_cifras_de_la_pantalla(book):
     _, client = book
     save_rates()
     wb = load(client)
-    assert wb.sheetnames == ["Resumen", "Ventas", "Compras de cada venta", "Dividendos"]
+    assert wb.sheetnames == ["Resumen", "Ventas", "Compras de cada venta", "Dividendos", "10 % de dividendos"]
     first, second = table(wb["Ventas"])
     assert (first["Ejercicio"], first["Resultado"], first["Tipo"]) == (2025, 49, "Acción")  # 259 - 100 - 110
     assert first["Resultado MXN (A)"] == 259 * 19 - 100 * 20 - 110 * 21
@@ -108,7 +108,16 @@ def test_reune_los_ejercicios_con_las_cifras_de_la_pantalla(book):
     ]
     (paid,) = table(wb["Dividendos"])
     assert (paid["Dividendo bruto"], paid["Retención"], paid["Dividendo bruto MXN"]) == (10, 1, 190)
+    (month,) = table(wb["10 % de dividendos"])
+    assert (month["Emisoras"], month["Menos retención MXN"], month["10 % adicional MXN"]) == (
+        "AAA",
+        171,
+        17.1,
+    )
+    assert month["Fecha límite"] == datetime(2025, 7, 17)
     summary = sections(wb["Resumen"])
+    extra = "Dividendos extranjeros: 10 % adicional (art. 142, fracción V)"
+    assert summary[extra, "10 % adicional"][:2] == [17.1, 0]
     for year, column in ((2025, 0), (2026, 1)):
         screen = client.get(f"/api/v1/tax/years/{year}/summary").json()
         average = client.get(f"/api/v1/tax/years/{year}/average-cost").json()["totals"]
