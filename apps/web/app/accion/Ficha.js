@@ -38,6 +38,29 @@ function Financials({ rows }) {
   </section>;
 }
 
+const QUALITY = [["operating_margin", "Margen"], ["roic", "ROIC"], ["cash_conversion", "Efectivo"], ["dilution", "Acciones"]];
+
+/** Qué tan bueno es el negocio, por ejercicio. Sin ningún dato no ocupa espacio. */
+function Quality({ rows }) {
+  if (!rows?.some((r) => QUALITY.some(([key]) => r[key] != null))) return null;
+  const percent = (value, sign) => (value == null ? "—" : `${sign && Number(value) > 0 ? "+" : ""}${(Number(value) * 100).toFixed(1)}%`);
+  return <section className="card financials" aria-labelledby="sheet-quality">
+    <h2 id="sheet-quality">Calidad del negocio</h2>
+    <div className="tablewrap"><table>
+      <caption className="sr">Calidad del negocio por año</caption>
+      <thead><tr><th scope="col">Año</th>{QUALITY.map(([key, label]) => <th key={key} scope="col" className="num">{label}</th>)}</tr></thead>
+      <tbody>{rows.map((r) => <tr key={r.fiscal_year}><th scope="row">{r.fiscal_year}</th>
+        {QUALITY.map(([key]) => <td key={key} className="num">{percent(r[key], key === "dilution")}</td>)}</tr>)}</tbody>
+    </table></div>
+    <ul className="muted small">
+      <li><strong>Margen:</strong> lo que queda de cada venta después de operar.</li>
+      <li><strong>ROIC:</strong> lo que gana al año, después de un impuesto supuesto de 21 %, por lo invertido en el negocio.</li>
+      <li><strong>Efectivo:</strong> qué parte de la utilidad entró como dinero; muy por debajo de 100 % conviene revisarla.</li>
+      <li><strong>Acciones:</strong> cuánto cambió su número. Si sube, tu parte de la empresa baja; si baja, recompró.</li>
+    </ul>
+  </section>;
+}
+
 const STATUS = { OPEN: "Abierta", CONFIRMED: "Confirmada", INVALIDATED: "Invalidada", CLOSED: "Cerrada" };
 
 function PriceChart({ candles }) {
@@ -225,6 +248,7 @@ export default function Ficha({ ticker }) {
     </section>
 
     <Financials rows={d.financials} />
+    <Quality rows={d.financials} />
 
     <Comparables ticker={d.ticker} own={multiples} data={d.comparables} />
 

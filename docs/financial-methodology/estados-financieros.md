@@ -23,6 +23,20 @@ y al abrir Fair Value o el Screener. A Yahoo solo se envía el símbolo. Si una 
 * **Cierre del ejercicio** redondeado a fin de mes y **sin fecha de publicación**: una corrida del Screener «hasta una fecha»
   no usa estos datos, porque no se puede probar que ya eran públicos.
 
+## Calidad del negocio (`fundamentals/quality.py`)
+
+| Medida | Cálculo |
+|---|---|
+| Margen operativo | Utilidad de operación / ingresos |
+| ROIC | Utilidad de operación × (1 − 21 %) / promedio de (capital contable + deuda − efectivo) |
+| Efectivo sobre utilidad | Flujo operativo / utilidad neta, si fue positiva |
+| Dilución | Acciones / acciones del año anterior − 1, sin contar splits |
+
+* El 21 % es un supuesto fijo para todas (tasa federal de EE. UU.), no lo que pagó cada una. Una pérdida no recibe descuento.
+* El ROIC queda vacío si el capital invertido no llega al 10 % de los activos: con mucho efectivo o capital negativo saldría enorme sin
+  significar nada. No resta inversiones, solo efectivo, así que sale algo bajo en empresas con muchas inversiones.
+* En los bancos solo se muestra la dilución.
+
 ## Otra moneda
 
 Si la empresa no informa en dólares, el precio se convierte a su moneda con el último tipo de cambio guardado (de diez días

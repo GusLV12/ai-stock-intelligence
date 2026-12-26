@@ -89,7 +89,7 @@ test("la ficha muestra los resultados anuales de la empresa y caben en el celula
   await page.route("**/api/v1/research/sheet?*", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
-    const year = (fiscal_year, revenue, net_income) => ({ fiscal_year, period_end: `${fiscal_year}-12-31`, currency: "TWD", source: "YAHOO_UNOFFICIAL", revenue, net_income, free_cash_flow: null, net_debt: "-1548700000000" });
+    const year = (fiscal_year, revenue, net_income) => ({ fiscal_year, period_end: `${fiscal_year}-12-31`, currency: "TWD", source: "YAHOO_UNOFFICIAL", revenue, net_income, free_cash_flow: null, net_debt: "-1548700000000", operating_margin: "0.5082", roic: "0.449", cash_conversion: null, dilution: "0.0123" });
     data.financials = [year(2025, "3900000000000", "1697600000000"), year(2024, "2900000000000", "-5000000")];
     await route.fulfill({ response, json: data });
   });
@@ -99,7 +99,10 @@ test("la ficha muestra los resultados anuales de la empresa y caben en el celula
   await expect(section.getByRole("row", { name: /^2025/ })).toContainText("3,900.0");
   await expect(section).toContainText("Miles de millones de TWD");
   await expect(section).toContainText("Yahoo (no oficial)");
-  expect(await section.locator(".tablewrap").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  const quality = page.getByRole("region", { name: "Calidad del negocio" });
+  await expect(quality.getByRole("row", { name: /^2025/ })).toHaveText(/50\.8%44\.9%—\+1\.2%/);
+  for (const table of [section, quality]) expect(await table.locator(".tablewrap").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  if (process.env.VER) await quality.screenshot({ path: `${process.env.VER}/calidad320.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from .multiples import comparables, fx_to, price_of, shares_today
+from .quality import measures
 from .services import latest_years
 
 YEARS = 5
@@ -10,6 +11,8 @@ YEARS = 5
 
 def history(instrument) -> list[dict]:
     """Un renglón por ejercicio, del más reciente al más antiguo, en la moneda en que informa la empresa."""
+    years = latest_years(instrument)[: YEARS + 1]
+    bank = instrument.sector_kind == "bank"
     return [
         {
             "fiscal_year": y.fiscal_year,
@@ -20,9 +23,10 @@ def history(instrument) -> list[dict]:
             "net_income": y.net_income,
             "free_cash_flow": y.free_cash_flow,
             "net_debt": None if y.total_debt is None or y.cash is None else y.total_debt - y.cash,
+            **measures(y, before, bank),
         }
-        for y in latest_years(instrument)[:YEARS]
-    ]
+        for y, before in zip(years, [*years[1:], None], strict=False)
+    ][:YEARS]
 
 
 def _yearly_growth(years, value) -> dict | None:
