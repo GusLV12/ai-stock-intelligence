@@ -176,3 +176,31 @@ test("el balance de las ventas se calcula con el libro y no depende del ejercici
   await expect(page.getByRole("heading", { name: "Sin ventas en 2025" })).toBeVisible();
   await expect(card.getByRole("row", { name: /AAA/ }).first()).toBeVisible();
 });
+
+test("antes de cerrar el año: lo ganado, las pérdidas sin vender y lo que falta", async ({ page }) => {
+  const errors = watchErrors(page);
+  const row = (ticker, result, over) => ({ ticker, fund: false, value_mxn: "12345.67", updated_cost_mxn: "12345.67", result_mxn: result, estimated: false, price_at: "2026-12-24T21:00:00Z", reason: null, ...over });
+  const sold = { shares: 12, shares_mxn: "10000.00", funds: 3, funds_mxn: "2000.00", estimated: 0 };
+  const base = { year: 2026, today: "2026-12-25", sold, fx: { rate: "19.8440", provider: "YAHOO_UNOFFICIAL", observed_at: "2026-12-25T13:00:00Z" }, price_at: "2026-12-24T21:00:00Z", missing_fix: [] };
+  const missing = { ...base, rows: [row("AAA", "-12345.67"), row("BBB", null, { value_mxn: null, updated_cost_mxn: null, reason: "falta algún INPC" })], losing: { count: null, losses_mxn: null, after_mxn: null, estimated: ["AAA"] }, missing_inpc: ["2026-05-01"] };
+  const full = { ...base, reason: null, rows: [row("AAA", "-12345.67", { estimated: true }), row("BBB", "500.00"), row("ORO", "300.00", { fund: true })], losing: { count: 1, losses_mxn: "-12345.67", after_mxn: "-2345.67", estimated: ["AAA"] }, missing_inpc: [] };
+  await page.route("**/api/v1/tax/year-end", (route) => route.fulfill({ json: route.request().method() === "POST" ? full : missing }));
+  await page.goto("/ventas");
+  const card = page.getByRole("region", { name: "Antes de cerrar 2026" });
+  await expect(card.getByText("Falta un dato de alguna acción")).toBeVisible();
+  await expect(card.getByText(/Sin datos suficientes: BBB/)).toBeVisible();
+  await card.getByRole("button", { name: "Traer INPC y tipos de cambio" }).click();
+  await expect(card.getByText(/en 12 ventas de acciones; aparte, \+\$2,000\.00 en 3 ventas de fondos/)).toBeVisible();
+  await expect(card.getByText(/en 1 acción que hoy vale menos que su costo/)).toBeVisible();
+  await expect(card.getByText(/la pérdida que sobra puede restarse en los diez años siguientes/)).toBeVisible();
+  await expect(card.getByText(/AAA: el costo incluye compras estimadas/)).toBeVisible();
+  await card.getByText("Ver cada posición (3)").click();
+  await expect(card.getByRole("row", { name: /ORO/ })).toContainText("Fondo, aparte");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await card.locator(".tablewrap").evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/cierre${width}.png` });
+  }
+  expect(errors).toEqual([]);
+});

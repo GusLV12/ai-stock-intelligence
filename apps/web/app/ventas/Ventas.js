@@ -8,6 +8,7 @@ import { api, apiDownloadGet, ApiError, fmtAmount, fmtGain, fmtMoney, signClass 
 import CostoPromedio from "./CostoPromedio";
 import SalesImport from "./SalesImport";
 import SalesReview from "./SalesReview";
+import YearEnd from "./YearEnd";
 import Icon from "../lib/Icon";
 import Loading from "../lib/Loading";
 import Value from "../lib/Value";
@@ -162,6 +163,7 @@ export default function Ventas() {
     <section className="card sales-accountant" aria-labelledby="accountant-title"><div className="sales-section-head"><div><h2 id="accountant-title">Resumen para tu contador</h2>
       <p className="muted small">Un Excel con todos los ejercicios y todas las cuentas: ventas, compras de cada venta, dividendos y dudas por resolver. Incluye todas tus ventas; no lleva tu nombre ni el de tus cuentas.</p></div>
       <button type="button" className="ghost" onClick={downloadForAccountant} disabled={preparing}><Icon name="download" /> {preparing ? "Preparando…" : "Descargar resumen"}</button></div></section>
+    <YearEnd revision={revision} />
     <SalesReview revision={revision} />
     <div className="sales-filters"><label>Cuenta <select value={account} onChange={(e) => resetFilter(setAccount, e.target.value, account)}><option value="">Todas las cuentas</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
       <label>Ejercicio (hora de México) <select value={year} onChange={(e) => resetFilter(setYear, Number(e.target.value), year)}>{YEARS.map((y) => <option key={y}>{y}</option>)}</select></label></div>

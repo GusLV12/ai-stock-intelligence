@@ -71,6 +71,7 @@ from modules.portfolio.dashboard import DashboardView, HistoryView
 from modules.portfolio.dividends import DividendIncomeView
 from modules.portfolio.results import StockResultsView
 from modules.portfolio.sales_review import SalesReviewView
+from modules.portfolio.year_end import YearEndView
 from modules.pricing.api import FxRefreshView, FxView, HistoricalFixView, PriceRefreshView, PricesView
 from modules.quant.api import (
     ExperimentDetailView,
@@ -144,6 +145,7 @@ urlpatterns = [
         name="broker-costs-pesos",
     ),
     path("api/v1/tax/accountant.xlsx", AccountantXlsxView.as_view(), name="tax-accountant"),
+    path("api/v1/tax/year-end", YearEndView.as_view(), name="tax-year-end"),
     path("api/v1/tax/years/<int:year>/summary", TaxYearSummaryView.as_view(), name="tax-summary"),
     path("api/v1/tax/years/<int:year>/sales", TaxYearSalesView.as_view(), name="tax-sales"),
     path("api/v1/tax/years/<int:year>/export", TaxYearExportView.as_view(), name="tax-export"),

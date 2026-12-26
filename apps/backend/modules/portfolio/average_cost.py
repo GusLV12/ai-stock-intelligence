@@ -129,6 +129,32 @@ def _sale_row(tx, held, layers, data):
     return row
 
 
+def _replay(events, data, year=None):
+    """Recorre los movimientos de una emisora: (ventas de ese año, títulos que quedan, compras vivas)."""
+    rows, held, layers = [], {}, []
+    for at, order, _, e in events:
+        total = sum(held.values(), ZERO)
+        if order == 0:
+            held[e.account_id] = held.get(e.account_id, ZERO) * e.ratio
+        elif order == 1:
+            day = at.astimezone(MX).date()
+            rate = data.rate(e.currency, day)
+            cost = None if rate is None else (e.quantity * e.price_per_unit + e.fees) * rate
+            layers.append([cost, day, e.origin in ESTIMATED])
+            held[e.account_id] = held.get(e.account_id, ZERO) + e.quantity
+        else:
+            if at.astimezone(MX).year == year:
+                rows.append(_sale_row(e, total, layers, data))
+            left = total - e.quantity
+            held[e.account_id] = held.get(e.account_id, ZERO) - e.quantity
+            if left <= 0:
+                layers = []  # posición cerrada: la siguiente compra empieza un promedio nuevo
+            else:
+                for layer in layers:
+                    layer[0] = None if layer[0] is None else layer[0] * left / total
+    return rows, sum(held.values(), ZERO), layers
+
+
 def average_cost_year(user, year: int, account_id=None) -> dict:
     """Ventas del ejercicio con costo promedio actualizado. El filtro de cuenta elige qué ventas se muestran, pero el
     promedio siempre incluye las compras de todas las cuentas."""
@@ -145,27 +171,7 @@ def average_cost_year(user, year: int, account_id=None) -> dict:
         )
         if last_sale is None:
             continue
-        held, layers = {}, []
-        for at, order, _, e in events[: last_sale + 1]:
-            total = sum(held.values(), ZERO)
-            if order == 0:
-                held[e.account_id] = held.get(e.account_id, ZERO) * e.ratio
-            elif order == 1:
-                day = at.astimezone(MX).date()
-                rate = data.rate(e.currency, day)
-                cost = None if rate is None else (e.quantity * e.price_per_unit + e.fees) * rate
-                layers.append([cost, day, e.origin in ESTIMATED])
-                held[e.account_id] = held.get(e.account_id, ZERO) + e.quantity
-            else:
-                if at.astimezone(MX).year == year:
-                    rows.append(_sale_row(e, total, layers, data))
-                left = total - e.quantity
-                held[e.account_id] = held.get(e.account_id, ZERO) - e.quantity
-                if left <= 0:
-                    layers = []  # posición cerrada: la siguiente compra empieza un promedio nuevo
-                else:
-                    for layer in layers:
-                        layer[0] = None if layer[0] is None else layer[0] * left / total
+        rows += _replay(events[: last_sale + 1], data, year)[0]
     if account_id is not None:
         rows = [r for r in rows if r["account_id"] == account_id]
     rows.sort(key=lambda r: (r["executed_at"], r["id"]))
