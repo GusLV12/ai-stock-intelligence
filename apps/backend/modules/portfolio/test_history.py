@@ -1,6 +1,6 @@
 """Evolución del valor: datos ficticios."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
 import pytest
@@ -281,3 +281,15 @@ def test_avisa_de_las_operaciones_que_no_puede_contar(world):
     doc = value_history(user)["documented"]
     assert (doc["end_value"], doc["from_pdf"]) == ("80.00", None)
     assert doc["not_counted"] == {"count": 2, "tickers": "AAA, BBB"}
+
+
+def test_un_empate_a_la_centesima_no_cuenta_como_superar_al_indice():
+    from .monthly import month_by_month
+
+    steps = [(date(2026, 1, 30), D("1.0500001"), D(5)), (date(2026, 2, 27), D("1.00000001"), D(0))]
+    found = month_by_month(steps, [D(100), D(105), D(104)])
+    assert found["years"][0]["months"][0] == {
+        "month": "2026-01", "gain": "5.00", "twr_pct": "5.00", "index_pct": "5.00",
+    }  # fmt: skip
+    # Enero empata; febrero no gana ni pierde, pero el índice bajó.
+    assert (found["positive"], found["beat_index"], found["compared"]) == (1, 1, 2)

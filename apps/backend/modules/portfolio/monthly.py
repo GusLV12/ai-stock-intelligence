@@ -18,11 +18,12 @@ def _chain(factors) -> Decimal | None:
     return out if known else None
 
 
-def _public(row: dict) -> dict:
-    def pct(factor):
-        return None if factor is None else f"{(factor - 1) * 100:.2f}"
+def _pct(factor) -> str | None:
+    return None if factor is None else f"{(factor - 1) * 100:.2f}"
 
-    return {"gain": f"{row['gain']:.2f}", "twr_pct": pct(row["growth"]), "index_pct": pct(row["index"])}
+
+def _public(row: dict) -> dict:
+    return {"gain": f"{row['gain']:.2f}", "twr_pct": _pct(row["growth"]), "index_pct": _pct(row["index"])}
 
 
 def month_by_month(steps: list[tuple], prices: list | None) -> dict | None:
@@ -58,9 +59,10 @@ def month_by_month(steps: list[tuple], prices: list | None) -> dict | None:
     return {
         "years": years,
         "count": len(held),
-        "positive": sum(m["growth"] > 1 for m in held),
+        # Con las cifras que se muestran: un empate a la centésima no es ganarle al índice.
+        "positive": sum(Decimal(_pct(m["growth"])) > 0 for m in held),
         "compared": len(compared),
-        "beat_index": sum(m["growth"] > m["index"] for m in compared),
+        "beat_index": sum(Decimal(_pct(m["growth"])) > Decimal(_pct(m["index"])) for m in compared),
         "best": {"month": ranked[-1]["month"]} | _public(ranked[-1]) if ranked else None,
         "worst": {"month": ranked[0]["month"]} | _public(ranked[0]) if ranked else None,
     }
