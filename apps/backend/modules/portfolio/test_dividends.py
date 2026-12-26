@@ -14,6 +14,7 @@ from modules.portfolio.models import CashEvent
 from modules.portfolio.services import record_buy
 from modules.pricing.history_models import DailyClose
 from modules.pricing.models import MarketPrice
+from modules.technical.models import TechnicalClose
 
 END = date(2026, 12, 18)
 
@@ -24,19 +25,19 @@ def stock(ticker="AAA"):
     return ins
 
 
-def series(ins, payments, *, close=100, days=380, provider="T"):
+def series(ins, payments, *, close=100, days=380, provider="T", model=DailyClose, end=END):
     """Cierre fijo; el ajustado baja hacia atrás el importe de cada pago {día ex: dividendo}, como lo da el proveedor."""
     factor, rows = D(1), []
     for back in range(days):
-        day = END - timedelta(days=back)
+        day = end - timedelta(days=back)
         rows.append(
-            DailyClose(
+            model(
                 instrument=ins, date=day, close=D(close), adj_close=(close * factor).quantize(D("1e-10")),
                 currency="USD", provider=provider,
             )
         )  # fmt: skip
         factor *= 1 - D(payments.get(day, 0)) / close
-    DailyClose.objects.bulk_create(rows)
+    model.objects.bulk_create(rows)
 
 
 @pytest.fixture
@@ -150,3 +151,21 @@ def test_el_calendario_repite_las_fechas_con_el_ultimo_importe_y_no_muestra_lo_q
     assert months[0]["payments"] == [{"ticker": "AAA", "around": date(2027, 1, 4), "income": "15.00"}]
     # Con cierres viejos, lo que ya habría pasado no se anuncia como próximo.
     assert [m["month"] for m in dividend_income(user, today=date(2027, 6, 1))["calendar"]] == ["2027-06"]
+
+
+def test_usa_la_serie_mas_reciente_sin_mezclarlas(db):
+    ins, last = stock(), END + timedelta(days=6)
+    series(ins, {END - timedelta(days=100): 1})
+    # La de Técnico llega más lejos y trae un pago nuevo.
+    series(ins, {END - timedelta(days=100): 1, last: 2}, model=TechnicalClose, end=last)
+    found = trailing_dividends(ins.pk)
+    assert (found["as_of"], found["payments"]) == (last, 2)
+    assert found["per_share"].quantize(D("0.01")) == D("3.00")
+
+
+def test_una_serie_reciente_pero_corta_no_quita_la_completa(db):
+    ins = stock()
+    series(ins, {END - timedelta(days=100): 1})
+    series(ins, {}, model=TechnicalClose, end=END + timedelta(days=6), days=30)
+    found = trailing_dividends(ins.pk)
+    assert found["reason"] is None and found["as_of"] == END

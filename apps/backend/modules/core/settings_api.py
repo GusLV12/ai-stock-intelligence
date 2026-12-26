@@ -43,7 +43,7 @@ def configuration() -> list[dict]:
         ("Precios: Twelve Data", _set("TWELVE_DATA_API_KEY"), "TWELVE_DATA_API_KEY", "Respaldo de Yahoo en la app; en los comandos va primero."),
         ("Precios: Yahoo (no oficial)", preferences.yahoo_enabled(), "YAHOO_FALLBACK", "Precios del momento, historial, intradía y buscador."),
         ("Tipo de cambio e INPC: Banxico", _set("BANXICO_TOKEN"), "BANXICO_TOKEN", "FIX diario e INPC mensual."),
-        ("Actualización automática de precios", preferences.auto_refresh(), "MARKET_AUTO_REFRESH", "Se aplica al abrir el portafolio."),
+        ("Actualización automática de precios y cierres", preferences.auto_refresh(), "MARKET_AUTO_REFRESH", "Se aplica al abrir el portafolio."),
         ("Informes financieros: SEC", _set("SEC_CONTACT"), "SEC_CONTACT", "La SEC exige un contacto en cada consulta."),
         ("Asistente local: Ollama", model_ok, "OLLAMA_MODEL", model_detail),
         ("Respaldos cifrados", _set("BACKUP_KEY"), "BACKUP_KEY", "También puede definirse solo al correr el respaldo."),

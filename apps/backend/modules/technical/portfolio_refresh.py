@@ -1,6 +1,7 @@
 """Actualiza velas técnicas de cartera sin escribir en las series de Quant Lab."""
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -9,6 +10,7 @@ from modules.core.preferences import yahoo_enabled
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.intelligence.holdings import load_holdings
 from modules.portfolio.benchmark import FUNDS
+from modules.portfolio.models import Transaction
 from modules.pricing.history import refresh_history
 from modules.pricing.history_models import DailyClose
 from modules.pricing.providers import ProviderError, ProviderRateLimit, YahooProvider
@@ -17,6 +19,7 @@ from .models import MarketIdentity, PortfolioHistoryRun, TechnicalClose
 from .search_api import _normal_market
 
 US_MARKETS = {"NMS", "NGM", "NCM", "NYQ", "PCX", "ASE", "BTS"}
+NY, READY = ZoneInfo("America/New_York"), time(18)  # a esa hora el cierre del día ya está publicado
 
 
 class RefreshCancelled(Exception):
@@ -37,6 +40,16 @@ def create_run(user, source="manual", schedule_date=None):
         return PortfolioHistoryRun.objects.filter(user=user, status="running").first(), False
 
 
+def is_due(user, now=None) -> bool:
+    """Si falta una actualización posterior a la última sesión. No conoce los asuetos: ese día solo se descarga de más."""
+    now = (now or timezone.now()).astimezone(NY)
+    day = now.date() if now.time() >= READY else now.date() - timedelta(days=1)
+    while day.weekday() > 4:
+        day -= timedelta(days=1)
+    done = PortfolioHistoryRun.objects.filter(user=user, started_at__gte=datetime.combine(day, READY, NY))
+    return not done.exclude(status__in=("failed", "interrupted")).exists()
+
+
 def _portfolio(user):
     ids = {
         holding.instrument_id
@@ -46,6 +59,14 @@ def _portfolio(user):
     if ids:  # y el fondo con el que se compara tu evolución, aunque no lo tengas
         funds = InstrumentIdentifier.objects.filter(kind="TICKER", value=FUNDS[0], instrument__currency="USD")
         ids |= set(funds.values_list("instrument_id", flat=True)[:1])
+    # y lo que ya vendiste: «Cómo te ha ido al vender» lo compara con su cierre de hoy
+    ids |= set(
+        Transaction.objects.filter(
+            account__owner=user,
+            operation=Transaction.Operation.SELL,
+            status=Transaction.Status.CONFIRMED,
+        ).values_list("instrument_id", flat=True)
+    )
     return list(
         Instrument.objects.filter(id__in=ids, asset_class__in=["STOCK", "ETF", "ADR"])
         .order_by("id")

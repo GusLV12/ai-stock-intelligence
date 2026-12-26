@@ -58,6 +58,7 @@ Comandos de gestión útiles: `refresh_market_data`, `refresh_price_history --ra
 - Cierres: `close` nunca se modifica; `adj_close` se actualiza hacia atrás en cada descarga.
 - Splits: las velas anteriores a un split se ajustan al leer (`technical/split_view.py`); usa `_bars_for`/`_bulk_bars_for`, no los cierres directos, para gráficas e indicadores. Alertas, paper, dibujos, valuaciones y tesis usan `split_events`/`split_ratio`, y las líneas del reporte de GBM pasan por `portfolio/report_lines.py`; lo guardado nunca se modifica.
 - Quant: features solo con datos ≤ t; etiqueta con retraso; partición temporal con purga; un candidato se elige solo por validación; el resultado final y `dataset_hash`/`result_hash` son inmutables y reproducibles (`verify`).
+- Cierres: al abrir Portafolio se inicia, si falta la última sesión, el trabajo de Técnico (`technical/portfolio_refresh.py`: lo que tienes y lo que vendiste). Solo escribe `TechnicalClose`; `DailyClose` es la serie de Quant Lab y cambia solo con sus comandos.
 - Ajustes no secretos (Yahoo, actualización automática, modelo de Ollama): se leen con `core/preferences.py`, no con `os.getenv`; lo guardado en pantalla manda sobre `.env`. Con Yahoo apagado no se consulta en ninguna parte.
 - Paper: estado reconstruido por `replay` desde órdenes ejecutadas; órdenes y diario inmutables; solo largos.
 - MCP: solo lectura; scopes = intersección token/credencial; cuentas siempre las de la credencial.

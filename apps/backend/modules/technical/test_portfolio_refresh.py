@@ -8,11 +8,11 @@ from rest_framework.test import APIClient
 from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.models import TaxLot
-from modules.portfolio.services import record_buy
+from modules.portfolio.services import record_buy, record_sell
 from modules.pricing.history_models import DailyClose
 from modules.pricing.providers import YahooProvider
 from modules.technical.models import PortfolioHistoryRun, TechnicalClose
-from modules.technical.portfolio_refresh import create_run, execute_run
+from modules.technical.portfolio_refresh import _portfolio, create_run, execute_run, is_due
 
 
 @pytest.mark.django_db
@@ -313,3 +313,86 @@ def test_interrupcion_durante_descarga_no_guarda_velas():
     execute_run(run.pk, provider=Provider())
     run.refresh_from_db()
     assert run.status == "interrupted" and not TechnicalClose.objects.exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("now", "due"),
+    [
+        (
+            datetime(2026, 12, 11, 22, 59, tzinfo=UTC),
+            False,
+        ),  # viernes 17:59 en Nueva York: falta el cierre de hoy
+        (datetime(2026, 12, 11, 23, 0, tzinfo=UTC), True),
+        (datetime(2026, 12, 14, 15, 0, tzinfo=UTC), True),  # lunes: la última sesión es la del viernes
+    ],
+)
+def test_falta_actualizar_solo_tras_una_sesion_nueva(now, due):
+    user = get_user_model().objects.create_user("uno")
+    assert is_due(user, now)  # nunca se ha descargado
+    run, _ = create_run(user)
+    # Jueves a las 18:30 de Nueva York
+    PortfolioHistoryRun.objects.filter(pk=run.pk).update(
+        status="completed", started_at=datetime(2026, 12, 10, 23, 30, tzinfo=UTC)
+    )
+    assert is_due(user, now) is due
+
+
+@pytest.mark.django_db
+def test_el_fin_de_semana_no_repite_la_descarga_del_viernes_salvo_que_fallara():
+    user = get_user_model().objects.create_user("uno")
+    run, _ = create_run(user)
+    row = PortfolioHistoryRun.objects.filter(pk=run.pk)
+    row.update(status="partial", started_at=datetime(2026, 12, 11, 23, 30, tzinfo=UTC))
+    sunday = datetime(2026, 12, 13, 23, 30, tzinfo=UTC)
+    assert not is_due(user, sunday)
+    row.update(status="failed")
+    assert is_due(user, sunday)
+
+
+@pytest.mark.django_db
+def test_al_abrir_se_inicia_una_vez_y_respeta_los_interruptores(monkeypatch):
+    from django.core.cache import cache
+
+    cache.clear()
+    calls = []
+    monkeypatch.setattr(
+        "modules.technical.refresh_api.subprocess.Popen", lambda *args, **kwargs: calls.append(args)
+    )
+    user = get_user_model().objects.create_user("dueno")
+    client = APIClient()
+    client.force_authenticate(user)
+
+    def open_app():
+        return client.post("/api/v1/technical/portfolio-history-refresh", {"auto": True}, format="json")
+
+    for name in ("MARKET_AUTO_REFRESH", "YAHOO_FALLBACK"):
+        monkeypatch.setenv(name, "0")
+        assert open_app().json() == {"started": False}
+        monkeypatch.setenv(name, "1")
+    assert not calls and not PortfolioHistoryRun.objects.exists()
+    first = open_app()
+    assert first.status_code == 202 and first.json()["source"] == "auto"
+    assert open_app().json() == {"started": False} and len(calls) == 1
+    PortfolioHistoryRun.objects.update(status="failed")  # recién falló: no se insiste enseguida
+    assert open_app().json() == {"started": False} and len(calls) == 1
+    cache.clear()
+
+
+@pytest.mark.django_db
+def test_incluye_lo_que_ya_vendiste_pero_no_lo_de_otra_persona():
+    user = get_user_model().objects.create_user("uno")
+    other = get_user_model().objects.create_user("otro")
+    for owner, ticker in ((user, "VEND"), (other, "AJENA")):
+        acc = InvestmentAccount.objects.create(owner=owner, name="GBM", broker="GBM_USA")
+        ins = Instrument.objects.create(name=ticker, market="USA (GBM)", currency="USD", asset_class="STOCK")
+        InstrumentIdentifier.objects.create(instrument=ins, kind="TICKER", value=ticker)
+        for record, day in ((record_buy, 5), (record_sell, 6)):
+            record(
+                account=acc,
+                instrument=ins,
+                quantity=Decimal(1),
+                price=Decimal(10),
+                executed_at=datetime(2026, 1, day, tzinfo=UTC),
+            )
+    assert [ins.name for ins in _portfolio(user)] == ["VEND"]

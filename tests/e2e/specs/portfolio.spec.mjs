@@ -433,3 +433,12 @@ test("el portafolio dice cuánto cambió en el día y no da un total a medias", 
   await expect(summary.getByText("Falta un cierre comparable de AAA, BBB, CCC y 1 más.")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("al abrir Portafolio se piden los cierres que falten, una vez y sin frenar la pantalla", async ({ page }) => {
+  const asked = [];
+  await page.route("**/api/v1/technical/portfolio-history-refresh", (route) => { asked.push(route.request().postDataJSON()); return route.fulfill({ status: 500, json: { detail: "caído" } }); });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Posiciones", exact: true })).toBeVisible();
+  await expect.poll(() => asked).toEqual([{ auto: true }]);
+  await expect(page.getByText("caído")).toHaveCount(0);
+});

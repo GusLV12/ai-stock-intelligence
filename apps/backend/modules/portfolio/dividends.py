@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modules.pricing.history_models import DailyClose
+from modules.technical.models import TechnicalClose
 
 from .dashboard import build_dashboard, report_dashboard
 from .fiscal import MX
@@ -33,19 +34,26 @@ def _q(value, step="0.01"):
 
 
 def _series(instrument_id) -> list:
-    """[(día, cierre, cierre ajustado)] del último año, del proveedor con más cierres ajustados."""
-    rows = DailyClose.objects.filter(instrument_id=instrument_id)
-    last = rows.order_by("-date").values_list("date", flat=True).first()
-    if last is None:
-        return []
-    by_provider = defaultdict(list)
-    for provider, day, close, adjusted in (
-        rows.filter(date__gte=last - YEAR - MARGIN)
-        .order_by("date")
-        .values_list("provider", "date", "close", "adj_close")
-    ):
-        by_provider[provider].append((day, close, adjusted))
-    return max(by_provider.values(), key=lambda serie: sum(r[2] is not None for r in serie))
+    """[(día, cierre, cierre ajustado)] del último año, de una sola tabla y proveedor: cada descarga ajusta su propia
+    serie. Entre las que cubren el año completo gana la más reciente."""
+    found = defaultdict(list)
+    for model in (DailyClose, TechnicalClose):
+        rows = model.objects.filter(instrument_id=instrument_id)
+        last = rows.order_by("-date").values_list("date", flat=True).first()
+        if last is None:
+            continue
+        for provider, day, close, adjusted in (
+            rows.filter(date__gte=last - YEAR - MARGIN)
+            .order_by("date")
+            .values_list("provider", "date", "close", "adj_close")
+        ):
+            found[model, provider].append((day, close, adjusted))
+
+    def quality(serie):
+        full = serie[0][0] <= serie[-1][0] - YEAR and all(r[2] for r in serie)
+        return full, serie[-1][0], sum(r[2] is not None for r in serie)
+
+    return max(found.values(), key=quality, default=[])
 
 
 def trailing_dividends(instrument_id) -> dict:

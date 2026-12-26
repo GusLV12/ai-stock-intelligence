@@ -31,7 +31,7 @@ function Preferences({ data, onChange }) {
     <form className="form" onSubmit={submit} aria-label="Cambiar proveedores y modelo" key={JSON.stringify(data)}>
       <fieldset><legend>Precios</legend>
         <label className="check"><input type="checkbox" name="yahoo" defaultChecked={data.yahoo} /> Usar Yahoo (no oficial)</label>
-        <label className="check"><input type="checkbox" name="auto_refresh" defaultChecked={data.auto_refresh} /> Actualizar precios al abrir el portafolio</label>
+        <label className="check"><input type="checkbox" name="auto_refresh" defaultChecked={data.auto_refresh} /> Actualizar precios y cierres al abrir el portafolio</label>
         <p className="muted small">Sin Yahoo no hay historial nuevo ni velas intradía, y el buscador solo usa Twelve Data.</p></fieldset>
       <fieldset><legend>Asistente</legend>
         <label className="field"><span>Modelo de Ollama</span><input name="ollama_model" defaultValue={data.ollama_model} maxLength={100} required />

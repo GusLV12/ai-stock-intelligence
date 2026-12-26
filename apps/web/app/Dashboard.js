@@ -349,6 +349,11 @@ export default function Dashboard() {
     };
   }, [ready, source]);
 
+  // Los cierres diarios se descargan aparte, en segundo plano y solo si falta la última sesión.
+  useEffect(() => {
+    if (ready) api("/api/v1/technical/portfolio-history-refresh", { method: "POST", body: { auto: true } }).catch(() => {});
+  }, [ready]);
+
   if (state.status === "loading") return <Loading />;
   if (state.status === "error")
     return (
