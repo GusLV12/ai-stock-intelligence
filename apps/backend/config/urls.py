@@ -42,6 +42,7 @@ from modules.imports.backup_api import BackupView
 from modules.imports.statement_cash_api import StatementCashView
 from modules.instruments.api import InstrumentViewSet
 from modules.intelligence.api import ExposureView, PoliciesView
+from modules.intelligence.attention import AttentionView
 from modules.intelligence.fund_api import FundCompositionView
 from modules.intelligence.goal_api import GoalView
 from modules.intelligence.rebalance_api import RebalancePreviewView
@@ -134,6 +135,7 @@ urlpatterns = [
     path("api/v1/portfolio/positions", PositionsView.as_view(), name="positions"),
     path("api/v1/portfolio/dashboard", DashboardView.as_view(), name="dashboard"),
     path("api/v1/portfolio/dividends", DividendIncomeView.as_view(), name="portfolio-dividends"),
+    path("api/v1/portfolio/attention", AttentionView.as_view(), name="portfolio-attention"),
     path("api/v1/portfolio/results", StockResultsView.as_view(), name="portfolio-results"),
     path("api/v1/portfolio/history", HistoryView.as_view(), name="portfolio-history"),
     path("api/v1/portfolio/summary", SummaryView.as_view(), name="summary"),

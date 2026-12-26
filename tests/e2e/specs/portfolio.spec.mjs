@@ -443,3 +443,38 @@ test("al abrir Portafolio se piden los cierres que falten, después de los preci
   await expect.poll(() => asked).toEqual(["precios", { auto: true }]);
   await expect(page.getByText("caído")).toHaveCount(0);
 });
+
+test("«Qué revisar hoy» junta los avisos, lleva a cada pantalla y no aparece si no hay ninguno", async ({ page }) => {
+  let reply = { json: { move_pct: "5", items: [
+    { kind: "alert", id: 1, title: "AAA en 101", text: "Está sobre tu alerta de 90. Precio de hace 2 h (YAHOO_UNOFFICIAL).", triggered_at: null },
+    { kind: "policy", type: "industry", subject: "Semiconductores", weight_pct: "35.4", limit_pct: "30" },
+    { kind: "policy", type: "min_cash", subject: "CASH", weight_pct: "0", limit_pct: "5" },
+    { kind: "move", ticker: "BBB", pct: "-7.25", change: "-70.5", currency: "USD", date: "2026-06-10" },
+    { kind: "difference", account: 1, as_of: "2026-06-09T18:00:00Z", rows: ["AAA", "BBB", "CCC", "DDD"].map((ticker, i) => ({ ticker, quantity_diff: i ? "-1.5" : "0.25" })) },
+    { kind: "dividend_tax", month: "2026-05-01", due: "2026-06-17", tax_mxn: null },
+    { kind: "year_end", year: 2026, gained_mxn: "500", losses_mxn: "-300", count: 1 },
+  ] } };
+  await page.route("**/api/v1/portfolio/attention", (route) => route.fulfill(reply));
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "Qué revisar hoy" });
+  await expect(section.getByRole("listitem")).toHaveCount(7);
+  for (const text of [
+    "AAA en 101", "Semiconductores: arriba de tu máximo", "Es el 35.4 % de tu portafolio; tu límite es 30 %.", "Efectivo por debajo de tu mínimo",
+    "En su sesión del 10 jun 2026: −$70.50 USD en lo que tienes.", "AAA (0.25 más en el reporte), BBB (1.5 menos en el reporte), CCC (1.5 menos en el reporte) y 1 más",
+    "Por lo cobrado en mayo de 2026: falta un tipo de cambio para calcularlo.", "$300.00 MXN de pérdidas sin vender en 1 emisora.",
+  ]) await expect(section.getByText(text)).toBeVisible();
+  await expect(section.getByText(/^BBB bajó 7\.\d %$/)).toBeVisible();
+  await expect(section.getByRole("link", { name: "Ver BBB" })).toHaveAttribute("href", "/accion/BBB");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `página a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await section.screenshot({ path: `${process.env.VER}/avisos${width}.png` });
+  }
+  reply = { json: { move_pct: "5", items: [] } };
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Posiciones", exact: true })).toBeVisible();
+  await expect(section).toHaveCount(0);
+  reply = { status: 500, json: { detail: "caído" } };
+  await page.reload();
+  await expect(page.getByText("No se pudo comprobar si hay algo que revisar hoy.")).toBeVisible();
+});

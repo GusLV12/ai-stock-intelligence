@@ -89,15 +89,20 @@ class PoliciesView(APIView):
         )
 
 
+def policy_exposure(user):
+    """(posiciones cargadas, política vigente, exposición con los límites superados, ¿falta el efectivo?)."""
+    loaded, policy = load_holdings(user), active_policy(user)
+    cash_missing = any(not source["available"] for source in loaded["provenance"]["cash_reports"])
+    policy_data = _policy_dict(policy) if policy else None
+    if cash_missing and policy_data:
+        policy_data["min_cash_pct"] = None
+    result = exposure.analyze(loaded["holdings"], policy_data, latest_compositions(user))
+    return loaded, policy, result, cash_missing
+
+
 class ExposureView(APIView):
     def get(self, request):
-        loaded = load_holdings(request.user)
-        policy = active_policy(request.user)
-        cash_missing = any(not source["available"] for source in loaded["provenance"]["cash_reports"])
-        policy_data = _policy_dict(policy) if policy else None
-        if cash_missing and policy_data:
-            policy_data["min_cash_pct"] = None
-        result = exposure.analyze(loaded["holdings"], policy_data, latest_compositions(request.user))
+        loaded, policy, result, cash_missing = policy_exposure(request.user)
         from_report = any(h.position_source == "GBM_REPORT" for h in loaded["holdings"])
         if result["evaluable"] and from_report:
             result["reconciliation"].update(

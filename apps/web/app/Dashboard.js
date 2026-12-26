@@ -8,6 +8,7 @@ import { MotionPanel } from "./lib/Motion";
 import Icon from "./lib/Icon";
 import Live from "./lib/Live";
 import Value from "./lib/Value";
+import Attention from "./Attention";
 import BackupNotice from "./BackupNotice";
 import GbmImport from "./GbmImport";
 import PositionsTable from "./PositionsTable";
@@ -408,6 +409,7 @@ export default function Dashboard() {
 
       {notice && <p role="alert" className="notice warn">{notice}</p>}
       <BackupNotice />
+      {view === "posiciones" && t && <Attention version={data} />}
 
       {view === "gbm" ? <GbmImport onImported={reloadDashboard} /> : (
         <MotionPanel className="portfolio-overview" aria-busy={switching}>
