@@ -3,6 +3,7 @@
 Solo lee cierres guardados; se descargan con los de tu cartera (`technical/portfolio_refresh.py`). La lista se escribe
 desde aquí por símbolo o con la estrella del buscador de Técnico."""
 
+from collections import defaultdict
 from decimal import Decimal
 
 from django.utils import timezone
@@ -11,8 +12,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modules.portfolio.day_change import MAX_GAP
+from modules.technical.alerts import current_threshold
 from modules.technical.api import _bulk_bars_for, _find_instrument
-from modules.technical.models import WatchlistEntry
+from modules.technical.models import PriceAlert, WatchlistEntry
 from modules.technical.portfolio_refresh import follow
 
 from .holdings import load_holdings
@@ -51,6 +53,11 @@ def watched(user, today=None) -> dict:
     since = min((e.created_at.astimezone(NY).date() for e, _ in entries), default=today)
     first = min(since, today - YEAR) - 2 * GAP
     bars = _bulk_bars_for([e.instrument_id for e, _ in entries], 10_000, since=first, closes_only=True)
+    alerts = defaultdict(list)
+    for alert in PriceAlert.objects.filter(
+        user=user, active=True, threshold__isnull=False, instrument__in=[e.instrument for e, _ in entries]
+    ):
+        alerts[alert.instrument_id].append(current_threshold(alert)[0].quantize(PLACES))
     rows = []
     for entry, ticker in entries:
         ins, followed_on = entry.instrument, entry.created_at.astimezone(NY).date()
@@ -66,6 +73,7 @@ def watched(user, today=None) -> dict:
             "followed_on": followed_on,
             "price": None,
             "provider": provider,
+            "alerts": sorted(alerts[ins.id]),
         }
         if closes:
             day, last = closes[-1]

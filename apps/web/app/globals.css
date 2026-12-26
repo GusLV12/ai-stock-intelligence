@@ -685,6 +685,14 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .quant-checks summary, .quant-guide-more summary { color: var(--accent-fg); cursor: pointer; font-weight: 600; }
 .quant-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; font-size: var(--fs-xs); }
 .quant-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.price-alerts { display: grid; gap: 12px; }
+.price-alerts > * { min-width: 0; }
+.price-alerts :is(h2, p) { margin: 0; }
+.price-alerts form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.price-alerts form input { width: 120px; min-width: 0; }
+.price-alerts form > p { flex-basis: 100%; }
+.price-alert-list { margin: 0; padding: 0; list-style: none; }
+.price-alert-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 6px; border-top: 1px solid var(--line); }
 .compare { display: grid; gap: 14px; }
 .compare > * { min-width: 0; }
 .compare :is(h2, p) { margin: 0; }
@@ -696,7 +704,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .compare thead th { white-space: normal; vertical-align: bottom; }
 @media (max-width: 640px) {
   .compare-key { display: block; margin: 0 0 4px; }
-  .compare .data-table table tr > :last-child { padding-inline: 0; }
+  :is(.compare, .watchlist) .data-table table tr > :last-child { padding-inline: 0; }
 }
 .compare-missing { margin: 0; list-style: none; }
 .compare-missing li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

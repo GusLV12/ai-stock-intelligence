@@ -8,9 +8,10 @@ from rest_framework.views import APIView
 from modules.instruments.models import InstrumentIdentifier
 from modules.valuations.fair_value import plain
 
-from .alerts import MAX_ACTIVE_PER_USER, SIGNAL_IDS, current_threshold, evaluate
+from .alerts import MAX_ACTIVE_PER_USER, SIGNAL_IDS, _check, current_threshold, evaluate
 from .api import _find_instrument
 from .models import PriceAlert
+from .portfolio_refresh import catch_up
 
 
 def _data(a: PriceAlert) -> dict:
@@ -23,7 +24,7 @@ def _data(a: PriceAlert) -> dict:
         a.instrument.name,
     )
     now = current_threshold(a)[0] if a.active and a.threshold is not None else a.threshold
-    return {"id": a.id, "current_threshold": now, "ticker": ticker, "currency": a.instrument.currency, "kind": a.kind, "threshold": a.threshold, "signal_id": a.signal_id, "note": a.note,
+    return {"id": a.id, "instrument_id": a.instrument_id, "current_threshold": now, "ticker": ticker, "currency": a.instrument.currency, "kind": a.kind, "threshold": a.threshold, "signal_id": a.signal_id, "note": a.note,
             "active": a.active, "created_at": a.created_at, "triggered_at": a.triggered_at, "triggered_detail": a.triggered_detail}  # fmt: skip
 
 
@@ -74,7 +75,9 @@ class AlertsView(APIView):
             signal_id=signal_id,
             note=note,
         )
-        return Response(plain(_data(a)), status=status.HTTP_201_CREATED)
+        catch_up(instrument)
+        # Con el precio más reciente puede que ya se cumpla: se avisa en vez de esperar a la siguiente revisión.
+        return Response(plain(_data(a) | {"met": _check(a) is not None}), status=status.HTTP_201_CREATED)
 
 
 def _own(request, pk):

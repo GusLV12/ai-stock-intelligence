@@ -602,13 +602,14 @@ test("la lista de seguimiento cabe en el celular y dice qué cierres están atra
     stale: false, reason: null, high: "1500.00", low: "1000.00", from_high_pct: "-17.70", place_pct: "46.91", since: "2025-12-24", complete: true, day_pct: "-1.25", since_pct: "12.34", ...extra,
   });
   const rows = [
-    row("GOOD", 1), row("LATE", 2, { date: "2026-11-30", stale: true, day_pct: null, complete: false, since: "2026-08-03" }),
+    row("GOOD", 1, { alerts: ["1100.0000", "1600.0000"] }), row("LATE", 2, { date: "2026-11-30", stale: true, day_pct: null, complete: false, since: "2026-08-03" }),
     row("NONE", 3, { price: null, date: undefined, reason: "no hay cierres guardados", place_pct: null, day_pct: null, since_pct: null, provider: null, sheet: false }),
   ];
   await page.route("**/api/v1/portfolio/watchlist", (route) => route.fulfill({ json: { rows } }));
   await page.goto("/");
   const card = page.getByRole("region", { name: "En seguimiento" });
   await expect(card.getByText(/Cierres entre el 30 nov 2026 y el 24 dic 2026, de Yahoo.*Con cierres atrasados: LATE \(30 nov 2026\)\. Sin rango: NONE \(no hay cierres guardados\)\./)).toBeVisible();
+  await expect(card.getByRole("row", { name: /GOOD/ })).toContainText("Alerta en $1,100.00, $1,600.00");
   await expect(card.getByRole("link", { name: "NONE" })).toHaveAttribute("href", "/tecnico?ticker=NONE");
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });

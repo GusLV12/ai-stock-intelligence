@@ -69,7 +69,7 @@ export default function Watchlist({ version }) {
           </tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.instrument_id}>
-              <th scope="row"><Link href={r.sheet ? `/accion/${encodeURIComponent(r.ticker)}` : `/tecnico?ticker=${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link>{r.held && <small className="src">La tienes</small>}</th>
+              <th scope="row"><Link href={r.sheet ? `/accion/${encodeURIComponent(r.ticker)}` : `/tecnico?ticker=${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link>{r.held && <small className="src">La tienes</small>}{r.alerts?.length > 0 && <small className="src">Alerta en {r.alerts.map((a) => fmtAmount(a, r.currency)).join(", ")}</small>}</th>
               <td className="num">{fmtAmount(r.price, r.currency)}{r.currency !== "USD" && r.price != null && <small className="src">{r.currency}</small>}
                 {r.day_pct != null && <small className="src col-narrow nowrap">día {fmtSigned(r.day_pct, "%")}</small>}</td>
               <td className={`num col-wide ${signClass(r.day_pct)}`}>{fmtSigned(r.day_pct, "%")}</td>

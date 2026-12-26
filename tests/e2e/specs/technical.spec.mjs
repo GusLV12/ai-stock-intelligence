@@ -408,3 +408,37 @@ test("comparar sin historial dice qué falta", async ({ page }) => {
   await page.goto("/tecnico?ticker=AAA&tab=compare");
   await expect(page.getByRole("region", { name: "Comparar emisoras" }).getByText(/AAA: Faltan cierres guardados/)).toBeVisible({ timeout: 30_000 });
 });
+
+test("poner una alerta de precio desde la ficha y quitarla", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/accion/AAA");
+  const card = page.getByRole("region", { name: "Avísame a un precio" });
+  const field = card.getByLabel(/^Precio en/);
+  const send = card.getByRole("button", { name: "Avisarme" });
+  await expect(card.getByText(/El último precio guardado es/)).toBeVisible({ timeout: 30_000 });
+  await expect(send).toBeDisabled();
+  await card.getByRole("button", { name: "−10 %" }).click();
+  await expect(card.getByText(/Te avisará cuando baje a .*−10\.0\d*%/)).toBeVisible();
+  await card.getByRole("button", { name: "+5 %" }).click();
+  await expect(card.getByText(/Te avisará cuando suba a .*\+[45]\.\d+%/)).toBeVisible();
+  for (const bad of ["abc", "-5", "0"]) { await field.fill(bad); await expect(send).toBeDisabled(); }
+  await field.fill("0.5");
+  await send.click();
+  await expect(card.getByRole("status")).toHaveText("Alerta creada.");
+  await expect(card.getByText("Cuando baje a $0.50")).toBeVisible();
+  await field.fill("0.50"); // la misma no se repite
+  await expect(card.getByText("Ya tienes esa alerta.")).toBeVisible();
+  await expect(send).toBeDisabled();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/aviso${width}.png` });
+  }
+  await page.reload();
+  await card.getByRole("button", { name: "Quitar la alerta de $0.50" }).click();
+  await expect(card.getByText("Cuando baje a $0.50")).toHaveCount(0);
+  await page.reload();
+  await expect(field).toBeVisible();
+  await expect(card.getByRole("button", { name: /Quitar la alerta/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

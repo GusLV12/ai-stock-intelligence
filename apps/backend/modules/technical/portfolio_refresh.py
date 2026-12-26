@@ -4,6 +4,7 @@ import logging
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from django.core.cache import cache
 from django.db import IntegrityError, OperationalError, transaction
 from django.utils import timezone
 
@@ -16,10 +17,11 @@ from modules.pricing.history import refresh_history
 from modules.pricing.history_models import DailyClose
 from modules.pricing.providers import ProviderError, ProviderRateLimit, YahooProvider
 
-from .models import MarketIdentity, PortfolioHistoryRun, TechnicalClose, WatchlistEntry
+from .models import MarketIdentity, PortfolioHistoryRun, PriceAlert, TechnicalClose, WatchlistEntry
 from .search_api import _normal_market
 
 KINDS = ("STOCK", "ETF", "ADR")
+CATCH_UP_SECONDS = 1800
 US_MARKETS = {"NMS", "NGM", "NCM", "NYQ", "PCX", "ASE", "BTS"}
 logger = logging.getLogger(__name__)
 NY, READY = ZoneInfo("America/New_York"), time(18)  # a esa hora el cierre del día ya está publicado
@@ -77,6 +79,8 @@ def _portfolio(user):
         ).values_list("instrument_id", flat=True)
     )
     ids |= set(WatchlistEntry.objects.filter(user=user).values_list("instrument_id", flat=True))
+    # y lo que tiene una alerta activa: sin precios nuevos no avisaría nunca
+    ids |= set(PriceAlert.objects.filter(user=user, active=True).values_list("instrument_id", flat=True))
     return list(
         Instrument.objects.filter(id__in=ids, asset_class__in=KINDS)
         .order_by("id")
@@ -150,10 +154,16 @@ def _load_one(provider, ident, run_id=None, lease=None):
 
 
 def follow(user, instrument, provider=None) -> None:
-    """Agrega la emisora a seguimiento y, si es nueva y sus cierres están atrasados, los trae en ese momento. Que falle la
-    descarga no impide seguirla: la pantalla dice de qué día es el cierre y se reintenta con los de la cartera."""
+    """Agrega la emisora a seguimiento y, si es nueva, pone al día sus cierres."""
     _, created = WatchlistEntry.objects.get_or_create(user=user, instrument=instrument)
-    if not created or not (auto_refresh() and yahoo_enabled()):
+    if created:
+        catch_up(instrument, provider)
+
+
+def catch_up(instrument, provider=None) -> None:
+    """Trae en este momento los cierres de una emisora si están atrasados. Que falle la descarga no detiene nada: las
+    pantallas dicen de qué día es el cierre y se reintenta con los de la cartera."""
+    if not (auto_refresh() and yahoo_enabled()):
         return
     idents = list(instrument.identifiers.filter(kind="TICKER").select_related("instrument"))
     fresh = any(
@@ -162,10 +172,13 @@ def follow(user, instrument, provider=None) -> None:
     )
     if fresh or len(idents) != 1 or instrument.asset_class not in KINDS:
         return
+    # Tras un asueto el cierre «falta» todo el día: sin esto, cada alerta gastaría otra consulta del límite.
+    if not cache.add(f"catch-up-{instrument.pk}", 1, CATCH_UP_SECONDS):
+        return
     try:
         _load_one(provider or YahooProvider(include_closed_today=True), idents[0])
     except (ProviderError, OperationalError):
-        logger.info("Sin cierres nuevos al empezar a seguir una emisora")
+        logger.info("Sin cierres nuevos al empezar a vigilar una emisora")
 
 
 def execute_run(run_id, provider=None):

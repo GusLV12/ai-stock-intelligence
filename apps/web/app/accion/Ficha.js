@@ -8,6 +8,7 @@ import { api, ApiError, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtNu
 import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import Icon from "../lib/Icon";
+import PriceAlerts from "./PriceAlerts";
 import Loading from "../lib/Loading";
 import Value from "../lib/Value";
 import { feeText, RangeBar, recoverText } from "../PriceRange";
@@ -186,6 +187,8 @@ export default function Ficha({ ticker }) {
     </section>}
 
     {d.range && <Range data={d.range} />}
+
+    <PriceAlerts key={d.instrument_id} ticker={d.ticker} instrumentId={d.instrument_id} price={d.price} breakEven={d.range?.break_even} initial={d.alerts} />
 
     <History ticker={d.ticker} instrumentId={d.instrument_id} />
 

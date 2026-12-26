@@ -13,7 +13,8 @@ from modules.portfolio.dashboard import build_dashboard, report_dashboard
 from modules.portfolio.documented import covered_pdf_trades
 from modules.portfolio.models import Transaction
 from modules.portfolio.results import issuer_result
-from modules.technical.models import WatchlistEntry
+from modules.technical.alerts_api import _data as _alert
+from modules.technical.models import PriceAlert, WatchlistEntry
 from modules.valuations.api import _summary as valuation_summary
 from modules.valuations.fair_value import plain
 from modules.valuations.models import Valuation
@@ -104,6 +105,12 @@ class SheetView(APIView):
                     "watched": WatchlistEntry.objects.filter(
                         user=request.user, instrument=instrument
                     ).exists(),
+                    "alerts": [
+                        _alert(a)
+                        for a in PriceAlert.objects.filter(
+                            user=request.user, instrument=instrument, active=True
+                        ).select_related("instrument")
+                    ],
                     "price": None
                     if price is None
                     else {"value": price[0], "currency": price[1], "date": price[2], "provider": price[3]},

@@ -9,7 +9,7 @@ from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.services import record_buy
 from modules.pricing.history_models import DailyClose
-from modules.technical.models import WatchlistEntry
+from modules.technical.models import PriceAlert, WatchlistEntry
 
 from .watchlist import MAX_ENTRIES, moves, watched
 
@@ -122,3 +122,18 @@ def test_hay_un_maximo_de_emisoras(client, user):
 
 def test_exige_sesion(db):
     assert APIClient().get(URL).status_code in (401, 403)
+
+
+def test_muestra_los_precios_en_que_avisa(user):
+    ins = stock("AAA", [10, 11])
+    follow(user, ins, TODAY)
+    stranger = get_user_model().objects.create_user("eva", password="x")
+    for owner, extra in (
+        (user, {"kind": "PRICE_ABOVE", "threshold": D(15)}),
+        (user, {"kind": "PRICE_BELOW", "threshold": D(8)}),
+        (user, {"kind": "PRICE_BELOW", "threshold": D(5), "active": False}),
+        (user, {"kind": "SIGNAL", "signal_id": "breakout"}),
+        (stranger, {"kind": "PRICE_BELOW", "threshold": D(3)}),
+    ):
+        PriceAlert.objects.create(user=owner, instrument=ins, **extra)
+    assert watched(user, TODAY)["rows"][0]["alerts"] == [D(8), D(15)]

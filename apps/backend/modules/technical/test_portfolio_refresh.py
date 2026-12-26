@@ -14,7 +14,7 @@ from modules.portfolio.models import TaxLot
 from modules.portfolio.services import record_buy, record_sell
 from modules.pricing.history_models import DailyClose
 from modules.pricing.providers import YahooProvider
-from modules.technical.models import PortfolioHistoryRun, TechnicalClose, WatchlistEntry
+from modules.technical.models import PortfolioHistoryRun, PriceAlert, TechnicalClose, WatchlistEntry
 from modules.technical.portfolio_refresh import _portfolio, create_run, execute_run, is_due
 
 
@@ -404,6 +404,13 @@ def test_incluye_lo_que_ya_vendiste_pero_no_lo_de_otra_persona():
     WatchlistEntry.objects.create(user=user, instrument=seen)
     assert [ins.name for ins in _portfolio(user)] == ["VEND", "SIGO"]
     assert [ins.name for ins in _portfolio(other)] == ["AJENA"]
+    # Una alerta activa también necesita precios nuevos; cancelada o cumplida, ya no.
+    watched = Instrument.objects.create(name="ALERTA", market="US", currency="USD", asset_class="STOCK")
+    alert = PriceAlert.objects.create(user=other, instrument=watched, kind="PRICE_BELOW", threshold=5)
+    assert [ins.name for ins in _portfolio(other)] == ["AJENA", "ALERTA"]
+    assert "ALERTA" not in [ins.name for ins in _portfolio(user)]
+    PriceAlert.objects.filter(pk=alert.pk).update(active=False)
+    assert [ins.name for ins in _portfolio(other)] == ["AJENA"]
 
 
 @pytest.mark.django_db
@@ -472,6 +479,7 @@ def test_al_seguir_una_emisora_se_traen_sus_cierres_si_faltan(monkeypatch):
     follow("AAA")  # la vuelve a seguir con los cierres al día
     assert asked == ["AAA"]
     follow("CAE")  # la descarga falla, pero queda en seguimiento
+    portfolio_refresh.catch_up(Instrument.objects.get(name="CAE"), Provider())  # no insiste enseguida
     for name in switches:
         switches[name] = False
         follow(name.upper())

@@ -177,3 +177,35 @@ def test_comando_de_avisos_pide_solo_los_precios_de_las_alertas_y_no_repite(ctx,
     again = StringIO()
     call_command("evaluate_alerts", "--actualizar", "--avisos", stdout=again)
     assert again.getvalue() == "" and asked == ["AAA"]  # sin alertas activas no se consulta a nadie
+
+
+def test_al_crearla_se_ponen_al_dia_los_cierres_y_dice_si_ya_se_cumple(ctx, monkeypatch):
+    c, _, ins = ctx
+    record_price(ins, D(100), "MANUAL", datetime.now(UTC) - timedelta(days=6))
+    asked = []
+
+    def catch_up(instrument):
+        asked.append(instrument)
+        record_price(instrument, D(80), "YAHOO_UNOFFICIAL", datetime.now(UTC) - timedelta(hours=1))
+
+    monkeypatch.setattr("modules.technical.alerts_api.catch_up", catch_up)
+    # Con el precio viejo (100) faltaba bajar; con el nuevo ya bajó.
+    low = post(c, {"ticker": "AAA", "kind": "PRICE_BELOW", "threshold": "90"}).json()
+    high = post(c, {"ticker": "AAA", "kind": "PRICE_ABOVE", "threshold": "90"}).json()
+    assert (low["met"], high["met"]) == (True, False) and asked == [ins, ins]
+    assert low["active"] and low["instrument_id"] == ins.id  # se marca cumplida al evaluarla, no al crearla
+    assert post(c, {"ticker": "AAA", "kind": "PRICE_BELOW", "threshold": "-1"}).status_code == 400
+    assert len(asked) == 2  # lo que se rechaza no descarga nada
+
+
+def test_la_ficha_solo_trae_las_alertas_activas_de_esa_emisora_y_ese_usuario(ctx):
+    c, user, ins = ctx
+    other = Instrument.objects.create(asset_class="STOCK", name="BBB")
+    stranger = get_user_model().objects.create_user("eva", password="x")
+    mine = PriceAlert.objects.create(user=user, instrument=ins, kind="PRICE_BELOW", threshold=D(90))
+    for owner, instrument, active in ((user, other, True), (user, ins, False), (stranger, ins, True)):
+        PriceAlert.objects.create(
+            user=owner, instrument=instrument, kind="PRICE_BELOW", threshold=D(1), active=active
+        )
+    data = c.get("/api/v1/research/sheet", {"ticker": "AAA"}).json()
+    assert [a["id"] for a in data["alerts"]] == [mine.id]
