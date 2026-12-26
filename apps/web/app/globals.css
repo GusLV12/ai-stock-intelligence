@@ -38,6 +38,11 @@
   --series-a: light-dark(#4c3dd0, #a79cff);
   --series-b: light-dark(#8a5a00, #f0c36a);
   --series-c: light-dark(#0a7ea4, #5fd0e8);
+  /* Comparar emisoras: `compare` en lib/chartTheme.js. Se distinguen también con daltonismo */
+  --compare-1: light-dark(#4c3dd0, #7c6cff);
+  --compare-2: light-dark(#c2540a, #e8761e);
+  --compare-3: light-dark(#0a7ea4, #22a6c9);
+  --compare-4: light-dark(#b0186f, #c93a8f);
   /* Escala tipográfica */
   --fs-xs: 0.75rem;
   --fs-sm: 0.8125rem;
@@ -467,7 +472,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .watchlist :is(h2, p) { margin: 0; }
 .watchlist form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .watchlist form input { flex: 0 1 160px; min-width: 0; }
-.watchlist td .symbol-star { margin-left: auto; }
+:is(.watchlist, .compare) td .symbol-star { margin-left: auto; }
 .watchlist thead th { white-space: normal; vertical-align: bottom; }
 .range-bar { position: relative; display: block; width: 100%; max-width: 120px; height: 4px; margin: 6px 0 4px auto; border-radius: 2px; background: var(--line); }
 .range-bar > span { position: absolute; top: -3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--accent); }
@@ -680,6 +685,21 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .quant-checks summary, .quant-guide-more summary { color: var(--accent-fg); cursor: pointer; font-weight: 600; }
 .quant-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; font-size: var(--fs-xs); }
 .quant-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.compare { display: grid; gap: 14px; }
+.compare > * { min-width: 0; }
+.compare :is(h2, p) { margin: 0; }
+.compare-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.compare-controls form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.compare-controls form input { width: 120px; min-width: 0; }
+.compare-key { display: inline-block; width: 16px; margin-right: 8px; border-top: 3px solid; vertical-align: middle; }
+.compare-key.dashed { border-top-style: dashed; }
+.compare thead th { white-space: normal; vertical-align: bottom; }
+@media (max-width: 640px) {
+  .compare-key { display: block; margin: 0 0 4px; }
+  .compare .data-table table tr > :last-child { padding-inline: 0; }
+}
+.compare-missing { margin: 0; list-style: none; }
+.compare-missing li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .quant-dot { display: inline-block; width: 16px; height: 3px; border-radius: 3px; }
 .quant-dot.strategy { background: var(--series-a); }
 .quant-dot.equal { background: var(--series-b); }

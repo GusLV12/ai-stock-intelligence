@@ -347,3 +347,64 @@ test("un enlace a Técnico abre la emisora o la pestaña que pide", async ({ pag
   await expect(page.getByRole("tab", { selected: true })).toHaveText("Diario");
   await expect(page.getByLabel("Emisora", { exact: true }).locator("option:checked")).toHaveText(/^\w+/);
 });
+
+test("comparar emisoras: mismo inicio, quitar, avisos y ancho de celular", async ({ page }) => {
+  const errors = watchErrors(page);
+  const day = (i) => new Date(Date.UTC(2025, 11, 24) + i * 86_400_000).toISOString().slice(0, 10);
+  const days = Array.from({ length: 366 }, (_, i) => day(i));
+  const curve = (k) => days.map((_, i) => Math.round((Math.sin(i / 30 + k) - Math.sin(k)) * 900 + i * k * 6) / 100);
+  const asked = [];
+  await page.route("**/api/v1/technical/compare?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    asked.push(Object.fromEntries(query));
+    const names = query.get("tickers").split(",").filter(Boolean);
+    const known = names.filter((n) => n !== "ZZZ");
+    const row = (ticker, k, index) => ({ ticker, index, provider: index ? null : "YAHOO_UNOFFICIAL", currency: "USD", points: curve(k), change_pct: `${1234.5 + k}`, annual_pct: "-12.34", drawdown_pct: "-45.67" });
+    return route.fulfill({ json: {
+      days, full: false, starts_late: "BBB", ends_early: "AAA", holes: false, reason: null,
+      rows: [...known.map((n, k) => row(n, k, false)), ...(query.get("index") === "1" ? [row("VOO", 1.5, true)] : [])],
+      missing: names.includes("ZZZ") ? [{ ticker: "ZZZ", reason: "No la conozco. Búscala en Técnico y carga su historial." }] : [],
+    } });
+  });
+  await page.goto("/tecnico?ticker=AAA&tab=compare");
+  const card = page.getByRole("region", { name: "Comparar emisoras" });
+  await expect(card.getByRole("row", { name: /VOO/ })).toContainText("S&P 500", { timeout: 30_000 });
+  const field = card.getByLabel("Agregar");
+  const add = async (value) => { await field.fill(value); await field.press("Enter"); };
+  await add("aaa"); // ya está: no se repite
+  await add("bbb");
+  await expect(card.getByRole("row", { name: /BBB/ })).toBeVisible();
+  await expect(card.locator(".data-table tr")).toHaveCount(4); // la gráfica también usa filas
+  await add("zzz");
+  await expect(card.getByText(/ZZZ: No la conozco/)).toBeVisible();
+  await add("ccc");
+  await expect(field).toBeDisabled();
+  const color = () => card.getByRole("row", { name: /CCC/ }).locator(".compare-key").evaluate((e) => getComputedStyle(e).borderTopColor);
+  const before = await color();
+  await card.getByRole("button", { name: "Quitar ZZZ" }).click();
+  await card.getByRole("button", { name: "Quitar BBB" }).click();
+  await expect(card.getByRole("row", { name: /BBB/ })).toHaveCount(0);
+  expect(await color()).toBe(before); // quitar una no repinta a las demás
+  await add("bbb"); await add("ddd");
+  await expect(card.getByRole("row", { name: /DDD/ })).toBeVisible();
+  await expect(card.getByText(/empieza con BBB\. Termina con el último cierre de AAA/)).toBeVisible();
+  await card.locator(".chartbox").hover({ position: { x: 120, y: 150 } });
+  await expect(card.getByRole("columnheader", { name: /^Al \d+/ })).toBeVisible();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await card.locator(".tablewrap").evaluate((e) => e.scrollWidth - e.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/comparo${width}.png` });
+  }
+  await card.getByRole("button", { name: "3 años" }).click();
+  await card.getByLabel("Con dividendos").uncheck();
+  await card.getByLabel("S&P 500").uncheck();
+  await expect(card.getByRole("row", { name: /VOO/ })).toHaveCount(0);
+  expect(asked.at(-1)).toMatchObject({ period: "3y", dividends: "0", index: "0" });
+  expect(errors).toEqual([]);
+});
+
+test("comparar sin historial dice qué falta", async ({ page }) => {
+  await page.goto("/tecnico?ticker=AAA&tab=compare");
+  await expect(page.getByRole("region", { name: "Comparar emisoras" }).getByText(/AAA: Faltan cierres guardados/)).toBeVisible({ timeout: 30_000 });
+});

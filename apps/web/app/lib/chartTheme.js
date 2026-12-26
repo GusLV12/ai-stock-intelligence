@@ -13,6 +13,7 @@ const DARK = {
   a: "#a79cff",
   b: "#f0c36a",
   c: "#5fd0e8",
+  compare: ["#7c6cff", "#e8761e", "#22a6c9", "#c93a8f"],
 };
 
 const LIGHT = {
@@ -24,6 +25,7 @@ const LIGHT = {
   a: "#4c3dd0",
   b: "#8a5a00",
   c: "#0a7ea4",
+  compare: ["#4c3dd0", "#c2540a", "#0a7ea4", "#b0186f"],
 };
 
 export function chartPalette() {

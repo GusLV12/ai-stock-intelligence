@@ -8,12 +8,13 @@ import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
 import { BrushStroke, buildLayers, describeMeasure, describeProjection, drawingSegments, fibLevels, patternShape, PATTERNS, pointsFor, projectionPath, snapper, thinStroke, DEFAULT_LAYERS, describeEvents, DRAWING_NAMES, LAYERS } from "./chartLayers";
+import Compare from "./Compare";
 import { ChartHead, Signals } from "./DailySummary";
 import Explorer from "./Explorer";
 import SymbolSearch from "./SymbolSearch";
 import Loading from "../lib/Loading";
 
-const TABS = [["daily", "Diario"], ["intraday", "Intradía"], ["plan", "Plan"], ["alerts", "Alertas"], ["liquidity", "Liquidez"]];
+const TABS = [["daily", "Diario"], ["intraday", "Intradía"], ["compare", "Comparar"], ["plan", "Plan"], ["alerts", "Alertas"], ["liquidity", "Liquidez"]];
 // Mismos nombres que devuelve el análisis (modules/technical/signals.py).
 const SIGNALS = {
   breakout: "Ruptura de máximo",
@@ -1043,6 +1044,7 @@ export default function Terminal({ askedTicker = "", askedTab = "" }) {
         <MotionPanel className="technical-workspace"><Explorer symbols={symbols} selectedId={selectedId} refreshVersion={historyVersion} onSelect={(id) => setSelectedId(String(id))} /><Daily key={selectedId} refreshVersion={historyVersion} ticker={ticker} instrumentId={selectedId} currency={selected?.currency} symbols={symbols} /></MotionPanel>
       </>}
       {tab === "intraday" && <MotionPanel><Intraday key={selectedId} ticker={ticker} instrumentId={selectedId} /></MotionPanel>}
+      {tab === "compare" && <MotionPanel><Compare ticker={ticker} symbols={symbols} /></MotionPanel>}
       {tab === "plan" && <MotionPanel><Plan /></MotionPanel>}
       {tab === "alerts" && <MotionPanel><Alerts symbols={symbols} /></MotionPanel>}
       {tab === "liquidity" && <MotionPanel><Liquidity key={selectedId} ticker={ticker} instrumentId={selectedId} /></MotionPanel>}

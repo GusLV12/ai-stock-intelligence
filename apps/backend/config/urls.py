@@ -43,6 +43,7 @@ from modules.imports.statement_cash_api import StatementCashView
 from modules.instruments.api import InstrumentViewSet
 from modules.intelligence.api import ExposureView, PoliciesView
 from modules.intelligence.attention import AttentionView
+from modules.intelligence.compare import CompareView
 from modules.intelligence.fund_api import FundCompositionView
 from modules.intelligence.goal_api import GoalView
 from modules.intelligence.price_range import PriceRangeView
@@ -184,6 +185,7 @@ urlpatterns = [
         WatchlistDetailView.as_view(),
         name="technical-watchlist-detail",
     ),
+    path("api/v1/technical/compare", CompareView.as_view(), name="technical-compare"),
     path("api/v1/technical/analyze", AnalyzeView.as_view(), name="technical-analyze"),
     path("api/v1/technical/intraday", IntradayView.as_view(), name="technical-intraday"),
     path("api/v1/technical/liquidity", LiquidityView.as_view(), name="technical-liquidity"),
