@@ -102,6 +102,19 @@ class CashEvent(models.Model):
         raise models.ProtectedError("Los movimientos de efectivo no se borran; use una reversa.", {self})
 
 
+class ExchangedPesos(models.Model):
+    """Pesos que salieron (o llegaron) por un depósito o retiro en dólares. Lo anota el usuario: el estado de cuenta
+    no lo trae. Es una nota sobre el movimiento, no un asiento: se puede corregir o quitar."""
+
+    event = models.OneToOneField(CashEvent, on_delete=models.CASCADE, related_name="exchanged")
+    pesos = models.DecimalField(**MONEY)
+    exchanged_on = models.DateField(null=True, blank=True)  # vacío: el día en que se registraron los dólares
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(pesos__gt=0), name="exchanged_pesos_positive")]
+
+
 class TaxLot(models.Model):
     """Lote de adquisición (costo contable). El costo incluye la comisión de compra."""
 

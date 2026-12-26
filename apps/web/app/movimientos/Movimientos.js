@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, ApiError, fmtAmount, fmtQty, fmtQuote } from "../lib/api";
+import BrokerCosts from "./BrokerCosts";
 import MovimientoForm, { TYPES } from "./MovimientoForm";
 import ConfirmDialog from "../lib/ConfirmDialog";
 import Loading from "../lib/Loading";
@@ -96,6 +97,8 @@ export default function Movimientos() {
     </header>
     {capture && <MovimientoForm accounts={accounts} onSaved={reload} />}
     {reversing && <ReverseDialog row={reversing} onConfirm={() => reverse(reversing)} onClose={() => setReversing(null)} />}
+
+    <BrokerCosts revision={revision} />
 
     <form className="filter-bar" aria-label="Filtrar movimientos" onSubmit={(e) => { e.preventDefault(); filter(setQuery, query, ticker.trim().toUpperCase()); }}>
       {accounts.length > 1 && <label>Cuenta <select value={account} onChange={(e) => filter(setAccount, account, e.target.value)}><option value="">Todas las cuentas</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}

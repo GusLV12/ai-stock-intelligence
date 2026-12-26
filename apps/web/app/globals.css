@@ -445,7 +445,8 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .monthly p { margin: 0; }
 .monthly summary { cursor: pointer; font-weight: 600; color: var(--accent-fg); }
 .monthly .data-table { margin-top: 12px; }
-.monthly thead th, .sales-review thead th { white-space: normal; vertical-align: bottom; }
+.broker-exchange, .broker-exchange form { display: flex; flex-direction: column; gap: 14px; }
+.monthly thead th, .sales-review thead th, .broker-costs thead th { white-space: normal; vertical-align: bottom; }
 .sales-review-pct { display: block; }
 .monthly tbody tr:first-child > * { font-weight: 650; background: var(--surface-2); }
 .value-history dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px 24px; margin: 0; }
