@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import os from "node:os";
 import path from "node:path";
@@ -118,6 +119,19 @@ test("la tabla de posiciones se ordena por columna", async ({ page }) => {
   await header.getByRole("button").click();
   await expect(header).toHaveAttribute("aria-sort", "descending");
   expect(await tickers()).toEqual(["DDD", "CCC", "BBB", "AAA"]);
+});
+
+test("las tablas se descargan en CSV con el orden que se ve en pantalla", async ({ page }) => {
+  await login(page);
+  const table = page.getByRole("table", { name: "Posiciones" });
+  await table.getByRole("columnheader", { name: "Emisora" }).getByRole("button").click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("region", { name: "Posiciones" }).getByRole("button", { name: "Descargar CSV" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("posiciones.csv");
+  const lines = (await readFile(await file.path(), "utf8")).trim().split("\r\n");
+  expect(lines[0]).toContain('"Emisora","Títulos","Costo prom."');
+  expect(lines.slice(1).map((l) => l.split(",")[0])).toEqual(['"AAA"', '"BBB"', '"CCC"', '"DDD"']);
 });
 
 test("el tema elegido se conserva al recargar y no depende del sistema", async ({ page }) => {
@@ -260,6 +274,20 @@ test("la ganancia por acción suma ventas, posición y dividendos, también de l
   await expect(card.getByText(/La mejor: XYZ \(\+\$21\.50\)\. La peor: OLD \(−\$20\.00\)/)).toBeVisible();
   await card.getByText("Ver cada emisora (2; tienes 1)").click();
   await expect(card.getByRole("row", { name: /OLD/ })).toContainText("Vendida");
+  await expect(card.getByRole("rowheader")).toHaveText([/^XYZ/, /^OLD/]);
+  await expect(card.getByRole("columnheader", { name: "Total", exact: true })).toHaveAttribute("aria-sort", "descending");
+  await card.getByRole("button", { name: "Sin vender" }).click(); // lo vendido no tiene esa cifra: va al final en los dos sentidos
+  await expect(card.getByRole("rowheader")).toHaveText([/^XYZ/, /^OLD/]);
+  await card.getByRole("button", { name: "Sin vender" }).click();
+  await expect(card.getByRole("rowheader")).toHaveText([/^XYZ/, /^OLD/]);
+  await card.getByRole("button", { name: "Total", exact: true }).click();
+  await card.getByRole("button", { name: "Total", exact: true }).click();
+  await expect(card.getByRole("rowheader")).toHaveText([/^OLD/, /^XYZ/]);
+  const csv = page.waitForEvent("download");
+  await card.getByRole("button", { name: "Descargar CSV" }).click();
+  const rows = (await readFile(await (await csv).path(), "utf8")).trim().split("\r\n");
+  expect(rows[1]).toMatch(/^"OLD",.*"USD","No"/);
+  expect(rows[2]).toMatch(/^"XYZ",.*"USD","Sí","Sí"$/);
   await expect(card.getByRole("row", { name: /XYZ/ })).toContainText("+$77.60");
   await expect(card.getByText(/Con compras o ventas estimadas: XYZ/)).toBeVisible();
   for (const width of [320, 390, 1280]) {
@@ -543,6 +571,8 @@ test("dice dónde está cada precio en su año y a cuánto se recupera el costo"
   await expect(card.getByText(/Sin rango: NEW \(faltan cierres guardados\)\. Con menos de 52 semanas de historial: NEAR \(desde el 3 ago 2026\)/)).toBeVisible();
   await card.getByText("Ver cada emisora (3)").click();
   await expect(card.getByRole("rowheader")).toHaveText([/^FAR/, /^NEAR/, /^NEW/]);
+  await card.getByRole("button", { name: "Desde el máximo" }).click();
+  await expect(card.getByRole("rowheader")).toHaveText([/^NEAR/, /^FAR/, /^NEW/]); // sin rango, siempre al final
   await expect(card.getByRole("row", { name: /^FAR/ })).toContainText("tiene que subir 25.04%");
   await expect(card.getByRole("row", { name: /^NEAR/ })).toContainText("16.67% debajo del precio actual");
   for (const width of [320, 390, 1280]) {

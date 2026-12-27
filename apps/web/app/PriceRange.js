@@ -3,6 +3,17 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, fmtAmount, fmtDay, fmtSigned, providerLabel } from "./lib/api";
+import { SortHead, sortRows, useSort } from "./lib/Sortable";
+
+const COLUMNS = [
+  { key: "ticker", label: "Emisora", text: true },
+  { key: "price", label: "Precio", wide: true },
+  { key: "low", label: "Mínimo", wide: true },
+  { key: "high", label: "Máximo", wide: true },
+  { key: "from_high_pct", label: "Desde el máximo", value: (r) => (r.reason ? null : r.from_high_pct) },
+  // Por lo que tiene que subir: el precio de recuperación de una acción no se compara con el de otra.
+  { key: "to_break_even_pct", label: "Recuperas tu costo en" },
+];
 
 const NEAR = 5; // % debajo del máximo para decir que está cerca
 
@@ -28,6 +39,7 @@ const names = (rows) => rows.map((r) => r.ticker).join(", ");
 /** Rango de 52 semanas y precio en que se recupera el costo de cada posición. `version` cambia con los precios. */
 export default function PriceRange({ currency, version }) {
   const [state, setState] = useState({});
+  const [sort, toggle] = useSort("from_high_pct", "asc");
   useEffect(() => {
     let alive = true;
     api("/api/v1/portfolio/price-range")
@@ -60,12 +72,9 @@ export default function PriceRange({ currency, version }) {
       <details>
         <summary>Ver cada emisora ({rows.length})</summary>
         <div className="data-table"><div className="tablewrap"><table>
-          <caption className="sr">Rango de 52 semanas y precio de recuperación, de la más lejos de su máximo a la más cerca</caption>
-          <thead><tr>
-            <th scope="col">Emisora</th><th scope="col" className="num col-wide">Precio</th><th scope="col" className="num col-wide">Mínimo</th><th scope="col" className="num col-wide">Máximo</th>
-            <th scope="col" className="num">Desde el máximo</th><th scope="col" className="num">Recuperas tu costo en</th>
-          </tr></thead>
-          <tbody>{[...ranged, ...rest].map((r) => (
+          <caption className="sr">Rango de 52 semanas y precio de recuperación</caption>
+          <SortHead columns={COLUMNS} sort={sort} onSort={toggle} />
+          <tbody>{sortRows(rows, sort, COLUMNS).map((r) => (
             <tr key={r.ticker}>
               <th scope="row"><Link href={`/accion/${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link><small className="src col-narrow">{fmtAmount(r.price, currency)}</small></th>
               <td className="num col-wide">{fmtAmount(r.price, currency)}</td>

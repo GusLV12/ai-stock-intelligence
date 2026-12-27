@@ -1003,3 +1003,6 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .decision-notes { margin: 0; padding: 0; list-style: none; }
 .decision-notes li { display: grid; gap: 4px; padding-block: 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; white-space: pre-line; }
 @media (max-width: 600px) { .decision dl > div { grid-template-columns: minmax(0, 1fr); } }
+.table-download { padding: 6px 10px; font-size: var(--fs-sm); }
+.data-table-head .table-download { margin-left: auto; }
+details > .table-download { margin-top: 10px; }

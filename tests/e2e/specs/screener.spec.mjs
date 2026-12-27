@@ -15,6 +15,12 @@ test("Screener: lee estados con origen SEC, calcula el F-Score y declara la fuen
   await expect(fila).toBeVisible();
   await expect(page.getByText("No se muestran resultados de ejemplo.", { exact: false })).toHaveCount(0);
   await expect(fila).toContainText("FY2024 v1 · SEC");
+  await page.getByLabel("Mostrar también las no aprobadas").check();
+  const primeras = () => page.getByRole("table", { name: "Resultados del screener" }).getByRole("rowheader").allTextContents();
+  const alfabetico = await primeras();
+  expect(alfabetico).toEqual([...alfabetico].sort());
+  await page.getByLabel("Ordenar por").selectOption({ label: "F-Score, mayor primero" });
+  expect((await primeras())[0]).toBe("AAA"); // la única con estados
   await expect(fila).toContainText("Parcial"); // estados de 2024 frente a la fecha actual: desactualizados (> 15 meses)
   await expect(page.getByText(/no es una recomendación de compra/).first()).toBeVisible();
   expect(errors).toEqual([]);

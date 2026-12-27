@@ -3,7 +3,20 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtSigned, signClass } from "./lib/api";
+import { downloadCsv } from "./lib/csv";
+import Icon from "./lib/Icon";
+import { SortHead, sortRows, useSort } from "./lib/Sortable";
 import Value from "./lib/Value";
+
+const COLUMNS = [
+  { key: "ticker", label: "Emisora", text: true },
+  { key: "bought", label: "Compraste", wide: true },
+  { key: "realized", label: "En ventas", wide: true },
+  { key: "unrealized", label: "Sin vender", wide: true, value: (r) => (r.held ? r.unrealized : null) },
+  { key: "dividends", label: "Dividendos", wide: true },
+  { key: "total", label: "Total" },
+  { key: "total_pct", label: "Total %" },
+];
 
 function Figure({ label, value, sub, currency }) {
   return <div className="portfolio-figure"><dt>{label}</dt><dd className={signClass(value)}><Value>{fmtGain(value, currency)}</Value></dd>{sub && <dd className="portfolio-figure-sub">{sub}</dd>}</div>;
@@ -27,10 +40,14 @@ export function useStockResults(version) {
 
 /** Lo ganado con cada emisora desde el principio: ventas, lo que sigue en cartera y dividendos. Sale del libro. */
 export default function StockResults({ currency, results: { data, error } }) {
+  const [sort, toggle] = useSort("total");
   if (error && !data) return <p className="notice warn" role="status">No se pudo cargar la ganancia por acción: {error}</p>;
   const found = data?.[currency];
   if (!found) return null;
   const { totals: t, rows, unpriced, fund } = found;
+  const columns = fund?.ticker ? [...COLUMNS, { key: "versus", label: `Frente a ${fund.ticker}`, wide: true }] : COLUMNS;
+  const sorted = sortRows(rows, sort, columns);
+  const download = () => downloadCsv("ganancia-por-accion.csv", [[...columns.map((c) => c.label), "Moneda", "La tienes", "Estimada"], ...sorted.map((r) => [...columns.map((c) => (c.value ? c.value(r) : r[c.key])), currency, r.held ? "Sí" : "No", r.estimated ? "Sí" : "No"])]);
   const estimated = rows.filter((r) => r.estimated).map((r) => r.ticker);
   const priced = rows.filter((r) => r.total != null);
   const best = priced[0];
@@ -60,9 +77,9 @@ export default function StockResults({ currency, results: { data, error } }) {
       <details>
         <summary>Ver cada emisora ({rows.length}; tienes {held})</summary>
         <div className="data-table"><div className="tablewrap"><table>
-          <caption className="sr">Ganancia por emisora, de mayor a menor</caption>
-          <thead><tr><th scope="col">Emisora</th><th scope="col" className="num col-wide">Compraste</th><th scope="col" className="num col-wide">En ventas</th><th scope="col" className="num col-wide">Sin vender</th><th scope="col" className="num col-wide">Dividendos</th><th scope="col" className="num">Total</th><th scope="col" className="num">Total %</th>{fund?.ticker && <th scope="col" className="num col-wide">Frente a {fund.ticker}</th>}</tr></thead>
-          <tbody>{rows.map((r) => (
+          <caption className="sr">Ganancia por emisora</caption>
+          <SortHead columns={columns} sort={sort} onSort={toggle} />
+          <tbody>{sorted.map((r) => (
             <tr key={r.ticker}>
               <th scope="row"><Link href={`/accion/${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link>{!r.held && <small className="src">Vendida</small>}{r.estimated && <small className="src">Estimada</small>}</th>
               <td className="num col-wide">{fmtAmount(r.bought, currency)}</td>
@@ -81,6 +98,7 @@ export default function StockResults({ currency, results: { data, error } }) {
             </tr>
           ))}</tbody>
         </table></div></div>
+        <button type="button" className="ghost table-download" onClick={download}><Icon name="download" /> Descargar CSV</button>
       </details>
       <p className="muted small">
         {unpriced.length > 0 && `Sin precio guardado: ${unpriced.join(", ")}; por eso no hay total. `}

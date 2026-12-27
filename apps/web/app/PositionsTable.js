@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { fmtAge, fmtAmount, fmtGain, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
 import Icon from "./lib/Icon";
 import Live from "./lib/Live";
+import { downloadCsv } from "./lib/csv";
+import { SortHead, sortRows, useSort } from "./lib/Sortable";
 import Value from "./lib/Value";
 
 const COLUMNS = [
@@ -19,29 +20,14 @@ const COLUMNS = [
   { key: "weight_pct", label: "Peso" },
 ];
 
-/** Lo que no tiene dato va siempre al final, sin importar el sentido del orden. */
-function sortPositions(positions, { key, dir }) {
-  const sign = dir === "asc" ? 1 : -1;
-  return [...positions].sort((a, b) => {
-    if (key === "ticker") return sign * a.ticker.localeCompare(b.ticker, "es-MX");
-    if (a[key] == null || b[key] == null) return (a[key] == null) - (b[key] == null);
-    return sign * (Number(a[key]) - Number(b[key]));
-  });
-}
-
 export default function PositionsTable({ positions, currency, origin }) {
-  const [sort, setSort] = useState({ key: "market_value", dir: "desc" });
+  const [sort, toggle] = useSort("market_value");
   // Si todos los precios comparten origen y hora se dice una sola vez; si no, cada fila lleva el suyo.
   const origins = new Set(positions.map((p) => `${p.price_provider}|${p.price_observed_at}`));
   const shared = origins.size === 1 && positions[0].price_provider ? positions[0] : null;
 
-  function toggle(column) {
-    setSort((old) =>
-      old.key === column.key
-        ? { key: column.key, dir: old.dir === "asc" ? "desc" : "asc" }
-        : { key: column.key, dir: column.text ? "asc" : "desc" },
-    );
-  }
+  const rows = sortRows(positions, sort, COLUMNS);
+  const download = () => downloadCsv("posiciones.csv", [[...COLUMNS.map((c) => c.label), "Moneda", "Precio del"], ...rows.map((p) => [...COLUMNS.map((c) => p[c.key]), currency, p.price_observed_at])]);
 
   return (
     <section className="data-table" aria-labelledby="positions-title">
@@ -51,31 +37,13 @@ export default function PositionsTable({ positions, currency, origin }) {
           {positions.length} {positions.length === 1 ? "emisora" : "emisoras"} · importes en {currency}
           {shared && ` · precios: ${providerLabel(shared.price_provider)}, hace ${fmtAge(shared.price_age_hours)}`}
         </p>
+        <button type="button" className="ghost table-download" onClick={download}><Icon name="download" /> Descargar CSV</button>
       </div>
       <div className="tablewrap">
         <table aria-labelledby="positions-title">
-          <thead>
-            <tr>
-              {COLUMNS.map((c) => {
-                const active = sort.key === c.key;
-                return (
-                  <th
-                    key={c.key}
-                    scope="col"
-                    className={`${c.text ? "" : "num"}${c.wide ? " col-wide" : ""}`}
-                    aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
-                  >
-                    <button type="button" className="sort" onClick={() => toggle(c)}>
-                      {c.label}
-                      <Icon name="sort" size={14} />
-                    </button>
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
+          <SortHead columns={COLUMNS} sort={sort} onSort={toggle} />
           <tbody>
-            {sortPositions(positions, sort).map((p, index) => (
+            {rows.map((p, index) => (
               <tr key={`${p.ticker}-${index}`}>
                 <th scope="row"><Link href={`/accion/${encodeURIComponent(p.ticker)}`}>{p.ticker}</Link>{p.split_ratio && <small className="src">Ajustada por un split posterior al reporte</small>}</th>
                 <td className="num col-wide">{fmtQty(p.quantity)}</td>

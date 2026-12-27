@@ -1,5 +1,6 @@
 "use client";
 
+import { downloadCsv } from "../lib/csv";
 import Icon from "../lib/Icon";
 
 // Casos guardados mientras la pantalla está abierta, lado a lado y exportables con sus supuestos.
@@ -37,14 +38,7 @@ const title = (key) => {
   return isPct ? `${text} (%)` : text;
 };
 
-// Una celda que empiece como fórmula se escribe como texto.
-const cell = (value) => {
-  let text = String(value ?? "");
-  if (/^[=+\-@\t\r]/.test(text) && Number.isNaN(Number(text))) text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
-};
-
-export function toCsv(rows) {
+function toLines(rows) {
   const used = (order, part) => order.filter((k) => rows.some((r) => r[part].some(([key]) => key === k)));
   const inputs = used(Object.keys(FIELDS), "assumptions");
   const outputs = used(RESULTS.map(([k]) => k), "results");
@@ -53,7 +47,7 @@ export function toCsv(rows) {
     const values = Object.fromEntries([...r.assumptions, ...r.results]);
     lines.push([r.name, r.label, ...[...inputs, ...outputs].map((k) => values[k] ?? "")]);
   }
-  return `\ufeff${lines.map((line) => line.map(cell).join(",")).join("\r\n")}\r\n`;
+  return lines;
 }
 
 export default function Comparar({ cases, onRemove, onClear }) {
@@ -61,12 +55,7 @@ export default function Comparar({ cases, onRemove, onClear }) {
   const rows = cases.flatMap((c) => toRows(c).map((r) => ({ ...r, id: c.id })));
   const text = (pairs) => pairs.map(([k, v]) => `${title(k)}: ${v}`).join(" · ");
 
-  function download() {
-    const url = URL.createObjectURL(new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url; link.download = "comparacion-escenarios.csv"; link.click();
-    URL.revokeObjectURL(url);
-  }
+  const download = () => downloadCsv("comparacion-escenarios.csv", toLines(rows));
 
   return (
     <section className="stack" aria-label="Comparación de casos">

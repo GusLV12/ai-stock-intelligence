@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, apiDownloadGet, apiUpload, ApiError, fmtExact, numText as num, pctToDecimal as pct } from "../lib/api";
 import Icon from "../lib/Icon";
+import { sortRows } from "../lib/Sortable";
 import { MotionPanel } from "../lib/Motion";
 import ResultGuide from "../lib/ResultGuide";
 import Statements from "../lib/Statements";
@@ -73,6 +74,15 @@ function payload(f) {
   return body;
 }
 
+const ORDERS = [
+  { key: "ticker", label: "Emisora", text: true, dir: "asc" },
+  { key: "fscore", label: "F-Score, mayor primero", value: (r) => r.fscore.score },
+  { key: "margin", label: "Margen de seguridad, mayor primero", value: (r) => r.metrics.margin_of_safety },
+  { key: "pe", label: "P/E, menor primero", dir: "asc", value: (r) => r.metrics.pe },
+  { key: "roic", label: "ROIC, mayor primero", value: (r) => r.metrics.roic },
+  { key: "growth", label: "Crecimiento de ventas, mayor primero", value: (r) => r.metrics.revenue_growth },
+];
+
 function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -86,6 +96,7 @@ export default function Screener() {
   const router = useRouter();
   const [state, setState] = useState({ status: "idle" });
   const [showAll, setShowAll] = useState(false);
+  const [order, setOrder] = useState("ticker");
   const [upload, setUpload] = useState({ status: "idle" });
   const filters = useRef(null);
   const results = useRef(null);
@@ -147,7 +158,7 @@ export default function Screener() {
   }
 
   const data = state.status === "ready" ? state.data : null;
-  const rows = data ? (showAll ? data.rows : data.rows.filter((r) => r.passed)) : [];
+  const rows = data ? sortRows(showAll ? data.rows : data.rows.filter((r) => r.passed), { key: order, dir: ORDERS.find((o) => o.key === order).dir ?? "desc" }, ORDERS) : [];
 
   return (
     <main className="wrap screener-page">
@@ -249,6 +260,7 @@ export default function Screener() {
 
           <div className="row-actions screener-results-actions">
             <label className="check"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Mostrar también las no aprobadas</label>
+            <label className="screener-order">Ordenar por <select value={order} onChange={(e) => setOrder(e.target.value)}>{ORDERS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>
             <div className="row-actions"><button type="button" className="ghost" onClick={() => exportResults("csv")}><Icon name="download" /> Exportar CSV</button><button type="button" className="ghost" onClick={() => exportResults("xlsx")}><Icon name="download" /> Exportar Excel</button></div>
           </div>
 

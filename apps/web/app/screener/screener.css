@@ -36,3 +36,5 @@
 .screener-status.is-failed { color: var(--neg); background: var(--neg-soft); }
 @media (max-width: 1200px) { .screener-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
 @media (max-width: 850px) { .screener-layout { grid-template-columns: 1fr; } .screener-data, .screener-filters { padding: 16px; } }
+.screener-order { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.screener-order select { max-width: 100%; }
