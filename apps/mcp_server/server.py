@@ -30,7 +30,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from modules.mcp_access import quant_tools, tools
+from modules.mcp_access import quant_tools, research_tools, tools
 from modules.mcp_access.services import McpError, run_tool, run_tool_oauth
 
 READ_ONLY = ToolAnnotations(
@@ -185,6 +185,33 @@ async def technical_analysis(ticker: str, days: int = 300) -> dict:
     days va de 30 a 1000. No lee tu cartera. Scope: research:read."""
     return await _call(
         "technical_analysis", "research:read", tools.technical_analysis, ticker=ticker, days=days
+    )
+
+
+@mcp.tool(annotations=READ_ONLY)
+async def analyze_stock(ticker: str) -> dict:
+    """Todo lo guardado de una emisora: precio con fecha y fuente, rango de 52 semanas, media de 200 sesiones y RSI, rendimiento con
+    y sin dividendos, múltiplos frente a parecidas, resultados anuales con ROIC y márgenes, datos para Fair Value y la última
+    valuación que guardó el usuario. Márgenes, ROIC, crecimientos y from_average van en fracción (0.15 = 15 %); lo que termina en _pct, en porcentaje. No dice si la tiene en su cartera. Scope: research:read."""
+    return await _call("analyze_stock", "research:read", research_tools.analyze_stock, ticker=ticker)
+
+
+@mcp.tool(annotations=READ_ONLY)
+async def calculate_fair_value(assumptions: dict, ticker: str | None = None) -> dict:
+    """Fair Value con los supuestos que se envíen; no inventa ninguno y no guarda nada. Con ticker toma el precio guardado, la clase y
+    la moneda; sin él hacen falta market_price, currency e instrument_class (STOCK, ADR, ETF...). Tasas en fracción (0.10 = 10 %).
+    assumptions admite sector_kind (non_financial o bank), financials_as_of (AAAA-MM-DD) y uno o más métodos:
+    dcf {fcff_base, growth: [una tasa por año] o una sola, years, wacc, terminal_growth, net_debt, diluted_shares};
+    residual (bancos) {book_value, roe, cost_of_equity, payout, years, persistence};
+    ddm {d1, cost_of_equity, growth} o {mode: "two_stage", d0, g_high, years_high, g_stable, cost_of_equity};
+    relative [{method, metric, multiples: [..], net_debt, diluted_shares}].
+    Los datos publicados salen de analyze_stock (fair_value_inputs); di siempre qué supuestos usaste. Scope: research:read."""
+    return await _call(
+        "calculate_fair_value",
+        "research:read",
+        research_tools.calculate_fair_value,
+        assumptions=assumptions,
+        ticker=ticker,
     )
 
 

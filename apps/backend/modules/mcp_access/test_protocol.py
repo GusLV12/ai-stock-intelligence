@@ -83,6 +83,7 @@ def test_descubrimiento_solo_lectura(env):
     assert {t.name for t in tools} == {
         "portfolio_summary", "list_positions", "get_transactions", "get_cash_movements", "tax_year_summary", "calculate_cagr", "calculate_target_buy_price",
         "portfolio_risk", "simulate_portfolio", "screen_undervalued_stocks", "technical_analysis",
+        "analyze_stock", "calculate_fair_value",
         "quant_lab_overview", "list_quant_experiments", "get_quant_experiment",
     }  # fmt: skip
     assert all(t.annotations and t.annotations.read_only_hint for t in tools)

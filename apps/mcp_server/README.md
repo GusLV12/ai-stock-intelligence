@@ -17,11 +17,16 @@ Expone tu portafolio y Quant Lab a clientes MCP (Claude Code, Codex) por `stdio`
 | `simulate_portfolio` | `portfolio:read` | Shocks deterministas sobre las cuentas autorizadas (no es una predicción; no modifica nada) |
 | `screen_undervalued_stocks` | `research:read` | Screener por reglas sobre fundamentales cargados, con evidencia por dimensión; no guarda la corrida ni lee tu cartera |
 | `technical_analysis` | `research:read` | Indicadores y señales auditables de una emisora con historial guardado, con antigüedad del dato |
+| `analyze_stock` | `research:read` | Precio, rango de 52 semanas, tendencia, rendimiento, múltiplos frente a parecidas, resultados anuales y tu última valuación de una emisora; no dice si la tienes |
+| `calculate_fair_value` | `research:read` | Fair Value con los supuestos que se envíen (DCF, bancos, dividendos o múltiplos); no guarda la valuación |
 | `quant_lab_overview` | `quant:read` | Factores, modelos, universo y criterios de Quant Lab; intentos del último año y el t que se exigiría al siguiente |
 | `list_quant_experiments` | `quant:read` | Tus experimentos guardados con veredicto, candidato, Rank IC e intentos (máx. 50) |
 | `get_quant_experiment` | `quant:read` | Un experimento: configuración, periodos, métricas por modelo, backtest con costos y motivos del veredicto |
 
 Cada credencial tiene scopes y **cuentas** explícitos; el servidor solo ve esas cuentas.
+
+Un precio que viene de un reporte del broker sale como `PRECIO_REGISTRADO` en `analyze_stock` y `calculate_fair_value`: su origen diría que
+la emisora está en tu cartera.
 
 Las herramientas de Quant Lab **no entrenan ni verifican nada**: cada experimento cuenta como intento y endurece la corrección
 estadística, así que lanzarlo es decisión tuya, en la app. Las cifras van a 6 decimales. No entregan las curvas diarias ni los

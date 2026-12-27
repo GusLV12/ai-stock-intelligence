@@ -31,7 +31,7 @@ Django 6 + DRF (`apps/backend`), Next.js 16 JS (`apps/web`, lee `apps/web/AGENTS
 | `quant` | Quant Lab: factores sin anticipación, walk-forward, backtest con costos, promoción con corrección por intentos, `QuantExperiment` inmutable |
 | `paper` | Paper trading (cuenta virtual) con límites del usuario: pérdida al día y posiciones abiertas; **no puede importar red/brokers/portfolio/imports** (hay prueba que lo verifica) |
 | `assistant` | Asistente local con salvaguardas deterministas |
-| `mcp_access` | Credenciales MCP (hash, scopes, cuentas), OAuth como servidor de recursos, herramientas de solo lectura |
+| `mcp_access` | Credenciales MCP (hash, scopes, cuentas), OAuth como servidor de recursos, herramientas de solo lectura (ficha y Fair Value de una emisora en `research_tools.py`, sin delatar la cartera) |
 | `core` | Health/ready, observabilidad (logs JSON redactados, X-Request-ID), respaldos cifrados |
 
 ## Comandos

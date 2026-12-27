@@ -36,8 +36,9 @@ def _summary(v: Valuation) -> dict:
     }  # fmt: skip
 
 
-def _calculate_fair_value(request):
-    data = dict(request.data) if isinstance(request.data, dict) else {}
+def calculate_fair_value(raw):
+    """(supuestos usados, emisora, resultado). No guarda nada."""
+    data = dict(raw) if isinstance(raw, dict) else {}
     if not data:
         raise serializers.ValidationError({"detail": "Envía los supuestos en JSON."})
     instrument, price_source = None, None
@@ -90,7 +91,7 @@ class FairValuePreviewView(APIView):
     """Calcula con las mismas reglas del guardado, sin crear una valoración."""
 
     def post(self, request):
-        _, _, output = _calculate_fair_value(request)
+        _, _, output = calculate_fair_value(request.data)
         return Response(output)
 
 
@@ -105,7 +106,7 @@ class FairValueView(APIView):
         return Response([{**_summary(v), "ticker": tickers.get(v.instrument_id)} for v in rows])
 
     def post(self, request):
-        data, instrument, output = _calculate_fair_value(request)
+        data, instrument, output = calculate_fair_value(request.data)
         label = str(data.get("label", ""))[:120]
         inputs = {k: v for k, v in data.items() if k not in ("label",)}
         v = Valuation.objects.create(
