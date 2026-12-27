@@ -77,6 +77,7 @@ from modules.portfolio.api import (
     TransactionsView,
 )
 from modules.portfolio.broker_costs import BrokerCostsView, ExchangedPesosView
+from modules.portfolio.by_year import ByYearView
 from modules.portfolio.dashboard import DashboardView, HistoryView
 from modules.portfolio.dividends import DividendIncomeView
 from modules.portfolio.results import StockResultsView
@@ -149,6 +150,7 @@ urlpatterns = [
     path("api/v1/portfolio/attention", AttentionView.as_view(), name="portfolio-attention"),
     path("api/v1/portfolio/price-range", PriceRangeView.as_view(), name="portfolio-price-range"),
     path("api/v1/portfolio/watchlist", WatchedView.as_view(), name="portfolio-watchlist"),
+    path("api/v1/portfolio/by-year", ByYearView.as_view(), name="portfolio-by-year"),
     path("api/v1/portfolio/results", StockResultsView.as_view(), name="portfolio-results"),
     path("api/v1/portfolio/history", HistoryView.as_view(), name="portfolio-history"),
     path("api/v1/portfolio/summary", SummaryView.as_view(), name="summary"),

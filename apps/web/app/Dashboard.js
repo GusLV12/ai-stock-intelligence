@@ -16,6 +16,7 @@ import DividendIncome from "./DividendIncome";
 import PriceRange from "./PriceRange";
 import StockResults, { useStockResults } from "./StockResults";
 import ValueHistory from "./ValueHistory";
+import YearByYear from "./YearByYear";
 import Watchlist from "./Watchlist";
 
 const STALE_HOURS = 48;
@@ -429,6 +430,7 @@ export default function Dashboard() {
               </label>}
               <Summary data={data} currency={cur} results={results.data?.[cur]} />
               <ValueHistory currency={cur} />
+              <YearByYear currency={cur} />
               <StockResults currency={cur} results={results} />
               <PriceRange currency={cur} version={data} />
               <CashFlows flows={data.cash_flows?.[cur]} currency={cur} />

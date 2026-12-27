@@ -699,3 +699,29 @@ test("la lista de seguimiento cabe en el celular y dice qué cierres están atra
     if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/sigo${width}.png` });
   }
 });
+
+test("año por año: cada ficha con su dinero, su periodo y sus avisos", async ({ page }) => {
+  const errors = watchErrors(page);
+  const year = (year, extra = {}) => ({ year, estimated: 0, deposits: "12345.67", withdrawals: "0.00", net: "12345.67", bought: "98765.43", sold: "4321.00", dividends: "12.30", fees: "45.60", realized: "-210.00", gain: "1500.00", twr_pct: "12.50", index_pct: "9.10", ...extra });
+  let body = { USD: { years: [year(2026, { estimated: 2 }), year(2025), year(2024, { gain: null, twr_pct: null, index_pct: null })], from: "2025-02-10", to: "2026-11-25", pending: 3 } };
+  await page.route("**/api/v1/portfolio/by-year", (route) => (body ? route.fulfill({ json: body }) : route.fulfill({ status: 500, json: { detail: "Falla de prueba." } })));
+  await login(page);
+  const card = page.getByRole("region", { name: "Año por año" });
+  const now = card.getByRole("article", { name: "2026" });
+  await expect(now).toContainText("+12.50%; el S&P 500, +9.10%");
+  await expect(now).toContainText(/hasta el 25 nov/);
+  await expect(now).toContainText("Incluye 2 movimientos estimados");
+  await expect(card.getByRole("article", { name: "2025" })).toContainText(/desde el 10 feb/);
+  await expect(card.getByRole("article", { name: "2024" })).not.toContainText("Resultado de tus acciones"); // sin dato no se enseña una cifra
+  await expect(card).toContainText("no incluyen 3 operaciones de tus PDF");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `página a ${width} px`).toBeLessThanOrEqual(0);
+    for (const box of await card.locator("article").all()) expect(await box.evaluate((e) => e.scrollWidth - e.clientWidth), `ficha a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/anio${width}.png` });
+  }
+  expect(errors).toEqual([]);
+  body = null;
+  await page.reload();
+  await expect(page.getByText("No se pudo cargar tu resumen por año: Falla de prueba.")).toBeVisible();
+});
