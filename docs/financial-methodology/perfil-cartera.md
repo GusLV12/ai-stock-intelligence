@@ -26,4 +26,4 @@ P/E de la cartera = Σ valor / Σ (valor × utilidad / valor de mercado)
 * El impulso mide a todas entre las mismas fechas. Usa las posiciones de hoy, así que no es la ganancia del usuario; además favorece a lo
   que se compró después de subir.
 * Los fondos no se reparten entre países, tamaños ni empresas. El efectivo va aparte.
-* Los estados son anuales. Los límites de la fuente están en `estados-financieros.md`.
+* El P/E y el P/S usan los últimos 12 meses si se conocen; el crecimiento y la solidez, ejercicios completos. Los límites de la fuente están en `estados-financieros.md`.

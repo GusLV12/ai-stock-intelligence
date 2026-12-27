@@ -23,6 +23,19 @@ y al abrir Fair Value o el Screener. A Yahoo solo se envía el símbolo. Si una 
 * **Cierre del ejercicio** redondeado a fin de mes y **sin fecha de publicación**: una corrida del Screener «hasta una fecha»
   no usa estos datos, porque no se puede probar que ya eran públicos.
 
+## Últimos 12 meses
+
+La misma consulta a Yahoo trae los resultados de los últimos 12 meses y el balance del trimestre más reciente. Con ellos se
+calculan los múltiplos de la ficha, los comparables, Fair Value → «Múltiplos de tus acciones» y el P/E del Perfil.
+
+* Se usan solo si son posteriores al último ejercicio (45 días o más) y tienen menos de 270 días. Si no, vale el ejercicio.
+  La pantalla dice cuál de los dos es y hasta qué día llega.
+* El balance puede ir un trimestre detrás de los resultados; con más de 200 días de diferencia no se usan.
+* El ROE divide entre el promedio del capital de ese balance y el de un año antes.
+* Solo se guarda la descarga más reciente. El **Screener**, la calidad del negocio y los datos que se copian a Fair Value siguen
+  usando ejercicios completos, que sí tienen versión.
+* En las empresas que crecen o caen rápido, los dos P/E pueden ser muy distintos.
+
 ## Calidad del negocio (`fundamentals/quality.py`)
 
 | Medida | Cálculo |

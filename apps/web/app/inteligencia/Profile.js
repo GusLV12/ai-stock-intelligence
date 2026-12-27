@@ -102,7 +102,7 @@ export default function Profile() {
       </section>}
       <Notes items={[
         d.excluded.length > 0 && `Sin precio o sin conversión a USD, quedan fuera: ${d.excluded.join(", ")}.`,
-        d.sources.length > 0 && `Resultados anuales de ${d.sources.map(providerLabel).join(", ")}; el ejercicio más antiguo cerró el ${fmtDay(d.oldest_period)}. No son los últimos doce meses.`,
+        d.sources.length > 0 && `Resultados de ${d.sources.map(providerLabel).join(", ")}. El P/E y el P/S usan los últimos 12 meses, o el último año fiscal si no se conocen; el dato más antiguo es del ${fmtDay(d.oldest_period)}. El crecimiento y la solidez usan años fiscales completos.`,
         "El P/E de la cartera junta las utilidades de todas tus empresas y resta las pérdidas; no es el promedio de sus P/E.",
         momentum.from && `El impulso va del ${fmtDay(momentum.from)} al ${fmtDay(momentum.to)}, con dividendos. Es lo que hicieron las acciones que tienes hoy, no tu ganancia, y no predice lo que harán.`,
         "Los promedios se ponderan por el valor de cada posición y solo salen si cubren al menos tres cuartas partes de tus acciones.",

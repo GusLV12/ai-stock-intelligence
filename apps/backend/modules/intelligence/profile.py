@@ -18,7 +18,7 @@ from decimal import Decimal
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modules.fundamentals.multiples import for_instrument, fx_to
+from modules.fundamentals.multiples import for_instrument, fx_to, trailing_of
 from modules.fundamentals.quality import measures, net_debt
 from modules.fundamentals.services import latest_years
 from modules.instruments.known import country_of
@@ -51,15 +51,16 @@ def _bucket(asset_class: str, own: str) -> str:
     return FUNDS if asset_class == "ETF" else asset_class
 
 
-def _yields(m: dict, years: list) -> tuple[Decimal | None, Decimal | None]:
+def _yields(instrument, m: dict, years: list) -> tuple[Decimal | None, Decimal | None]:
     """(utilidad, ventas) por cada unidad de valor de mercado. La utilidad puede ser negativa. No parte de los múltiplos
     mostrados, que van redondeados: con un P/S de 0.25 el error sería notable."""
-    cap = m.get("market_cap")
-    fx = fx_to(years[0].currency, m["currency"]) if cap and Decimal(cap) > 0 else None
+    cap = (m.get("recent") or {}).get("market_cap")
+    figures = (trailing_of(instrument, years) or years[0]) if cap else None
+    fx = fx_to(figures.currency, m["currency"]) if cap and Decimal(cap) > 0 else None
     if fx is None:
         return None, None
     base = Decimal(cap) * fx[0]
-    return tuple(None if v is None else v / base for v in (years[0].net_income, years[0].revenue))
+    return tuple(None if v is None else v / base for v in (figures.net_income, figures.revenue))
 
 
 def _income_growth(years: list) -> Decimal | None:
@@ -185,13 +186,16 @@ def profile(user) -> dict:
         if r["asset_class"] in COMPANIES and ins:
             m, years = for_instrument(ins, r["ticker"]), latest_years(ins)
             # El tamaño se compara en USD: en otra moneda de precio no se clasifica.
-            cap = Decimal(m["market_cap"]) if m.get("market_cap") and m["currency"] == "USD" else None
-            r["earnings"], r["sales"] = _yields(m, years)
-            r["pe"], r["growth"] = m.get("pe"), _income_growth(years)
+            recent = m.get("recent") or {}
+            cap = (
+                Decimal(recent["market_cap"]) if recent.get("market_cap") and m["currency"] == "USD" else None
+            )
+            r["earnings"], r["sales"] = _yields(ins, m, years)
+            r["pe"], r["growth"] = recent.get("pe"), _income_growth(years)
             r |= _solidity(ins, years)
             if m.get("source"):
                 sources.add(m["source"])
-                ended.append(m["period_end"])
+                ended.append(recent["period_end"])
         r["market_cap"], r["momentum"] = cap, moves.get(r["id"])
         r["country"] = _bucket(r["asset_class"], country_of(r["ticker"]) or NO_DATA)
         r["size"] = _bucket(r["asset_class"], size_of(cap))

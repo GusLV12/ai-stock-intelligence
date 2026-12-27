@@ -24,7 +24,7 @@ def emisora(ticker, price=None, income=None, **extra):
     if income is not None:
         import_financials(
             [{"ticker": ticker, "currency": "USD", "fiscal_year": 2025, "period_end": "2025-12-31",
-              "net_income": income, "shares_outstanding": "10"}],
+              "net_income": income, "revenue": "100", "shares_outstanding": "10"}],
             "CSV",
         )  # fmt: skip
     return ins
@@ -52,8 +52,9 @@ def test_mediana_excluye_a_la_propia_y_exige_tres_datos():
     assert result["median"]["pe"] is None  # dos datos no bastan
     emisora("AVGO", "60", "10")  # P/E 60
     result = comparables(nvda, "NVDA")
-    assert result["median"]["pe"] == "20.00"
+    assert result["median"]["pe"] == "20.00" and result["median_recent"]["pe"] == "20.00"
     assert result["median"]["ev_ebitda"] is None  # nadie tiene el dato
+    assert result["median_recent"] == result["median"]  # sin 12 meses, todas las columnas salen del ejercicio
 
 
 @pytest.mark.django_db

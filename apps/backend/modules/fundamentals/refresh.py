@@ -20,7 +20,7 @@ from modules.pricing.providers import ProviderError, ProviderRateLimit, YahooPro
 from modules.pricing.services import record_fx
 
 from . import sec, yahoo
-from .models import FinancialYear, StatementCheck
+from .models import FinancialYear, StatementCheck, TrailingFigures
 from .services import FundamentalsError, import_financials
 
 EVERY = timedelta(days=30)  # un informe anual sale una vez al año: no hace falta preguntar más seguido
@@ -33,7 +33,7 @@ def due(before=None):
     before = before or timezone.now() - EVERY
     return (
         Instrument.objects.filter(asset_class__in=("STOCK", "ADR"), research_only=False, identifiers__kind="TICKER")
-        .filter(Q(statement_check=None) | Q(statement_check__checked_at__lt=before))
+        .filter(Q(statement_check=None) | Q(statement_check__checked_at__lt=before) | Q(statement_check__trailing=False))
         .distinct()
         .order_by(F("statement_check__checked_at").asc(nulls_first=True), "id")
     )  # fmt: skip
@@ -49,6 +49,14 @@ def _without_foreign_years(instrument, rows: list[dict]) -> list[dict]:
     return [r for r in rows if r["fiscal_year"] not in taken]
 
 
+def _save_trailing(instrument, payload) -> None:
+    """Lo último que se sepa. Si Yahoo ya no lo da se conserva: con el tiempo deja de usarse por viejo."""
+    if found := yahoo.trailing_figures(payload):
+        TrailingFigures.objects.update_or_create(
+            instrument=instrument, defaults={**found, "source": yahoo.SOURCE, "fetched_at": timezone.now()}
+        )
+
+
 def load(instrument, provider, sec_client=None) -> str:
     """Trae y guarda los estados de una emisora. Devuelve por qué no hay, o vacío. Un fallo pasajero se lanza."""
     tickers = list(instrument.identifiers.filter(kind="TICKER").values_list("value", flat=True)[:2])
@@ -62,11 +70,19 @@ def load(instrument, provider, sec_client=None) -> str:
             done = True
         except (sec.SecError, FundamentalsError):
             pass  # se intenta con Yahoo
+        if done and yahoo_enabled():  # la SEC solo da los ejercicios completos
+            try:
+                _save_trailing(instrument, provider.fetch_statements(tickers[0], yahoo.TYPES))
+            except ProviderError as exc:
+                if exc.transient:
+                    raise
     if not done and not yahoo_enabled():
         reason, done = YAHOO_OFF, True
     if not done:
         try:
-            rows = yahoo.annual_rows(tickers[0], provider.fetch_statements(tickers[0], yahoo.TYPES))
+            payload = provider.fetch_statements(tickers[0], yahoo.TYPES)
+            rows = yahoo.annual_rows(tickers[0], payload)
+            _save_trailing(instrument, payload)
             if instrument.asset_class == "ADR" and (ratio := ADR_RATIO.get(tickers[0].upper())):
                 rows = [{**r, "adr_ratio": ratio} for r in rows]
             if rows := _without_foreign_years(instrument, rows):
@@ -78,7 +94,8 @@ def load(instrument, provider, sec_client=None) -> str:
         except FundamentalsError as exc:
             reason = "Yahoo dio datos que no cuadran: " + "; ".join(e["error"] for e in exc.errors[:2])
     StatementCheck.objects.update_or_create(
-        instrument=instrument, defaults={"checked_at": timezone.now(), "reason": reason[:200]}
+        instrument=instrument,
+        defaults={"checked_at": timezone.now(), "reason": reason[:200], "trailing": True},
     )
     return reason
 

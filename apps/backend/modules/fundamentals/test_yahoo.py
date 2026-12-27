@@ -286,3 +286,103 @@ def test_las_fechas_son_las_de_mexico_a_cualquier_hora():
     assert fx_to("TWD", "USD") == (30, timezone.localdate() - timedelta(days=10))
     year = SimpleNamespace(source="YAHOO_UNOFFICIAL", created_at=night)
     assert _share_day(year) == timezone.localdate() - timedelta(days=11)
+
+
+# ------------------------------------------------------------------------------------------------- últimos 12 meses
+def with_trailing(base: dict, end: str, flows: dict, sheets: dict, currency="USD") -> dict:
+    """Añade a la respuesta anual los últimos 12 meses y los balances trimestrales."""
+
+    def block(kind, points, period):
+        return {kind: [{"asOfDate": d, "periodType": period, "currencyCode": currency,
+                        "reportedValue": {"raw": float(v)}} for d, v in points]}  # fmt: skip
+
+    result = [block(f"trailing{k}", [(end, v)], "TTM") for k, v in flows.items()]
+    kinds = {k for values in sheets.values() for k in values}
+    result += [block(f"quarterly{k}", [(d, v[k]) for d, v in sheets.items() if k in v], "3M") for k in kinds]
+    return {"timeseries": {"error": None, "result": base["timeseries"]["result"] + result}}
+
+
+def ago(days):
+    return (timezone.localdate() - timedelta(days=days)).isoformat()
+
+
+FLOWS = {"GrossProfit": 900, "CostOfRevenue": 1100, "OperatingIncome": 450, "ReconciledDepreciation": 50,
+         "NetIncomeCommonStockholders": 250, "OperatingCashFlow": 300, "CapitalExpenditure": -100}  # fmt: skip
+SHEET = {
+    "TotalDebt": 300,
+    "CashAndCashEquivalents": 100,
+    "StockholdersEquity": 700,
+    "OrdinarySharesNumber": 50,
+}
+
+
+@pytest.mark.django_db
+def test_los_multiplos_de_hoy_usan_los_ultimos_doce_meses():
+    ins = make("AAA")  # 40 por título
+    sheets = {ago(60): SHEET, ago(425): {**SHEET, "StockholdersEquity": 300}}
+    fake = Fake({"AAA": with_trailing(payload({ago(330): BASE}), ago(60), FLOWS, sheets)})
+    run_batch(10, provider=fake)
+    row = for_instrument(ins, "AAA")
+    assert row["pe"] == "20.00"  # el ejercicio no cambia: 2000 / 100
+    recent = row["recent"]
+    assert (recent["basis"], recent["period_end"].isoformat()) == ("TTM", ago(60))
+    # 2000 de valor de mercado; EV 2200; EBITDA 500; flujo libre 200; capital promedio 500
+    assert (recent["pe"], recent["ps"], recent["p_fcf"], recent["ev_ebitda"]) == (
+        "8.00",
+        "1.00",
+        "10.00",
+        "4.40",
+    )
+    assert (recent["roe"], recent["net_margin"], recent["net_debt_ebitda"]) == ("50.00", "12.50", "0.40")
+
+
+@pytest.mark.django_db
+def test_sin_doce_meses_utiles_vale_el_ejercicio():
+    def basis(ticker, answer):
+        ins = make(ticker)
+        run_batch(10, provider=Fake({ticker: answer}))
+        return for_instrument(ins, ticker)["recent"]["basis"]
+
+    year = payload({ago(330): BASE})
+    assert basis("AAA", year) == "YEAR"
+    assert basis("BBB", with_trailing(payload({ago(60): BASE}), ago(55), FLOWS, {ago(55): SHEET})) == "YEAR"
+    assert (
+        basis("CCC", with_trailing(payload({ago(700): BASE}), ago(300), FLOWS, {ago(300): SHEET})) == "YEAR"
+    )
+    assert basis("DDD", with_trailing(year, ago(60), FLOWS, {ago(300): SHEET})) == "YEAR"  # balance muy viejo
+    assert basis("EEE", with_trailing(year, ago(60), FLOWS, {})) == "YEAR"
+    assert basis("FFF", with_trailing(year, ago(60), {"GrossProfit": 1}, {ago(60): SHEET})) == "YEAR"
+    # Un balance en otra moneda no se mezcla con los resultados.
+    mixed = with_trailing(year, ago(60), FLOWS, {})
+    mixed["timeseries"]["result"] += with_trailing(payload({}), ago(60), {}, {ago(60): SHEET}, "EUR")[
+        "timeseries"
+    ]["result"]
+    assert basis("GGG", mixed) == "YEAR"
+
+
+@pytest.mark.django_db
+def test_una_consulta_anterior_sin_doce_meses_se_repite_una_vez():
+    ins = make("AAA")
+    StatementCheck.objects.create(instrument=ins, checked_at=timezone.now())
+    assert list(due()) == [ins]
+    run_batch(10, provider=Fake({"AAA": payload({ago(330): BASE})}))
+    assert list(due()) == []
+
+
+def test_los_ingresos_de_doce_meses_solo_se_usan_si_se_comprueban():
+    flows = {"NetIncomeCommonStockholders": 250, "OperatingRevenue": 1950}
+    without = with_trailing(payload({ago(330): BASE}), ago(60), flows, {ago(60): SHEET})
+    assert yahoo.trailing_figures(without)["revenue"] is None
+    checked = with_trailing(
+        payload({ago(330): {**BASE, "OperatingRevenue": 1000}}), ago(60), flows, {ago(60): SHEET}
+    )
+    assert yahoo.trailing_figures(checked)["revenue"] == 1950
+
+
+@pytest.mark.django_db
+def test_un_split_despues_de_descargar_los_doce_meses_ajusta_las_acciones(monkeypatch):
+    ins = make("AAA")
+    fake = Fake({"AAA": with_trailing(payload({ago(330): BASE}), ago(60), FLOWS, {ago(60): SHEET})})
+    run_batch(10, provider=fake)
+    monkeypatch.setattr("modules.fundamentals.multiples.split_ratio", lambda *a: D(2))
+    assert for_instrument(ins, "AAA")["recent"]["pe"] == "16.00"

@@ -1,6 +1,7 @@
-"""Múltiplos de valuación con el último año fiscal publicado y el último precio guardado.
+"""Múltiplos de valuación con el último precio guardado.
 
-Son cifras ANUALES (último ejercicio), no de los últimos doce meses. Un múltiplo con denominador ausente o no
+Hay dos bases: el último EJERCICIO (la que usan el Screener y Fair Value) y la más reciente (`recent`), con los últimos
+12 meses si se conocen y son posteriores a ese ejercicio. Un múltiplo con denominador ausente o no
 positivo no se calcula: nunca se sustituye por cero. No consulta la red.
 
 * Valor de mercado = precio × acciones diluidas promedio del ejercicio.
@@ -26,13 +27,16 @@ from modules.pricing.models import FxRate
 from modules.technical.quotes import latest_quote
 from modules.technical.split_view import split_ratio
 
-from .models import StatementCheck
+from .models import StatementCheck, TrailingFigures
 from .services import latest_years
 
 STALE_DAYS = 455  # quince meses: ya debería haber un ejercicio más reciente
+TRAILING_DAYS = 270  # más viejos, ya deberían haber salido dos trimestres nuevos
+NEWER_DAYS = 45  # los cierres vienen redondeados: con menos días es el mismo ejercicio
 FX_DAYS = 10  # un tipo de cambio más viejo no se usa
 TWO = Decimal("0.01")
 MIN_FOR_MEDIAN = 3
+FIGURES = ("revenue", "net_income", "equity", "ebitda", "cfo", "capex", "total_debt", "cash")
 COMPARED = ("pe", "ps", "p_b", "p_fcf", "ev_ebitda", "net_debt_ebitda", "roe", "net_margin")
 
 
@@ -110,18 +114,41 @@ def _missing(instrument) -> str:
     return check.reason if check and check.reason else "Sin estados financieros cargados."
 
 
-def measure(instrument, years: list, price: Decimal, day: date, fx: tuple | None) -> dict:
-    """Múltiplos del ejercicio más reciente de `years` con el precio de `day`. El valor de mercado, en la moneda del precio."""
-    fy = years[0]
-    data = {k: getattr(fy, k) for k in ("revenue", "net_income", "equity", "ebitda", "cfo", "capex",
-                                        "total_debt", "cash", "adr_ratio")}  # fmt: skip
-    data["shares_outstanding"] = shares_today(fy, day)
-    previous = next((y for y in years[1:] if y.fiscal_year == fy.fiscal_year - 1), None)
-    data["equity_prev"] = previous.equity if previous else None
+def _values(instrument, data: dict, price: Decimal, fx: tuple | None) -> dict:
     values = ratios(price * fx[0] if fx else None, data, instrument.asset_class == "ADR")
     if values["market_cap"] is not None:
         values["market_cap"] = (values["market_cap"] / fx[0]).quantize(Decimal(1))
     return values
+
+
+def trailing_of(instrument, years: list) -> TrailingFigures | None:
+    """Los últimos 12 meses, si son más nuevos que el último ejercicio y no se quedaron viejos."""
+    found = TrailingFigures.objects.filter(instrument=instrument).first()
+    if found is None or (found.period_end - years[0].period_end).days < NEWER_DAYS:
+        return None
+    return None if (timezone.localdate() - found.period_end).days > TRAILING_DAYS else found
+
+
+def _trailing_values(instrument, found, adr_ratio, price: Decimal, day: date, fx: tuple | None) -> dict:
+    data = {k: getattr(found, k) for k in (*FIGURES, "equity_prev")} | {"adr_ratio": adr_ratio}
+    shares = found.shares_outstanding
+    if shares is not None:  # Yahoo las da ajustadas al día de la descarga
+        shares *= split_ratio(instrument.id, timezone.localdate(found.fetched_at), day)
+    return _values(instrument, data | {"shares_outstanding": shares}, price, fx)
+
+
+def measure(instrument, years: list, price: Decimal, day: date, fx: tuple | None) -> dict:
+    """Múltiplos del ejercicio más reciente de `years` con el precio de `day`. El valor de mercado, en la moneda del precio."""
+    fy = years[0]
+    data = {k: getattr(fy, k) for k in (*FIGURES, "adr_ratio")}
+    data["shares_outstanding"] = shares_today(fy, day)
+    previous = next((y for y in years[1:] if y.fiscal_year == fy.fiscal_year - 1), None)
+    data["equity_prev"] = previous.equity if previous else None
+    return _values(instrument, data, price, fx)
+
+
+def _text(values: dict) -> dict:
+    return {k: None if v is None else str(v) for k, v in values.items()}
 
 
 def for_instrument(instrument, ticker: str) -> dict:
@@ -137,6 +164,16 @@ def for_instrument(instrument, ticker: str) -> dict:
     value, currency, day, provider = price
     fx = fx_to(fy.currency, currency)
     values = measure(instrument, years, value, day, fx)
+    found = trailing_of(instrument, years)
+    recent = {
+        "basis": "YEAR", "period_end": fy.period_end, "balance_end": fy.period_end, "source": fy.source, **_text(values)
+    }  # fmt: skip
+    if found:
+        own_fx = fx_to(found.currency, currency)
+        recent = {
+            "basis": "TTM", "period_end": found.period_end, "balance_end": found.balance_end, "source": found.source,
+            **_text(_trailing_values(instrument, found, fy.adr_ratio, value, day, own_fx)),
+        }  # fmt: skip
     notes = []
     if instrument.asset_class == "ADR" and not fy.adr_ratio:
         notes.append(
@@ -161,7 +198,8 @@ def for_instrument(instrument, ticker: str) -> dict:
         "source": fy.source,
         "stale": (date.today() - fy.period_end).days > STALE_DAYS,
         "note": " ".join(notes) or None,
-        **{k: None if v is None else str(v) for k, v in values.items()},
+        **_text(values),
+        "recent": recent,
     }
 
 
@@ -182,8 +220,18 @@ def comparables(instrument, ticker: str) -> dict:
         if ident.instrument_id not in seen:
             seen.add(ident.instrument_id)
             rows.append(for_instrument(ident.instrument, ident.value.upper()))
-    medians = {}
-    for key in COMPARED:
-        values = [Decimal(r[key]) for r in rows if r.get(key) is not None]
-        medians[key] = str(median(values).quantize(TWO)) if len(values) >= MIN_FOR_MEDIAN else None
-    return {"group": group, "rows": rows, "median": medians, "min_for_median": MIN_FOR_MEDIAN}
+
+    def medians(sources: list) -> dict:
+        out = {}
+        for key in COMPARED:
+            values = [Decimal(s[key]) for s in sources if s.get(key) is not None]
+            out[key] = str(median(values).quantize(TWO)) if len(values) >= MIN_FOR_MEDIAN else None
+        return out
+
+    return {
+        "group": group,
+        "rows": rows,
+        "median": medians(rows),
+        "median_recent": medians([r["recent"] for r in rows if "recent" in r]),
+        "min_for_median": MIN_FOR_MEDIAN,
+    }

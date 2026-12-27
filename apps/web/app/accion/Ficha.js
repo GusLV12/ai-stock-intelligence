@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createChart, LineSeries } from "lightweight-charts";
-import { api, ApiError, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "../lib/api";
+import { api, ApiError, basisLabel, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "../lib/api";
 import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import Icon from "../lib/Icon";
@@ -174,11 +174,11 @@ function Comparables({ ticker, own, data }) {
     {!data.group && <p className="muted">La app no tiene agrupada esta emisora con otras parecidas.</p>}
     {data.group && !data.rows.length && <p className="muted">Giro: {data.group}. No hay otras emisoras de este giro en tu catálogo.</p>}
     {usable.length > 0 && <div className="tablewrap"><table><caption className="sr">Múltiplos de emisoras parecidas a {ticker}</caption>
-      <thead><tr><th>Emisora</th><th>Ejercicio</th>{METRICS.map(([key, label]) => <th key={key} className="num">{label}</th>)}</tr></thead>
+      <thead><tr><th>Emisora</th><th>Periodo</th>{METRICS.map(([key, label]) => <th key={key} className="num">{label}</th>)}</tr></thead>
       <tbody>
-        {!own.reason && <tr><td><strong>{ticker}</strong></td><td>{own.fiscal_year}</td>{cells(own)}</tr>}
-        {usable.map((r) => <tr key={r.instrument_id}><td><Link href={`/accion/${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link></td><td>{r.fiscal_year}{r.stale ? " · atrasado" : ""}</td>{cells(r)}</tr>)}
-        {Object.values(data.median).some((v) => v != null) && <tr><td colSpan={2}>Mediana sin {ticker}</td>{cells(data.median)}</tr>}
+        {!own.reason && <tr><td><strong>{ticker}</strong></td><td>{basisLabel(own.recent)}</td>{cells(own.recent)}</tr>}
+        {usable.map((r) => <tr key={r.instrument_id}><td><Link href={`/accion/${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link></td><td>{basisLabel(r.recent)}{r.recent.basis === "YEAR" && r.stale ? " · atrasado" : ""}</td>{cells(r.recent)}</tr>)}
+        {Object.values(data.median_recent).some((v) => v != null) && <tr><td colSpan={2}>Mediana sin {ticker}</td>{cells(data.median_recent)}</tr>}
       </tbody></table></div>}
     {missing.length > 0 && <p className="muted small">Sin múltiplos: {missing.map((r) => `${r.ticker} (${r.reason.replace(/\.$/, "").toLowerCase()})`).join(", ")}.</p>}
     {data.group && data.rows.length > 0 && <p className="muted small">Giro: {data.group}, agrupación propia de la app. Solo compara emisoras de tu catálogo; la mediana necesita al menos {data.min_for_median} datos. Un múltiplo más bajo no significa que esté barata.</p>}
@@ -250,9 +250,12 @@ export default function Ficha({ ticker }) {
     <section className="card" aria-labelledby="sheet-multiples">
       <h2 id="sheet-multiples">Múltiplos</h2>
       {multiples.reason ? <p className="muted">{multiples.reason}</p> : <>
-        <dl className="sales-breakdown">{METRICS.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{multiples[key] == null ? "—" : fmtNumber(multiples[key])}</dd></div>)}</dl>
-        <p className="muted small">Ejercicio {multiples.fiscal_year}, fuente {providerLabel(multiples.source)}{multiples.stale ? "; informe atrasado" : ""}.</p>
-        {multiples.note && <p className="muted small">{multiples.note}</p>}</>}
+        <dl className="sales-breakdown">{METRICS.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{multiples.recent[key] == null ? "—" : fmtNumber(multiples.recent[key])}</dd></div>)}</dl>
+        {multiples.recent.basis === "TTM"
+          ? <p className="muted small">Con los últimos 12 meses, al {fmtDay(multiples.recent.period_end)}, y su balance del {fmtDay(multiples.recent.balance_end)}; fuente {providerLabel(multiples.recent.source)}.{multiples.pe != null && ` Con su ejercicio ${multiples.fiscal_year}, cerrado el ${fmtDay(multiples.period_end)}, el P/E es ${fmtNumber(multiples.pe)}.`}</p>
+          : <p className="muted small">Ejercicio {multiples.fiscal_year}, fuente {providerLabel(multiples.source)}{multiples.stale ? "; informe atrasado" : ""}.</p>}
+        {multiples.note && <p className="muted small">{multiples.note}</p>}
+        </>}
     </section>
 
     <Financials rows={d.financials} />

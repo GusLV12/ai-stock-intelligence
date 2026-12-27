@@ -132,6 +132,9 @@ const PROVIDERS = {
   CSV: "archivo CSV",
   XLSX: "archivo Excel",
 };
+/** De qué periodo es un múltiplo `recent`: los últimos 12 meses o el último ejercicio. */
+export const basisLabel = (recent) => `${recent.basis === "TTM" ? "12 meses al" : "Año al"} ${fmtDay(recent.period_end)}`;
+
 export const providerLabel = (code) => PROVIDERS[code] ?? code;
 
 /** Cantidad con su palabra en singular o plural: «1 precio», «3 precios». */

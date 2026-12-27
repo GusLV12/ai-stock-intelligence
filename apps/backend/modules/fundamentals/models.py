@@ -68,6 +68,29 @@ class StatementCheck(models.Model):
     instrument = models.OneToOneField(Instrument, on_delete=models.CASCADE, related_name="statement_check")
     checked_at = models.DateTimeField()
     reason = models.CharField(max_length=200, blank=True, default="")
+    trailing = models.BooleanField(default=False)  # si esa consulta ya pidió también los últimos 12 meses
+
+
+class TrailingFigures(models.Model):
+    """Resultados de los últimos 12 meses y el último balance trimestral. Solo la descarga más reciente: sirve para los
+    múltiplos de hoy, no para el Screener ni para un backtest, que usan los ejercicios versionados."""
+
+    instrument = models.OneToOneField(Instrument, on_delete=models.CASCADE, related_name="trailing_figures")
+    period_end = models.DateField()
+    balance_end = models.DateField()
+    currency = models.CharField(max_length=3)
+    source = models.CharField(max_length=30)
+    fetched_at = models.DateTimeField()
+    revenue = models.DecimalField(**MONEY)
+    net_income = models.DecimalField(**MONEY)
+    cfo = models.DecimalField(**MONEY)
+    capex = models.DecimalField(**MONEY)
+    ebitda = models.DecimalField(**MONEY)
+    total_debt = models.DecimalField(**MONEY)
+    cash = models.DecimalField(**MONEY)
+    equity = models.DecimalField(**MONEY)
+    equity_prev = models.DecimalField(**MONEY)  # el de un año antes, para el ROE
+    shares_outstanding = models.DecimalField(**MONEY)
 
 
 from .screen_models import SavedScreen, ScreenRun  # noqa: F401  (registra los modelos en la app)

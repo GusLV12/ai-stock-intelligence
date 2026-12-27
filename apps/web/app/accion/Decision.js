@@ -19,10 +19,11 @@ function valueText(v, currency) {
 
 function peersText(own, peers) {
   if (own.reason) return own.reason;
+  const { recent } = own, medians = peers.median_recent;
   const parts = [["pe", "P/E"], ["ev_ebitda", "EV/EBITDA"], ["ps", "P/S"]]
-    .filter(([key]) => own[key] != null)
-    .map(([key, label]) => `${label} ${fmtNumber(own[key])}${peers.median[key] == null ? "" : ` (parecidas: ${fmtNumber(peers.median[key])})`}`);
-  return parts.length ? `${parts.join(" · ")}.` : "Sin múltiplos que se puedan calcular.";
+    .filter(([key]) => recent[key] != null)
+    .map(([key, label]) => `${label} ${fmtNumber(recent[key])}${medians[key] == null ? "" : ` (parecidas: ${fmtNumber(medians[key])})`}`);
+  return parts.length ? `${parts.join(" · ")}. ${recent.basis === "TTM" ? "Últimos 12 meses" : `Ejercicio ${own.fiscal_year}`}.` : "Sin múltiplos que se puedan calcular.";
 }
 
 function businessText(rows) {
