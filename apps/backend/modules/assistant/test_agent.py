@@ -99,7 +99,9 @@ def test_herramienta_desconocida_o_argumentos_invalidos_no_rompen(user):
 
 def test_no_hay_herramientas_de_escritura():
     names = {t["function"]["name"] for t in TOOL_SPECS}
-    assert names == {"portfolio_summary", "list_positions", "get_transactions", "search_documents"}
+    assert names == {
+        "portfolio_summary", "list_positions", "portfolio_results", "portfolio_exposure", "get_transactions", "search_documents",
+    }  # fmt: skip
 
 
 def test_aislamiento_entre_usuarios(user):

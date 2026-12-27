@@ -6,9 +6,9 @@ import { useRef, useState } from "react";
 import { api, ApiError, fmtAge, providerLabel } from "../lib/api";
 import Documentos from "./Documentos";
 
-const EXAMPLES = ["¿Cuánto vale mi portafolio?", "¿Cuáles son mis 3 posiciones más grandes?", "¿Qué compré en los últimos 90 días?"];
+const EXAMPLES = ["¿Cuánto vale mi portafolio?", "¿Cuánto he ganado o perdido?", "¿En qué sectores está mi dinero?", "¿Cuáles son mis 3 posiciones más grandes?", "¿Qué compré en los últimos 90 días?"];
 
-const TOOLS = { portfolio_summary: "resumen del portafolio", list_positions: "posiciones", get_transactions: "compras y ventas", search_documents: "tus documentos" };
+const TOOLS = { portfolio_summary: "resumen del portafolio", list_positions: "posiciones", portfolio_results: "lo metido y lo ganado", portfolio_exposure: "sectores y concentración", get_transactions: "compras y ventas", search_documents: "tus documentos" };
 const toolLabel = (name) => TOOLS[name] ?? name;
 
 export default function Asistente() {

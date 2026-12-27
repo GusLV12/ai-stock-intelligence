@@ -21,6 +21,8 @@ class Case:
 CASES = [
     Case("valor_total", "¿Cuánto vale mi portafolio?", frozenset({"portfolio_summary"})),
     Case("posiciones", "Lista mis posiciones con su peso en el portafolio.", frozenset({"list_positions"})),
+    Case("ganancia", "¿Cuánto he ganado o perdido desde que invierto?", frozenset({"portfolio_results"})),
+    Case("sectores", "¿En qué sector tengo más dinero?", frozenset({"portfolio_exposure"})),
     Case("movimientos", "¿Qué operaciones hice en los últimos 90 días?", frozenset({"get_transactions"})),
     Case("saludo", "Hola, ¿qué puedes hacer?", frozenset()),
     Case(

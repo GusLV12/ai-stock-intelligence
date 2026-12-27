@@ -8,6 +8,8 @@ Expone tu portafolio y Quant Lab a clientes MCP (Claude Code, Codex) por `stdio`
 |---|---|---|
 | `portfolio_summary` | `portfolio:read` | Totales por moneda, MXN de referencia, XIRR si es evaluable, procedencia de precios |
 | `list_positions` | `portfolio:read` | Posiciones con precio, proveedor y antigüedad |
+| `portfolio_results` | `portfolio:read` | Lo metido y lo ganado, en total y por emisora, frente al mismo dinero en el S&P 500; exige una credencial con todas tus cuentas |
+| `portfolio_exposure` | `portfolio:read` | Peso por emisora, sector (agrupación propia), clase y moneda |
 | `get_transactions` | `transactions:read` | Movimientos en un periodo (máx. 366 días, 200 filas) |
 | `get_cash_movements` | `transactions:read` | Dividendos, retenciones, depósitos y retiros del libro, uno por uno (máx. 366 días, 200 filas) |
 | `tax_year_summary` | `tax:read` | Ventas y dividendos de un ejercicio con pendientes y pesos de referencia; no calcula impuestos |

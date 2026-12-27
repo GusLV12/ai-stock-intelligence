@@ -20,7 +20,7 @@ MAX_PARAM_LEN = 100
 
 # Scopes que existen hoy. Solo lectura: no hay scopes de escritura ni de movimiento de fondos.
 SCOPES = {
-    "portfolio:read": "Resumen y posiciones de las cuentas autorizadas",
+    "portfolio:read": "Resumen, posiciones, ganancia por emisora y concentración de las cuentas autorizadas",
     "transactions:read": "Movimientos de las cuentas autorizadas (acotados por periodo)",
     "tax:read": "Resumen preliminar de ventas y dividendos por ejercicio de las cuentas autorizadas",
     "calculators:run": "Calculadoras de CAGR y precio máximo (solo cálculo; no lee tu cartera)",

@@ -68,7 +68,16 @@ ROUTES = [
         "search_documents",
         re.compile(r"\bdocumento|\bpdf\b|\binformes?\b|\b10-?[kq]\b|\bseg[uú]n el reporte", re.IGNORECASE),
     ),
+    ("portfolio_exposure", re.compile(r"\bsector|concentra|diversific", re.IGNORECASE)),
     ("portfolio_summary", re.compile(r"dividend|dep[oó]sit|retenci|retiro|aportaci", re.IGNORECASE)),
+    (
+        "portfolio_results",
+        re.compile(
+            r"s&p|\b[ií]ndice\b|\b(?:he|llevo|voy) (?:ganad|ganando|perdid|perdiendo|metid|invertid)"
+            r"|\b(?:gan|perd)(?:é|e|í|i) (?:con|en)\b|(?:ganancia|p[eé]rdida)s? (?:con|por|de) (?:cada )?(?:acci|emisora)",
+            re.IGNORECASE,
+        ),
+    ),
     (
         "get_transactions",
         re.compile(r"operaci|movimiento|transacci|compr[eé]|vend[ií]|historial", re.IGNORECASE),

@@ -20,6 +20,12 @@ Se marcan como no verificadas las cifras y fechas que no están en ese texto y l
 pides una lista y la respuesta omite emisoras, la pantalla dice cuáles; no detecta que falten operaciones de una emisora que
 sí menciona. Con `qwen3:1.7b`, a «¿Qué compré en noviembre?» contestó con una sola compra. Por eso «Datos consultados», debajo de cada respuesta, muestra el texto que recibió el modelo; si discrepan, vale ese texto.
 
+## Qué se le puede preguntar
+
+Totales y efectivo, posiciones, compras y ventas de un periodo, cuánto se ha metido y ganado (en total, por emisora y frente
+al S&P 500), en qué sectores está el dinero y lo que digan los documentos cargados. El sistema elige la consulta por las
+palabras de la pregunta si el modelo no lo hace. Las cifras son las mismas de Portafolio e Inteligencia.
+
 ## Documentos
 
 En «Documentos para consultar» puedes cargar PDF con texto o TXT (10 MB, 400 páginas, 20 documentos). La app guarda solo

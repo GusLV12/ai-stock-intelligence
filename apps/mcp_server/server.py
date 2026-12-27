@@ -105,6 +105,21 @@ async def list_positions() -> dict:
 
 
 @mcp.tool(annotations=READ_ONLY)
+async def portfolio_results() -> dict:
+    """Cuánto dinero se ha metido y cuánto se ha ganado o perdido: en total y con cada emisora, sumando ventas, lo que
+    se conserva y dividendos netos, y la diferencia frente al mismo dinero en el S&P 500 en las mismas fechas.
+    No es ganancia fiscal. Exige una credencial con todas las cuentas. Scope: portfolio:read."""
+    return await _call("portfolio_results", "portfolio:read", tools.portfolio_results)
+
+
+@mcp.tool(annotations=READ_ONLY)
+async def portfolio_exposure() -> dict:
+    """Dónde está concentrado el dinero: peso por emisora, sector (agrupación propia), clase de activo y moneda.
+    Solo cuentas autorizadas. Scope: portfolio:read."""
+    return await _call("portfolio_exposure", "portfolio:read", tools.portfolio_exposure)
+
+
+@mcp.tool(annotations=READ_ONLY)
 async def get_transactions(start: str | None = None, end: str | None = None, limit: int = 50) -> dict:
     """Movimientos (compras y ventas) de las cuentas autorizadas en un periodo.
     start y end son fechas ISO 8601 (por defecto, los últimos 90 días); el periodo máximo es de 366 días

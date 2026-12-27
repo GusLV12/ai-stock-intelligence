@@ -41,6 +41,25 @@ TOOL_SPECS = [
     {
         "type": "function",
         "function": {
+            "name": "portfolio_results",
+            "description": (
+                "Cuánto dinero se ha metido y cuánto se ha ganado o perdido, en total y con cada emisora (ventas, lo que "
+                "se conserva y dividendos), y la comparación con el S&P 500."
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "portfolio_exposure",
+            "description": "En qué sectores, clases y emisoras está concentrado el dinero, en porcentaje.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "get_transactions",
             "description": (
                 "Compras y ventas en un periodo. start y end son fechas ISO (YYYY-MM-DD); "
@@ -91,6 +110,8 @@ def search_documents(cred, query: str = "") -> dict:
 _FUNCS = {
     "portfolio_summary": (tools.portfolio_summary, set()),
     "list_positions": (tools.list_positions, set()),
+    "portfolio_results": (tools.portfolio_results, set()),
+    "portfolio_exposure": (tools.portfolio_exposure, set()),
     "get_transactions": (tools.get_transactions, {"start", "end", "limit"}),
     "search_documents": (search_documents, {"query"}),
 }

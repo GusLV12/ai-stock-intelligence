@@ -167,7 +167,86 @@ def _transactions(d: dict) -> list[str]:
     return out
 
 
-_BUILDERS = {"portfolio_summary": _summary, "list_positions": _positions, "get_transactions": _transactions}
+def _results(d: dict) -> list[str]:
+    out = []
+    for cur, found in (d.get("by_currency") or {}).items():
+        totals, money, rows = found["totals"], found.get("money") or {}, found["rows"]
+        if money.get("invested"):
+            guess = Decimal(money.get("unrecorded") or 0)
+            part = (
+                f" Incluye {money['unrecorded']} {cur} estimados, sin depósito registrado."
+                if guess > 0
+                else ""
+            )
+            out.append(f"Dinero metido (depósitos menos retiros): {money['invested']} {cur}.{part}")
+        elif money.get("reason"):
+            out.append(f"Dinero metido en {cur}: no disponible. {money['reason']}")
+        if totals["total"] is None:
+            out.append(
+                f"Ganancia total en {cur}: no disponible; falta el precio de {', '.join(found['unpriced'])}."
+            )
+        else:
+            pct = f", {money['gain_pct']} % de lo metido" if money.get("gain_pct") else ""
+            out.append(f"Ganancia o pérdida total: {totals['total']} {cur}{pct}.")
+        out.append(
+            f"- en ventas: {totals['realized']} {cur}\n- sin vender: {totals['unrealized'] or 'no disponible'} {cur}"
+            f"\n- dividendos netos: {totals['dividends']} {cur}"
+        )
+        if totals.get("versus") is not None:
+            ahead = sum(r["versus"] is not None and Decimal(r["versus"]) > 0 for r in rows)
+            out.append(
+                f"El mismo dinero en el S&P 500, en las mismas fechas: {totals['index']} {cur}. Diferencia: "
+                f"{totals['versus']} {cur}. Superan al S&P 500 {ahead} de {len(rows)} emisoras."
+            )
+        known = [r for r in rows if r["total"] is not None]
+        if known:
+            best, worst = known[0], known[-1]  # ya vienen de mayor a menor
+            out.append(f"La que más ha dado: {best['ticker']}, {best['total']} {cur}. La que menos: {worst['ticker']}, {worst['total']} {cur}.")  # fmt: skip
+        if found.get("price_at"):
+            out.append(f"El precio más antiguo que se usó es del {_day(found['price_at'])}.")
+        out.append("Por emisora, de mayor a menor (ganancia total, y frente al mismo dinero en el S&P 500):")
+        for r in rows:
+            total = f"{r['total']} {cur}" if r["total"] is not None else "sin precio"
+            versus = ""
+            if r.get("versus") is not None:
+                gap = Decimal(r["versus"])
+                versus = f"; {abs(gap)} {cur} {'menos' if gap < 0 else 'más'} que el S&P 500"
+            out.append(
+                f"- {r['ticker']}: {total}{versus}" + (" (con datos estimados)" if r["estimated"] else "")
+            )
+    return [*(out or ["El libro no tiene compras ni ventas."]), "No es ganancia fiscal."]
+
+
+CLASSES = {"STOCK": "acciones", "ADR": "ADR", "ETF": "fondos", "CRYPTO": "cripto", "CASH": "efectivo"}
+
+
+def _exposure(d: dict) -> list[str]:
+    if not d.get("evaluable"):
+        return ["No hay posiciones con precio: no se puede calcular la concentración."]
+
+    def pct(weight):
+        return f"{Decimal(str(weight)) * 100:.1f} %"
+
+    out = [f"Valor total considerado: {_cents(d['total_value_usd'])} USD."]
+    if d.get("cash_missing"):
+        out.append("Falta el efectivo de alguna cuenta: los pesos no lo incluyen.")
+    out.append("Por sector (agrupación propia):")
+    out += [
+        f"- {name}: {pct(g['weight'])} ({', '.join(g['tickers'])})" for name, g in d["by_industry"].items()
+    ]
+    out.append("Por clase: " + ", ".join(f"{CLASSES.get(k, k)} {pct(g['weight'])}" for k, g in d["by_asset_class"].items()) + ".")  # fmt: skip
+    top = d["positions"][:5]
+    out.append("Las que más pesan: " + ", ".join(f"{p['ticker']} {pct(p['weight'])}" for p in top) + ".")
+    return out
+
+
+_BUILDERS = {
+    "portfolio_summary": _summary,
+    "list_positions": _positions,
+    "portfolio_results": _results,
+    "portfolio_exposure": _exposure,
+    "get_transactions": _transactions,
+}
 
 
 def brief(name: str, data: dict, room: int) -> str | None:

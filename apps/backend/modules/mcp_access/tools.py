@@ -10,6 +10,9 @@ from modules.calculators.engine import CalcError
 from modules.calculators.service import calculate, target_buy_price
 from modules.fundamentals.screener import ScreenError, run_screen
 from modules.imports.models import PositionSnapshot
+from modules.intelligence.exposure import analyze as analyze_exposure
+from modules.intelligence.fund_api import latest_compositions
+from modules.intelligence.holdings import load_holdings
 from modules.intelligence.risk_api import risk_report
 from modules.intelligence.shocks import ShockError
 from modules.intelligence.shocks_api import scenario_report
@@ -17,6 +20,7 @@ from modules.portfolio.dashboard import build_dashboard, cash_flows, report_dash
 from modules.portfolio.documented import covered_pdf_trades
 from modules.portfolio.fiscal import sales_for_year, year_summary
 from modules.portfolio.models import CashEvent, Transaction
+from modules.portfolio.results import stock_results
 from modules.technical.api import _bars_for, _find_instrument, _freshness
 from modules.technical.signals import SignalError, analyze
 from modules.valuations.fair_value import plain
@@ -76,6 +80,47 @@ def list_positions(cred) -> dict:
     d = _current_dashboard(cred)
     return {"positions": d["positions"], "prices": d["prices"], "report": d.get("report"),
             "disclaimer": (d["disclaimer"] + " No es asesoría de inversión.") if d.get("report") else DISCLAIMER}  # fmt: skip
+
+
+def portfolio_results(cred) -> dict:
+    """Lo metido y lo ganado, en total y por emisora, frente al mismo dinero en el S&P 500."""
+    ids = set(allowed_account_ids(cred))
+    if ids != set(InvestmentAccount.objects.filter(owner=cred.owner).values_list("id", flat=True)):
+        # El cálculo es de todo el libro: dar un total con cuentas que la credencial no ve sería filtrarlas.
+        raise McpError("La ganancia por emisora junta todas tus cuentas; esta credencial no las tiene todas.")
+    return {
+        "by_currency": plain(stock_results(cred.owner)),
+        "disclaimer": "Según el libro: ventas, dividendos netos y lo que se tiene al último precio guardado, con comisiones. "
+        "No es ganancia fiscal. El índice supone el mismo dinero en las mismas fechas, sin comisiones y con dividendos "
+        "reinvertidos. No es asesoría de inversión.",
+    }
+
+
+def portfolio_exposure(cred) -> dict:
+    """Peso por emisora, sector, clase y moneda de las cuentas autorizadas. Sin la política: es de toda la cartera."""
+    loaded = load_holdings(cred.owner, account_ids=allowed_account_ids(cred))
+    out = analyze_exposure(loaded["holdings"], None, latest_compositions(cred.owner))
+    if not out["evaluable"]:
+        return {**plain(out), "disclaimer_mcp": DISCLAIMER}
+    keep = (
+        "evaluable",
+        "total_value_usd",
+        "by_industry",
+        "by_asset_class",
+        "by_currency",
+        "concentration",
+        "excluded",
+    )
+    positions = [{k: p[k] for k in ("ticker", "asset_class", "value", "weight")} for p in out["positions"]]
+    cash = any(not source["available"] for source in loaded["provenance"]["cash_reports"])
+    return {
+        **plain({k: out[k] for k in keep}),
+        "positions": plain(positions),
+        "cash_missing": cash,
+        "warnings": out.get("warnings", []),
+        "note": "weight es una fracción (0.25 = 25 %). Los sectores son una agrupación propia, no una clasificación oficial.",
+        "disclaimer_mcp": DISCLAIMER,
+    }
 
 
 def _parse_day(raw: str | None, name: str, end_of_day: bool = False) -> datetime | None:
