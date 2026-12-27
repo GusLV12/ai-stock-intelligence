@@ -334,3 +334,40 @@ test("la exposición agrupa por sector y avisa si uno supera el límite de la po
   await expect(page.getByLabel("Máximo por sector (%)")).toHaveValue("35");
   expect(errors).toEqual([]);
 });
+
+test("escenarios: la cartera de hoy en las caídas pasadas del mercado", async ({ page }) => {
+  const errors = watchErrors(page);
+  const row = (ticker, change, usd, estimated = false) => ({ ticker, change, change_usd: usd, estimated });
+  const positions = [row("AAA", "-0.4521", "-123456.78"), row("BBB", "-0.10", "-1000.00", true), row("ORO", "0.05", "50.00")];
+  const full = {
+    evaluable: true, reason: null, value_usd: "1234567.89", excluded: ["SINP"], index: "VOO", from: "2022-01-03", to: "2026-01-14", providers: ["YAHOO_UNOFFICIAL"], provenance: null, fx: null,
+    falls: [
+      { from: "2025-02-19", to: "2025-04-08", recovered: null, index: "-0.1890", portfolio: "-0.2512", change_usd: "-124406.78", estimated_weight: "0", positions },
+      { from: "2022-01-03", to: "2022-10-12", recovered: "2024-01-19", index: "-0.2536", portfolio: "-0.3311", change_usd: "-124406.78", estimated_weight: "0.084", positions },
+    ],
+    drops: ["-0.10", "-0.20", "-0.30"].map((index) => ({ index, portfolio: String(Number(index) * 1.3), change_usd: "-124406.78", estimated_weight: "0", positions })),
+  };
+  let body = full;
+  await page.route("**/api/v1/portfolio/past-falls", (route) => route.fulfill({ json: body }));
+  await page.goto("/inteligencia");
+  await page.getByRole("tab", { name: "Escenarios" }).click();
+  const card = page.getByRole("region", { name: "Si se repitiera una caída del mercado" });
+  await expect(card.getByText("Todavía no vuelve a su máximo")).toBeVisible();
+  await expect(card.getByText(/Volvió a su máximo el/)).toBeVisible();
+  await expect(card.getByText(/El 8% de tu cartera es una estimación/)).toHaveCount(1);
+  await expect(card.getByText(/no se cuentan: SINP/)).toBeVisible();
+  await expect(card.getByRole("row", { name: /^20% −26\.0/ })).toBeVisible();
+  for (const summary of await card.getByText("Ver cada emisora").all()) await summary.click();
+  await expect(card.getByRole("row", { name: /BBB\s*Estimada/ })).toHaveCount(2);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    for (const wrap of await card.locator(".tablewrap").all()) expect(await wrap.evaluate((e) => e.scrollWidth - e.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/caidas${width}.png` });
+  }
+  body = { ...full, evaluable: false, reason: "Faltan los cierres de VOO.", falls: [], drops: [] };
+  await page.reload();
+  await page.getByRole("tab", { name: "Escenarios" }).click();
+  await expect(card.getByText("Faltan los cierres de VOO.")).toBeVisible();
+  expect(errors).toEqual([]);
+});

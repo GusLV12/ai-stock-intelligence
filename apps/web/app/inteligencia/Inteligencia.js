@@ -10,6 +10,7 @@ import Loading from "../lib/Loading";
 import Contribution from "./Contribution";
 import FundComposition from "./FundComposition";
 import Outlook from "./Outlook";
+import PastFalls from "./PastFalls";
 import Profile from "./Profile";
 import { ASSET_CLASSES, Notes, pct, Provenance, Stat, usd, useGuard, WeightTable } from "./shared";
 import TradeImpact from "./TradeImpact";
@@ -28,7 +29,7 @@ const TABS = [
 const GUIDE = [
   ["Exposición", "Distribución por emisora, clase, sector y moneda."],
   ["Aportar y rebalancear", "Cómo repartir una aportación o acercarte a tus pesos objetivo."],
-  ["Escenarios", "Impacto de cambios hipotéticos en la cartera."],
+  ["Escenarios", "Tu cartera en caídas pasadas del mercado o con cambios que tú elijas."],
   ["Simular operación", "Qué cambia en tu cartera si compras o vendes."],
   ["Riesgo histórico", "Volatilidad, caídas y correlaciones históricas."],
   ["Rango posible", "Entre cuánto y cuánto podría valer tu cartera, con altibajos como los pasados."],
@@ -281,6 +282,7 @@ function Shocks() {
   const d = state.status === "ready" ? state.data : null;
   return (
     <div className="stack">
+      <PastFalls />
       <form className="card form" onSubmit={run}>
         <fieldset>
           <legend>Escenario determinista</legend>
