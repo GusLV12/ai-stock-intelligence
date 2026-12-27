@@ -9,6 +9,8 @@ import CostoPromedio from "./CostoPromedio";
 import SalesImport from "./SalesImport";
 import SalesReview from "./SalesReview";
 import DividendTax from "./DividendTax";
+import TaxClasses from "./TaxClasses";
+import TaxYears from "./TaxYears";
 import YearEnd from "./YearEnd";
 import Icon from "../lib/Icon";
 import Loading from "../lib/Loading";
@@ -165,6 +167,8 @@ export default function Ventas() {
       <p className="muted small">Un Excel con todos los ejercicios y todas las cuentas: ventas, compras de cada venta, dividendos y dudas por resolver. Incluye todas tus ventas; no lleva tu nombre ni el de tus cuentas.</p></div>
       <button type="button" className="ghost" onClick={downloadForAccountant} disabled={preparing}><Icon name="download" /> {preparing ? "Preparando…" : "Descargar resumen"}</button></div></section>
     <YearEnd revision={revision} />
+    <TaxYears revision={revision} />
+    <TaxClasses revision={revision} onChange={() => setRevision((x) => x + 1)} />
     <DividendTax revision={revision} />
     <SalesReview revision={revision} />
     <div className="sales-filters"><label>Cuenta <select value={account} onChange={(e) => resetFilter(setAccount, e.target.value, account)}><option value="">Todas las cuentas</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>

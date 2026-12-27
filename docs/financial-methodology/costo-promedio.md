@@ -19,9 +19,30 @@ Datos: FIX (`SF43718`) e INPC general mensual (`SP1`) de Banxico, guardados al p
 
 - Vender hoy es un supuesto: último precio y último tipo de cambio guardados, sin la comisión de la venta. Para una venta real vale el tipo de cambio de la tabla.
 - El INPC del mes en curso no existe todavía: lo comprado este mes no se actualiza.
-- Las acciones y los ADR se suman juntos. Los fondos van aparte y sus pérdidas no se restan de las ganancias de acciones.
+- Solo suman y restan entre sí las emisoras que siguen la regla de las acciones (ver «Qué regla sigue cada emisora»).
 - Si a una acción le falta un dato, no hay total de pérdidas. Lo comprado con datos estimados se marca.
 - No calcula el impuesto ni dice qué vender. Volver a comprar baja el costo, así que parte del ahorro solo se aplaza.
+
+## Todos los ejercicios
+
+`portfolio/tax_years.py`, «Tus ejercicios» en «Ventas por ejercicio» (`GET /api/v1/tax/years`). Junta el resultado de cada año con la misma mecánica:
+
+- **Pérdidas de acciones**: se restan de las ganancias de acciones de los diez ejercicios siguientes, primero la más vieja y en cuanto se pueda, porque la ley quita el derecho sobre lo que se pudo restar y no se restó.
+- Van **sin actualizar por INPC**, aunque la ley lo permite: la cifra real puede ser algo mayor.
+- Lo que va aparte no suma ni resta con las acciones (ver «Qué regla sigue cada emisora»).
+- Si a un año le falta un dato no tiene cifra, y las pérdidas de los años siguientes dejan de ser evaluables.
+- **Declarado** (`POST /api/v1/tax/years/<año>/declared`): guarda las cifras de ese día. Si después cambian, la pantalla y «Qué revisar hoy» lo dicen. La marca se puede quitar y cada cambio queda registrado. La pone el usuario: la app no sabe qué se presentó.
+- Si algún año cerró con pérdida, el Excel del contador incluye cuánto se restaría cada año y cuánto quedaría.
+
+## Qué regla sigue cada emisora
+
+`portfolio/tax_class.py`, sección del mismo nombre en «Ventas por ejercicio» (`/api/v1/tax/classes`). El usuario marca cada emisora con lo que le diga su contador:
+
+- **Como acción**: suma con las ventas de acciones del art. 129 y sus pérdidas se restan de esas ganancias.
+- **Aparte**: queda fuera de esa suma.
+- **Por confirmar** (sin marcar): las acciones y los ADR se cuentan como acciones; los fondos y lo demás, aparte. Es un supuesto de la app.
+
+Cambia «Antes de cerrar el año», «Tus ejercicios», el aviso de fin de año y el Excel del contador, para todos los años. No toca el libro ni los dividendos. Cada cambio queda registrado. Si un ejercicio ya estaba marcado como declarado y sus cifras cambian, la app lo avisa.
 
 Por confirmar con el contador:
 

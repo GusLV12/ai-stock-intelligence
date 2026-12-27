@@ -1,8 +1,8 @@
 """Antes de cerrar el año: lo ganado en las ventas del ejercicio y lo que resultaría de vender hoy lo que queda.
 
 Las dos cifras usan el costo promedio actualizado de `average_cost.py`, para que se puedan sumar. No calcula el impuesto
-ni dice qué conviene vender. Los fondos van aparte: no está confirmado que sigan las reglas de las acciones (art. 129
-de la LISR), y sus pérdidas no se restan aquí de las ganancias de acciones.
+ni dice qué conviene vender. Lo que el usuario marca «Aparte» en `tax_class.py`, y los fondos mientras no se marquen,
+no suma con las acciones ni resta de ellas: no está confirmado que siga el art. 129 de la LISR.
 
 Vender hoy es un supuesto: usa el último precio y el último tipo de cambio guardados, sin la comisión de la venta. El
 INPC del mes en curso todavía no existe, así que lo comprado este mes no se actualiza.
@@ -12,7 +12,6 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modules.instruments.models import Instrument
 from modules.pricing.services import latest_fx, latest_price
 
 from .api import _stringify, fetch_banxico
@@ -27,8 +26,7 @@ from .average_cost import (
     update_factor,
 )
 from .fiscal import CENT, MX, ZERO
-
-SHARES = (Instrument.AssetClass.STOCK, Instrument.AssetClass.ADR)
+from .tax_class import SHARES, Rules
 
 
 def _factor(bought, today, data, sale_index):
@@ -38,7 +36,7 @@ def _factor(bought, today, data, sale_index):
     return None if index is None or sale_index is None else update_factor(index, sale_index)
 
 
-def _open_row(instrument, quantity, layers, today, data, fx) -> dict:
+def _open_row(instrument, quantity, layers, today, data, fx, rules) -> dict:
     """Lo que resultaría de vender hoy toda la posición."""
     price = latest_price(instrument)
     rate = None if price is None else ONE if price.currency == "MXN" else fx and fx.rate
@@ -61,7 +59,7 @@ def _open_row(instrument, quantity, layers, today, data, fx) -> dict:
         "ticker": next(
             (i.value for i in instrument.identifiers.all() if i.kind == "TICKER"), instrument.name
         ),
-        "fund": instrument.asset_class not in SHARES,
+        "fund": rules.of(instrument.id, instrument.asset_class)["rule"] != SHARES,
         "value_mxn": value,
         "updated_cost_mxn": updated,
         "result_mxn": None if reasons else value - updated,
@@ -79,15 +77,15 @@ def _total(rows):
 def year_end(user, today=None) -> dict:
     today = today or timezone.now().astimezone(MX).date()
     sold = average_cost_year(user, today.year)
-    data, fx, rows = _Data(), latest_fx("USD", "MXN"), []
+    data, fx, rows, rules = _Data(), latest_fx("USD", "MXN"), [], Rules(user)
     for events in _events(user):
         _, quantity, layers = _replay(events, data)
         if quantity > 0:
             instrument = next(e.instrument for *_, e in events)
-            rows.append(_open_row(instrument, quantity, layers, today, data, fx))
+            rows.append(_open_row(instrument, quantity, layers, today, data, fx, rules))
     rows.sort(key=lambda r: (r["result_mxn"] is None, r["result_mxn"] or ZERO, r["ticker"]))
-    shares = [r for r in sold["rows"] if r["asset_class"] in SHARES]
-    funds = [r for r in sold["rows"] if r["asset_class"] not in SHARES]
+    shares = [r for r in sold["rows"] if r["rule"] == SHARES]
+    funds = [r for r in sold["rows"] if r["rule"] != SHARES]
     held = [r for r in rows if not r["fund"]]
     known = _total(held) is not None
     losing = [r for r in held if r["result_mxn"] is not None and r["result_mxn"] < 0]

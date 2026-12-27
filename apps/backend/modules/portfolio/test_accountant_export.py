@@ -1,5 +1,5 @@
 import io
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
 import openpyxl
@@ -13,6 +13,7 @@ from modules.pricing.models import PriceIndex
 from modules.pricing.services import record_fx
 
 from .services import record_buy, record_cash_event, record_sell
+from .tax_years import tax_years
 
 URL = "/api/v1/tax/accountant.xlsx"
 
@@ -236,3 +237,21 @@ def test_la_fecha_de_una_compra_estimada_se_marca(book):
         "Saldo de apertura: fecha y costo aproximados",
         "Estimada a partir de un reporte",
     ]
+
+
+def test_las_perdidas_de_acciones_se_arrastran_por_anio(book):
+    """Sin pérdidas la sección no aparece; con ellas, dice cuánto queda cada año."""
+    account, client = book
+    title = "Pérdidas de acciones de años anteriores (referencia B, sin lo que va aparte ni actualización)"
+    assert title not in {k[0] for k in sections(load(client)["Resumen"])}
+    bbb = instrument("BBB")
+    record_buy(account=account, instrument=bbb, quantity=D(1), price=D(100), executed_at=at(2025, 3, 4))
+    record_sell(account=account, instrument=bbb, quantity=D(1), price=D(1), executed_at=at(2025, 6, 3))
+    save_rates()
+    found = {k[1]: v for k, v in sections(load(client)["Resumen"]).items() if k[0] == title}
+    rows = tax_years(account.owner, date(2026, 6, 10))["rows"]
+    assert rows[0]["shares_mxn"] < 0
+    left = found["Pérdidas que quedarían por restar"][: len(rows)]
+    assert [D(str(v)) for v in left] == [
+        -rows[0]["shares_mxn"]
+    ] * 2  # en 2026 solo se vendió un fondo: no la usa

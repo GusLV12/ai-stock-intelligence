@@ -18,6 +18,7 @@ from modules.pricing.models import FxRate, PriceIndex
 
 from .fiscal import CENT, MX, ZERO, _no_fix_day
 from .models import StockSplit, Transaction
+from .tax_class import Rules
 
 METHOD = "art129-promedio-v1"
 ONE = Decimal(1)
@@ -109,6 +110,7 @@ def _sale_row(tx, held, layers, data):
         "account": tx.account.name,
         "ticker": next((i.value for i in tx.instrument.identifiers.all() if i.kind == "TICKER"), ""),
         "instrument": tx.instrument.name,
+        "instrument_id": tx.instrument_id,
         "asset_class": tx.instrument.asset_class,
         "executed_at": tx.executed_at,
         "quantity": tx.quantity,
@@ -172,6 +174,9 @@ def average_cost_year(user, year: int, account_id=None) -> dict:
         if last_sale is None:
             continue
         rows += _replay(events[: last_sale + 1], data, year)[0]
+    rules = Rules(user)
+    for row in rows:
+        row |= rules.of(row["instrument_id"], row["asset_class"])
     if account_id is not None:
         rows = [r for r in rows if r["account_id"] == account_id]
     rows.sort(key=lambda r: (r["executed_at"], r["id"]))

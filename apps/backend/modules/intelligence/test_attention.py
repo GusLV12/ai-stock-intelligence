@@ -10,6 +10,7 @@ from modules.imports.models import PositionSnapshot, SnapshotLine
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.models import CashEvent
 from modules.portfolio.services import record_buy
+from modules.portfolio.tax_years import mark
 from modules.pricing.history_models import DailyClose
 from modules.pricing.services import record_fx, record_price
 from modules.technical.models import PriceAlert
@@ -185,3 +186,23 @@ def test_avisa_al_cumplirse_el_plazo_para_revisar_la_politica(account):
     ]
     PortfolioPolicy.objects.create(user=account.owner, name="P2")  # otra versión, sin plazo
     assert at(datetime(2026, 1, 1, tzinfo=UTC)) == []
+
+
+def test_los_ejercicios_declarados_se_vigilan_y_en_abril_se_recuerda_el_que_falta(account):
+    april = datetime(2027, 4, 5, 18, tzinfo=UTC)
+    assert kinds(account, april) == []  # sin ventas ni dividendos no hay nada que recordar
+    record_fx("USD", "MXN", D(20), "BANXICO_FIX", datetime(2026, 5, 11, 18, tzinfo=UTC))
+
+    def dividend():
+        CashEvent.objects.create(
+            account=account, kind="DIVIDEND", amount=D(10), currency="USD", occurred_at=datetime(2026, 5, 13, 18, tzinfo=UTC)
+        )  # fmt: skip
+
+    dividend()
+    [item] = attention(account.owner, april)["items"]
+    assert (item["kind"], item["year"]) == ("tax_return", 2026)
+    assert kinds(account, april + timedelta(days=30)) == []
+    mark(account.owner, 2026, True, april.date())
+    assert kinds(account, april) == []
+    dividend()
+    assert kinds(account, april) == ["tax_year_changed"]

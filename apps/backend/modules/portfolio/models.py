@@ -175,3 +175,7 @@ class StockSplit(models.Model):
 
     def delete(self, *args, **kwargs):
         raise models.ProtectedError("Un split no se borra; use una reversa.", {self})
+
+
+from .tax_class_models import TaxClass  # noqa: F401  (registra el modelo)
+from .tax_year_models import TaxYearRecord  # noqa: F401  (registra el modelo)

@@ -8,7 +8,9 @@ proveedores, y no dice qué comprar o vender.
 * emisoras que cambiaron 5 % o más en su última sesión;
 * títulos que no coinciden entre el último reporte de GBM y el libro, si el libro no tiene movimientos posteriores;
 * el 10 % de los dividendos extranjeros que vence en los próximos 10 días;
-* en la segunda mitad de diciembre, las pérdidas sin vender que podrían restarse de las ganancias del año.
+* en la segunda mitad de diciembre, las pérdidas sin vender que podrían restarse de las ganancias del año;
+* los ejercicios marcados como declarados cuyas cifras cambiaron;
+* en abril, el ejercicio anterior si no está marcado como declarado.
 """
 
 from datetime import timedelta
@@ -26,6 +28,7 @@ from modules.portfolio.dashboard import build_dashboard, report_dashboard
 from modules.portfolio.dividend_tax import dividend_tax
 from modules.portfolio.fiscal import MX, ZERO
 from modules.portfolio.models import Transaction
+from modules.portfolio.tax_years import changed_years, undeclared_year
 from modules.portfolio.year_end import year_end
 from modules.technical.alerts import _check, describe
 from modules.technical.models import PriceAlert
@@ -175,6 +178,14 @@ def _year_end(user, today) -> list[dict]:
     ]
 
 
+def _declared_years(user, today) -> list[dict]:
+    items = [{"kind": "tax_year_changed", "year": r["year"]} for r in changed_years(user, today)]
+    # La declaración anual de personas físicas se presenta en abril.
+    if today.month == 4 and (year := undeclared_year(user, today)):
+        items.append({"kind": "tax_return", "year": year})
+    return items
+
+
 def attention(user, now=None) -> dict:
     now = now or timezone.now()
     today = now.astimezone(MX).date()
@@ -188,6 +199,7 @@ def attention(user, now=None) -> dict:
             *_differences(user),
             *_dividend_tax(user, today),
             *_year_end(user, today),
+            *_declared_years(user, today),
         ],
         "move_pct": MOVE_PCT,
     }

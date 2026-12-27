@@ -53,7 +53,7 @@ export default function CostoPromedio({ year, account }) {
             <td>{fmtDay(saleDay(r.executed_at))}</td><td>{r.ticker || r.instrument}</td><td className="num">{fmtQty(r.quantity)}</td>
             <td className="num">{fmtAmount(r.proceeds_mxn, "MXN")}</td><td className="num">{fmtAmount(r.cost_mxn, "MXN")}</td><td className="num">{fmtAmount(r.updated_cost_mxn, "MXN")}</td>
             <td className={`num ${signClass(r.result_mxn)}`}>{fmtAmount(r.result_mxn, "MXN")}</td>
-            <td>{[r.reason, r.estimated && "usa datos estimados", r.asset_class === "ETF" && "fondo: confirmar si le aplica el art. 129"].filter(Boolean).join("; ") || "—"}</td>
+            <td>{[r.reason, r.estimated && "usa datos estimados", r.asset_class !== "STOCK" && !r.rule_confirmed && "confirmar si le aplica el art. 129", r.rule_confirmed && r.rule === "OTHER" && "la marcaste aparte"].filter(Boolean).join("; ") || "—"}</td>
           </tr>)}</tbody></table></div>
       </details>
     </>}

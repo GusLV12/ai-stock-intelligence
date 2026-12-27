@@ -13,6 +13,8 @@ consulta proveedores, no marca alertas como cumplidas y no dice qué comprar o v
 | Títulos distintos | El último reporte de GBM y el libro no coinciden | `imports/snapshots.py` |
 | 10 % de dividendos | Vence en los próximos 10 días (siempre es el día 17) | `portfolio/dividend_tax.py` |
 | Cierre del año | Del 15 al 31 de diciembre, si hay ganancias en ventas de acciones y pérdidas sin vender | `portfolio/year_end.py` |
+| Ejercicio declarado que cambió | Un año marcado como declarado ya no da las mismas cifras | `portfolio/tax_years.py` |
+| Declaración anual | En abril, si el año anterior tuvo ventas o dividendos y no está marcado como declarado | `portfolio/tax_years.py` |
 
 ## Supuestos
 

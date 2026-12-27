@@ -137,7 +137,7 @@ test("el costo promedio actualizado dice qué falta y muestra el resultado al tr
   await expect(card).toContainText("2,100.00");
   await expect(card.getByRole("button", { name: "Traer INPC y tipos de cambio" })).toHaveCount(0);
   await card.getByText("Ver cada venta (1)").click();
-  await expect(card.getByRole("cell", { name: /usa datos estimados; fondo: confirmar/ })).toBeVisible();
+  await expect(card.getByRole("cell", { name: /usa datos estimados; confirmar/ })).toBeVisible();
   await card.screenshot({ path: testInfo.outputPath("promedio.png") });
   await page.setViewportSize({ width: 375, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -179,7 +179,7 @@ test("el balance de las ventas se calcula con el libro y no depende del ejercici
 
 test("antes de cerrar el año: lo ganado, las pérdidas sin vender y lo que falta", async ({ page }) => {
   const errors = watchErrors(page);
-  const row = (ticker, result, over) => ({ ticker, fund: false, value_mxn: "12345.67", updated_cost_mxn: "12345.67", result_mxn: result, estimated: false, price_at: "2026-12-24T21:00:00Z", reason: null, ...over });
+  const row = (ticker, result, over) => ({ instrument: ticker.charCodeAt(0), quantity: "2.5", ticker, fund: false, value_mxn: "12345.67", updated_cost_mxn: "12345.67", result_mxn: result, estimated: false, price_at: "2026-12-24T21:00:00Z", reason: null, ...over });
   const sold = { shares: 12, shares_mxn: "10000.00", funds: 3, funds_mxn: "2000.00", estimated: 0 };
   const base = { year: 2026, today: "2026-12-25", sold, fx: { rate: "19.8440", provider: "YAHOO_UNOFFICIAL", observed_at: "2026-12-25T13:00:00Z" }, price_at: "2026-12-24T21:00:00Z", missing_fix: [] };
   const missing = { ...base, rows: [row("AAA", "-12345.67"), row("BBB", null, { value_mxn: null, updated_cost_mxn: null, reason: "falta algún INPC" })], losing: { count: null, losses_mxn: null, after_mxn: null, estimated: ["AAA"] }, missing_inpc: ["2026-05-01"] };
@@ -190,12 +190,12 @@ test("antes de cerrar el año: lo ganado, las pérdidas sin vender y lo que falt
   await expect(card.getByText("Falta un dato de alguna acción")).toBeVisible();
   await expect(card.getByText(/Sin datos suficientes: BBB/)).toBeVisible();
   await card.getByRole("button", { name: "Traer INPC y tipos de cambio" }).click();
-  await expect(card.getByText(/en 12 ventas de acciones; aparte, \+\$2,000\.00 en 3 ventas de fondos/)).toBeVisible();
+  await expect(card.getByText(/en 12 ventas de acciones; aparte, \+\$2,000\.00 en 3 ventas que no cuentan como acciones/)).toBeVisible();
   await expect(card.getByText(/en 1 acción que hoy vale menos que su costo/)).toBeVisible();
   await expect(card.getByText(/la pérdida que sobra puede restarse en los diez años siguientes/)).toBeVisible();
   await expect(card.getByText(/AAA: el costo incluye compras estimadas/)).toBeVisible();
   await card.getByText("Ver cada posición (3)").click();
-  await expect(card.getByRole("row", { name: /ORO/ })).toContainText("Fondo, aparte");
+  await expect(card.getByRole("row", { name: /ORO/ })).toContainText("Aparte");
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -228,6 +228,68 @@ test("el 10 % de los dividendos: por mes, fecha límite y lo que falta", async (
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     expect(await card.locator(".tablewrap").evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
     if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/diez${width}.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("tus ejercicios: pérdidas por restar, marcar como declarado y aviso si cambia", async ({ page }) => {
+  const errors = watchErrors(page);
+  const row = (year, shares, over = {}) => ({ year, shares: 3, shares_mxn: shares, funds: 1, funds_mxn: "-1234.50", dividends_mxn: "456.78", estimated: 0, used_mxn: "0", after_mxn: shares, left: [], current: false, declared_at: null, changes: [], ...over });
+  const loss = [{ year: 2024, mxn: "7654.32", until: 2034 }];
+  const now = row(2026, "12345.67", { used_mxn: "2345.67", after_mxn: "10000.00", current: true, estimated: 2 });
+  const first = { rows: [row(2024, "-9999.99"), row(2025, null, { after_mxn: null }), now], left: loss };
+  const second = { rows: [row(2024, "-9999.99", { declared_at: "2025-04-10T18:00:00Z", changes: [{ figure: "shares_mxn", was: "-8888.88", now: "-9999.99" }] }), row(2025, "0.00"), now], left: [] };
+  await page.route("**/api/v1/tax/years", (route) => route.fulfill({ json: first }));
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/tax/years/2024/declared"));
+  await page.route("**/api/v1/tax/years/*/declared", (route) => route.fulfill({ json: second }));
+  await page.goto("/ventas");
+  const card = page.getByRole("region", { name: "Tus ejercicios" });
+  await expect(card.getByText("Pérdidas de acciones por restar: $7,654.32 MXN de 2024, hasta 2034.")).toBeVisible();
+  await expect(card.getByText(/Falta un tipo de cambio o INPC en 2025.*Con compras o ventas estimadas: 2026/)).toBeVisible();
+  await expect(card.getByRole("row", { name: /^2026/ })).toContainText(/3 ventas de acciones.*\$10,000\.00 al restar pérdidas anteriores.*Aparte: −\$1,234\.50/);
+  await expect(card.getByRole("row", { name: /^2026/ }).getByRole("button")).toHaveCount(0);
+  await card.getByRole("button", { name: "Marcar 2024 como declarado" }).click();
+  expect((await sent).postDataJSON()).toEqual({ declared: true });
+  await expect(card.getByRole("note")).toContainText("2024 cambió desde que lo marcaste el 10 abr 2025: acciones, de −$8,888.88 MXN a −$9,999.99 MXN");
+  await expect(card.getByRole("button", { name: "Quitar la marca de 2024" })).toBeVisible();
+  await expect(card.getByText("No te quedan pérdidas de acciones por restar.")).toBeVisible();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await card.locator(".tablewrap").evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/ejercicios${width}.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("la regla fiscal de cada emisora se elige y recalcula los ejercicios", async ({ page }) => {
+  const errors = watchErrors(page);
+  const row = (instrument, ticker, asset_class, over = {}) => ({ instrument, ticker, asset_class, clear: asset_class === "STOCK", default: asset_class === "ETF" ? "OTHER" : "SHARES", rule: asset_class === "ETF" ? "OTHER" : "SHARES", rule_confirmed: false, ...over });
+  const rows = [row(2, "CERT", "ADR"), row(3, "FND", "ETF"), row(1, "AAA", "STOCK")];
+  let sent;
+  await page.route("**/api/v1/tax/classes", (route) => {
+    if (route.request().method() === "POST") sent = route.request().postDataJSON();
+    return route.fulfill({ json: { rows: sent ? rows.map((r) => (r.instrument === sent.instrument ? { ...r, rule: sent.rule, rule_confirmed: true } : r)) : rows } });
+  });
+  await page.goto("/ventas");
+  const card = page.getByRole("region", { name: "Qué regla sigue cada emisora" });
+  await expect(card.getByText("2 fondos y ADR por confirmar: CERT, FND.")).toBeVisible();
+  const choice = card.getByLabel("Regla de FND");
+  await expect(choice.locator("option:checked")).toHaveText("Por confirmar (cuenta aparte)");
+  await page.waitForLoadState("networkidle"); // que la carga inicial no se confunda con el recálculo
+  let again = 0;
+  page.on("request", (r) => { if (r.url().endsWith("/api/v1/tax/years")) again += 1; });
+  await choice.selectOption({ label: "Como acción" });
+  await expect.poll(() => sent).toEqual({ instrument: 3, rule: "SHARES" });
+  await expect.poll(() => again).toBeGreaterThan(0); // «Tus ejercicios» se vuelve a pedir
+  await expect(card.getByText("1 fondo o ADR por confirmar: CERT.")).toBeVisible();
+  await card.getByText("Ver tus acciones (1)").click();
+  await expect(card.getByLabel("Regla de AAA").locator("option:checked")).toHaveText("Por confirmar (cuenta como acción)");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    for (const wrap of await card.locator(".tablewrap").all()) expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/reglas${width}.png` });
   }
   expect(errors).toEqual([]);
 });

@@ -46,6 +46,14 @@ const NOTICES = {
     text: `Llevas ${fmtMoney(i.gained_mxn, "MXN")} ganados en ventas de acciones y ${fmtMoney(String(i.losses_mxn).replace("-", ""), "MXN")} de pérdidas sin vender en ${plural(i.count, "emisora", "emisoras")}. Son cifras de referencia.`,
     href: "/ventas", link: "Ver en Ventas",
   }),
+  tax_year_changed: (i) => ({
+    title: `Cambiaron las cifras de ${i.year}`,
+    text: "Lo tienes marcado como declarado y tu libro ya no da lo mismo. Revisa con tu contador si hace falta corregir la declaración.", href: "/ventas", link: "Ver en Ventas",
+  }),
+  tax_return: (i) => ({
+    title: `En abril se presenta la declaración anual de ${i.year}`,
+    text: "Ese año tuviste ventas o dividendos. Si ya la presentaste, márcalo en «Tus ejercicios».", href: "/ventas", link: "Ver en Ventas",
+  }),
 };
 
 /** Lo que merece una mirada hoy. `version` cambia cuando llegan precios nuevos. Sin avisos no ocupa espacio. */
@@ -67,7 +75,7 @@ export default function Attention({ version }) {
       <ul>
         {items.map((item, index) => {
           const { title, text, href, link } = NOTICES[item.kind](item);
-          return <li key={`${item.kind}-${item.id ?? item.ticker ?? item.subject ?? item.account ?? index}`}>
+          return <li key={`${item.kind}-${item.id ?? item.ticker ?? item.subject ?? item.account ?? item.year ?? index}`}>
             <p><strong>{title}</strong><span className="muted small">{text}</span></p>
             <Link href={href} className="small">{link}</Link>
           </li>;

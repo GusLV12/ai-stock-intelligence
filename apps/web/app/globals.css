@@ -567,6 +567,8 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .sales-filters { justify-content: flex-start; }
 .sales-filters label, .sales-section-head label, .sales-import-form label { display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-sm); font-weight: 600; }
 .sales-section-head h2 { margin: 0; }
+.tax-year-change { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.tax-year-change p { margin: 0; flex: 1 1 260px; }
 .sales-summary { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); display: flex; flex-wrap: wrap; align-items: stretch; }
 .sales-summary-currency { display: flex; flex: 3 1 600px; flex-wrap: wrap; }
 .sales-count.sales-count { border-right: 0; }
@@ -1007,3 +1009,9 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .table-download { padding: 6px 10px; font-size: var(--fs-sm); }
 .data-table-head .table-download { margin-left: auto; }
 details > .table-download { margin-top: 10px; }
+
+/* Regla fiscal por emisora: el selector se encoge con la pantalla */
+.tax-rules table { table-layout: fixed; width: 100%; min-width: 0; }
+.tax-rules th:first-child { width: 34%; }
+.tax-rules td { text-align: left; }
+.tax-rules select { width: 100%; max-width: 340px; min-width: 0; text-overflow: ellipsis; }

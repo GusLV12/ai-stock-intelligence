@@ -80,6 +80,8 @@ from modules.portfolio.dashboard import DashboardView, HistoryView
 from modules.portfolio.dividends import DividendIncomeView
 from modules.portfolio.results import StockResultsView
 from modules.portfolio.sales_review import SalesReviewView
+from modules.portfolio.tax_class import TaxClassesView
+from modules.portfolio.tax_years import TaxYearMarkView, TaxYearsView
 from modules.portfolio.year_end import YearEndView
 from modules.pricing.api import FxRefreshView, FxView, HistoricalFixView, PriceRefreshView, PricesView
 from modules.quant.api import (
@@ -158,6 +160,9 @@ urlpatterns = [
     ),
     path("api/v1/tax/accountant.xlsx", AccountantXlsxView.as_view(), name="tax-accountant"),
     path("api/v1/tax/year-end", YearEndView.as_view(), name="tax-year-end"),
+    path("api/v1/tax/classes", TaxClassesView.as_view(), name="tax-classes"),
+    path("api/v1/tax/years", TaxYearsView.as_view(), name="tax-years"),
+    path("api/v1/tax/years/<int:year>/declared", TaxYearMarkView.as_view(), name="tax-year-declared"),
     path("api/v1/tax/dividends", DividendTaxView.as_view(), name="tax-dividends"),
     path("api/v1/tax/years/<int:year>/summary", TaxYearSummaryView.as_view(), name="tax-summary"),
     path("api/v1/tax/years/<int:year>/sales", TaxYearSalesView.as_view(), name="tax-sales"),

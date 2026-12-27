@@ -249,3 +249,16 @@ def year_summary(user, year: int, account_id=None, account_ids=None) -> dict:
             "actualizado, no FIFO; no todo ETF entra en él, y los dividendos extranjeros se acumulan aparte."
         ),
     }
+
+
+def active_years(user) -> list[int]:
+    """Ejercicios con alguna venta o dividendo."""
+    sold = Transaction.objects.filter(
+        account__owner=user, operation=Transaction.Operation.SELL, status=Transaction.Status.CONFIRMED
+    ).values_list("executed_at", flat=True)
+    paid = CashEvent.objects.filter(
+        account__owner=user,
+        status=Transaction.Status.CONFIRMED,
+        kind__in=[CashEvent.Kind.DIVIDEND, CashEvent.Kind.WITHHOLDING],
+    ).values_list("occurred_at", flat=True)
+    return sorted({moment.astimezone(MX).year for moment in [*sold, *paid]})

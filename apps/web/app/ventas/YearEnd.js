@@ -43,7 +43,7 @@ export default function YearEnd({ revision }) {
     {message && <p className="notice warn" role="status">{message}</p>}
     <dl>
       <Figure label={`Ya ganaste o perdiste en ${year}`} value={sold.shares_mxn}
-        sub={`MXN, en ${plural(sold.shares, "venta de acciones", "ventas de acciones")}${sold.funds ? `; aparte, ${gain(sold.funds_mxn)} en ${plural(sold.funds, "venta de fondos", "ventas de fondos")}` : ""}`} />
+        sub={`MXN, en ${plural(sold.shares, "venta de acciones", "ventas de acciones")}${sold.funds ? `; aparte, ${gain(sold.funds_mxn)} en ${plural(sold.funds, "venta que no cuenta como acción", "ventas que no cuentan como acciones")}` : ""}`} />
       <Figure label="Pérdidas sin vender" value={losing.losses_mxn}
         sub={losing.count == null ? "Falta un dato de alguna acción" : `MXN, en ${plural(losing.count, "acción que hoy vale", "acciones que hoy valen")} menos que su costo`} />
       {losing.count > 0 && <Figure label="Si las vendieras todas hoy" value={losing.after_mxn}
@@ -56,7 +56,7 @@ export default function YearEnd({ revision }) {
         <caption className="sr">Resultado en pesos si vendieras hoy cada posición</caption>
         <thead><tr><th scope="col">Emisora</th><th scope="col" className="num col-wide">Vale hoy</th><th scope="col" className="num col-wide">Costo actualizado</th><th scope="col" className="num">Si vendieras hoy</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.ticker}>
-          <th scope="row"><Link href={`/accion/${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link>{r.fund && <small className="src">Fondo, aparte</small>}{r.estimated && <small className="src">Estimada</small>}</th>
+          <th scope="row"><Link href={`/accion/${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link>{r.fund && <small className="src">Aparte</small>}{r.estimated && <small className="src">Estimada</small>}</th>
           <td className="num col-wide">{fmtAmount(r.value_mxn, "MXN")}</td>
           <td className="num col-wide">{fmtAmount(r.updated_cost_mxn, "MXN")}</td>
           <td className={`num ${signClass(r.result_mxn)}`}>{r.result_mxn == null ? <>—<small className="src">{r.reason}</small></> : <Value>{gain(r.result_mxn)}</Value>}</td>
@@ -70,6 +70,6 @@ export default function YearEnd({ revision }) {
       {fx && `Dólar de hoy: ${Number(fx.rate).toFixed(4)} (${providerLabel(fx.provider)}, ${fmtDate(fx.observed_at)}). `}
       Según tu libro y sin la comisión de la venta.
     </p>
-    <p className="muted small">Según el artículo 129 de la LISR, las pérdidas se restan de ganancias del mismo tipo, de este año o de los diez siguientes; si pudiste restarlas en un año y no lo hiciste, pierdes ese derecho. La ley no fija un plazo para volver a comprar. Confirma con tu contador si cuenta el día de la orden o el de la liquidación, y cómo se tratan los fondos y los ADR.</p>
+    <p className="muted small">Según el artículo 129 de la LISR, las pérdidas se restan de ganancias del mismo tipo, de este año o de los diez siguientes; si pudiste restarlas en un año y no lo hiciste, pierdes ese derecho. La ley no fija un plazo para volver a comprar. Confirma con tu contador si cuenta el día de la orden o el de la liquidación.</p>
   </section>;
 }

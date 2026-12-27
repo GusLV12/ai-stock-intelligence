@@ -10,12 +10,11 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from modules.instruments.models import Instrument
-
 from .average_cost import average_cost_year
 from .dividend_tax import dividend_tax
-from .fiscal import CENT, MX, ZERO, FixRates, _dividends, sales_for_year
+from .fiscal import CENT, MX, ZERO, FixRates, _dividends, active_years, sales_for_year
 from .models import CashEvent, LotDisposal, Transaction
+from .tax_class import OTHER, SHARES
 
 FONT = "Arial"
 HEAD = PatternFill("solid", fgColor="1F3864")
@@ -25,6 +24,7 @@ MONEY, QTY, RATE, DAY, INT = "#,##0.00;[Red]-#,##0.00;0.00", "#,##0.00######", "
 MISSING = "No disponible"
 BY_HAND = "Capturada a mano, sin conciliar"
 KINDS = {"ETF": "Fondo", "ADR": "ADR", "CRYPTO": "Cripto"}
+RULES = {SHARES: "Como acción", OTHER: "Aparte"}
 
 # (título, clave, formato, ancho)
 SALES = [
@@ -33,6 +33,7 @@ SALES = [
     ("Fecha de venta", "day", DAY, 12),
     ("Emisora", "ticker", None, 12),
     ("Tipo", "kind", None, 10),
+    ("Regla (art. 129)", "rule", None, 24),
     ("Moneda", "currency", None, 9),
     ("Títulos", "quantity", QTY, 15),
     ("Importe", "gross", MONEY, 13),
@@ -116,21 +117,9 @@ def _mxn(amount, rate):
     return None if rate is None else amount * rate
 
 
-def _years(user) -> list[int]:
-    sold = Transaction.objects.filter(
-        account__owner=user, operation=Transaction.Operation.SELL, status=Transaction.Status.CONFIRMED
-    ).values_list("executed_at", flat=True)
-    paid = CashEvent.objects.filter(
-        account__owner=user,
-        status=Transaction.Status.CONFIRMED,
-        kind__in=[CashEvent.Kind.DIVIDEND, CashEvent.Kind.WITHHOLDING],
-    ).values_list("occurred_at", flat=True)
-    return sorted({moment.astimezone(MX).year for moment in [*sold, *paid]})
-
-
 def collect(user) -> dict:
     """Filas de las tres hojas. Las cifras son las mismas que muestra «Ventas por ejercicio»."""
-    rates, years = FixRates(), _years(user)
+    rates, years = FixRates(), active_years(user)
     sales, lots, dividends = [], [], {}
     for year in years:
         average = {r["id"]: r for r in average_cost_year(user, year)["rows"]}
@@ -155,6 +144,7 @@ def collect(user) -> dict:
             sales.append(
                 {
                     "year": year, "number": number, "day": day, "ticker": ticker, "kind": KINDS.get(b["asset_class"], "Acción"),
+                    "apart": b["rule"] == OTHER, "marked": b["rule_confirmed"], "rule": f"{RULES[b['rule']]}, {'marcada por el usuario' if b['rule_confirmed'] else 'por confirmar'}",
                     "currency": s["currency"], "quantity": s["quantity"], "gross": s["gross_proceeds"], "fees": s["fees"],
                     "net": s["realized_pnl_book"] + s["cost_basis_book"], "cost": s["cost_basis_book"], "result": s["realized_pnl_book"],
                     "fx": s["fx_sale"], "net_a": s["net_proceeds_mxn"], "cost_a": s["cost_mxn"], "result_a": s["result_mxn"],
@@ -235,15 +225,16 @@ def _total(rows, key):
     return None if None in values else sum(values, ZERO).quantize(CENT)
 
 
-def _questions(data, today, funds) -> list[str]:
+def _questions(data, today) -> list[str]:
     first = (
         "¿Cuál de las dos referencias corresponde usar, A o B? En B, ¿el costo de cada compra se convierte con el tipo de "
         "cambio publicado en el DOF el día anterior, o ese criterio aplica solo al ingreso de la venta?"
     )
     out = [first]
-    if funds:
+    doubtful = sorted({s["ticker"] for s in data["sales"] if s["kind"] != "Acción" and not s["marked"]})
+    if doubtful:
         out.append(
-            f"¿Las ventas de fondos ({', '.join(funds)}) entran en el art. 129 de la LISR o se acumulan de otra forma?"
+            f"¿Las ventas de fondos y ADR ({', '.join(doubtful)}) entran en el art. 129 de la LISR o se acumulan de otra forma?"
         )
     out.append("¿Las acciones extranjeras de estas cuentas cumplen los requisitos del art. 129?")
     if data["dividends"]:
@@ -284,7 +275,7 @@ def _notes(data, today) -> list[str]:
     return out
 
 
-def _summary(ws, data, today, funds):
+def _summary(ws, data, today):
     years = data["years"]
     last = len(years) + 1
     ws.column_dimensions["A"].width = 58
@@ -355,8 +346,21 @@ def _summary(ws, data, today, funds):
         totals("Ingreso neto", sales, "net_b")
         totals("Costo promedio actualizado", sales, "cost_b")
         totals("Resultado", sales, "result_b", bold=True)
-        if funds:
-            totals(f"   De eso, por ventas de fondos ({', '.join(funds)})", [s for s in sales if s["kind"] == "Fondo"], "result_b")  # fmt: skip
+        apart = sorted({s["ticker"] for s in sales if s["apart"]})
+        if apart:
+            totals(f"   De eso, por ventas que van aparte ({', '.join(apart)})", [s for s in sales if s["apart"]], "result_b")  # fmt: skip
+    carried = data["carried"]
+    if any(r["shares_mxn"] is not None and r["shares_mxn"] < 0 for r in carried):
+        section(
+            "Pérdidas de acciones de años anteriores (referencia B, sin lo que va aparte ni actualización)"
+        )
+        line("Resultado de acciones", [r["shares_mxn"] for r in carried])
+        line("Pérdidas anteriores que se restarían", [r["used_mxn"] for r in carried])
+        line("Resultado después de restarlas", [r["after_mxn"] for r in carried], bold=True)
+        line(
+            "Pérdidas que quedarían por restar",
+            [None if r["left"] is None else sum((x["mxn"] for x in r["left"]), ZERO) for r in carried],
+        )
     for currency in sorted({d["currency"] for d in dividends}):
         group = [d for d in dividends if d["currency"] == currency]
         section(f"Dividendos en {currency}")
@@ -370,7 +374,7 @@ def _summary(ws, data, today, funds):
         totals("10 % adicional", data["months"], "tax_mxn", bold=True)
     row += 1
     section("Preguntas para el contador")
-    for i, text in enumerate(_questions(data, today, funds), 1):
+    for i, text in enumerate(_questions(data, today), 1):
         paragraph(f"{i}. {text}")
     row += 1
     section("Qué conviene saber")
@@ -385,10 +389,13 @@ def build_accountant_xlsx(user, today) -> bytes | None:
     data = collect(user)
     if not data["years"]:
         return None
-    funds = sorted({s["ticker"] for s in data["sales"] if s["kind"] == KINDS[Instrument.AssetClass.ETF]})
+    from .tax_years import tax_years  # aquí y no arriba: ese módulo usa `api.py`, que importa este
+
+    # Solo los años de este libro: uno marcado como declarado y ya sin movimientos no tiene columna.
+    data["carried"] = [r for r in tax_years(user, today)["rows"] if r["year"] in data["years"]]
     wb = Workbook()
     wb.active.title = "Resumen"
-    _summary(wb.active, data, today, funds)
+    _summary(wb.active, data, today)
     _table(wb, "Ventas", SALES, data["sales"], SALES_NOTE)
     _table(wb, "Compras de cada venta", LOTS, data["lots"], LOTS_NOTE)
     _table(wb, "Dividendos", DIVIDENDS, data["dividends"], DIVIDENDS_NOTE)
