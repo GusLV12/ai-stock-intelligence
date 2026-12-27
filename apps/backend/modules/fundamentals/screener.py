@@ -25,7 +25,8 @@ from .multiples import fx_to, measure
 from .quality import measures
 from .services import latest_years
 
-MODEL_VERSION = "screener-v2"  # v2: precio, tamaño, liquidez, giro, país, ROIC y dilución
+# v2: precio, tamaño, liquidez, giro, país, ROIC y dilución. v3: margen y crecimiento de utilidad por acción y de flujo libre
+MODEL_VERSION = "screener-v3"
 STALE_MONTHS = 15
 STALE_PRICE_DAYS = 7
 VOLUME_DAYS = 20  # sesiones con las que se promedia lo negociado al día
@@ -99,6 +100,9 @@ def parse_params(params: dict) -> dict:
         "max_pe": _dec(params, "max_pe", Decimal(0), Decimal(10_000)),
         "min_roic": _dec(params, "min_roic", Decimal(-1), Decimal(20)),
         "max_dilution": _dec(params, "max_dilution", Decimal(-1), Decimal(20)),
+        "min_operating_margin": _dec(params, "min_operating_margin", Decimal(-1), Decimal(1)),
+        "min_eps_growth": _dec(params, "min_eps_growth", Decimal(-1), Decimal(20)),
+        "min_fcf_growth": _dec(params, "min_fcf_growth", Decimal(-1), Decimal(20)),
         "min_market_cap": _dec(params, "min_market_cap", Decimal(0), HUGE),
         "min_dollar_volume": _dec(params, "min_dollar_volume", Decimal(0), HUGE),
         "sector": _choice(params, "sector", PEER_GROUPS),
@@ -262,7 +266,7 @@ def _same(name, value, wanted):
 
 
 def _business(instrument, ticker, years, quote, f, today) -> dict:
-    """Lo que no depende de una valoración del usuario: precio, tamaño, liquidez, giro, país, ROIC y dilución."""
+    """Lo que no depende de una valoración del usuario: precio, tamaño, liquidez, giro, país y calidad."""
     cur, prev = years[0], (years[1] if len(years) > 1 else None)
     out = {"pe": None, "market_cap": None}
     if quote:
@@ -277,7 +281,7 @@ def _business(instrument, ticker, years, quote, f, today) -> dict:
         **out,
         "loss": cur.net_income is not None and cur.net_income <= 0,
         "roic": quality["roic"],
-        "dilution": quality["dilution"],
+        **{k: quality[k] for k in ("dilution", "operating_margin", "eps_growth", "fcf_growth")},
         "dollar_volume": dollar_volume(instrument, today),
         "sector": sector if sector in PEER_GROUPS else None,
         "country": country_of(ticker),
@@ -291,12 +295,23 @@ def _business_checks(b: dict, f: dict) -> list[dict]:
             checks.append(_check("max_pe", False, "Perdió dinero: no tiene P/E."))
         else:
             checks.append(_limit("max_pe", b["pe"], f["max_pe"], f"P/E {b['pe']}.", "Sin P/E.", at_most=True))
-    percent = {k: "" if b[k] is None else f"{b[k]:+.1%}" for k in ("roic", "dilution")}
+    percent = {
+        k: "" if b[k] is None else f"{b[k]:+.1%}"
+        for k in ("roic", "dilution", "operating_margin", "eps_growth", "fcf_growth")
+    }
     if f["min_roic"] is not None:
         checks.append(_limit("min_roic", b["roic"], f["min_roic"], f"ROIC {percent['roic']}.", "Sin ROIC."))
     if f["max_dilution"] is not None:
         checks.append(_limit("max_dilution", b["dilution"], f["max_dilution"], f"Acciones {percent['dilution']}.",
                              "Sin las acciones de dos años seguidos.", at_most=True))  # fmt: skip
+    no_growth = "Sin dos años seguidos, o el anterior no fue positivo."
+    for key, text, missing in (
+        ("operating_margin", "Margen de operación", "Sin utilidad de operación o ventas."),
+        ("eps_growth", "Utilidad por acción", no_growth),
+        ("fcf_growth", "Flujo libre", no_growth),
+    ):
+        if (floor := f[f"min_{key}"]) is not None:
+            checks.append(_limit(f"min_{key}", b[key], floor, f"{text} {percent[key]}.", missing))
     if f["min_market_cap"] is not None:
         checks.append(_limit("min_market_cap", b["market_cap"], f["min_market_cap"],
                              f"Vale {b['market_cap']} USD.", "Sin valor de mercado en USD."))  # fmt: skip

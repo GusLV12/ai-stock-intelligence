@@ -6,7 +6,7 @@ import { api } from "../lib/api";
 /** Lo que se escribe en miles de millones o en millones de dólares. */
 export const UNITS = { min_market_cap: 1e9, min_dollar_volume: 1e6 };
 
-const PERCENTS = ["min_margin_of_safety", "max_debt_to_assets", "min_revenue_growth", "min_roic", "max_dilution"];
+export const PERCENTS = ["min_margin_of_safety", "max_debt_to_assets", "min_revenue_growth", "min_roic", "max_dilution", "min_operating_margin", "min_eps_growth", "min_fcf_growth"];
 const PLAIN = ["min_fscore", "max_pe", "sector", "country"];
 const text = (v) => (v == null ? "" : String(v));
 const FLAGS = ["require_positive_fcf", "require_fresh_data", "allow_partial_fscore"];

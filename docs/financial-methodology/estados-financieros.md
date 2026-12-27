@@ -31,6 +31,8 @@ y al abrir Fair Value o el Screener. A Yahoo solo se envía el símbolo. Si una 
 | ROIC | Utilidad de operación × (1 − 21 %) / promedio de (capital contable + deuda − efectivo) |
 | Efectivo sobre utilidad | Flujo operativo / utilidad neta, si fue positiva |
 | Dilución | Acciones / acciones del año anterior − 1, sin contar splits |
+| Crecimiento de la utilidad por acción | (1 + cambio de la utilidad neta) / (1 + dilución) − 1; vacío si el año anterior no hubo utilidad |
+| Crecimiento del flujo libre | Flujo libre / el del año anterior − 1; vacío si el anterior no fue positivo |
 
 * El 21 % es un supuesto fijo para todas (tasa federal de EE. UU.), no lo que pagó cada una. Una pérdida no recibe descuento.
 * El ROIC queda vacío si el capital invertido no llega al 10 % de los activos: con mucho efectivo o capital negativo saldría enorme sin
@@ -39,7 +41,7 @@ y al abrir Fair Value o el Screener. A Yahoo solo se envía el símbolo. Si una 
 
 ## Filtros del Screener
 
-Además del F-Score, margen, deuda, crecimiento y flujo: P/E, ROIC, dilución, valor de mercado y volumen diario en USD, sector y país de
+Además del F-Score, margen, deuda, crecimiento y flujo: P/E, ROIC, margen de operación, crecimiento de la utilidad por acción y del flujo libre, dilución, valor de mercado y volumen diario en USD, sector y país de
 la sede (agrupación propia, en `instruments/known.py`). Un dato que falta no aprueba. Una empresa que perdió dinero **no cumple** un P/E
 máximo: ahí no falta el dato. El volumen es el promedio negociado en las últimas 20 sesiones guardadas. En una corrida con fecha pasada
 no se usa el tipo de cambio de hoy.

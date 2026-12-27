@@ -170,9 +170,9 @@ async def simulate_portfolio(scenario: dict) -> dict:
 @mcp.tool(annotations=READ_ONLY)
 async def screen_undervalued_stocks(params: dict | None = None) -> dict:
     """Screener por reglas explícitas sobre los fundamentales cargados: min_fscore (Piotroski 0-9), min_margin_of_safety,
-    require_positive_fcf, max_debt_to_assets, min_revenue_growth, max_pe, min_roic, max_dilution, min_market_cap y
-    min_dollar_volume (USD), sector, country, require_fresh_data, as_of. Los porcentajes van en fracción (0.15 = 15 %). Cada fila trae su evidencia y las
-    dimensiones por separado (sin puntaje único). No guarda la corrida. No lee tu cartera. Scope: research:read."""
+    require_positive_fcf, max_debt_to_assets, min_revenue_growth, max_pe, min_roic, max_dilution, min_operating_margin,
+    min_eps_growth, min_fcf_growth, min_market_cap y min_dollar_volume (USD), sector, country, require_fresh_data, as_of.
+    Los porcentajes van en fracción (0.15 = 15 %). Cada fila trae su evidencia y las dimensiones por separado (sin puntaje único). No guarda la corrida. No lee tu cartera. Scope: research:read."""
     return await _call(
         "screen_undervalued_stocks", "research:read", tools.screen_undervalued_stocks, params=params
     )

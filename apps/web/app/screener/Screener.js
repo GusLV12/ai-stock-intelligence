@@ -8,7 +8,7 @@ import Icon from "../lib/Icon";
 import { MotionPanel } from "../lib/Motion";
 import ResultGuide from "../lib/ResultGuide";
 import Statements from "../lib/Statements";
-import SavedFilters, { UNITS } from "./SavedFilters";
+import SavedFilters, { PERCENTS, UNITS } from "./SavedFilters";
 import "./screener.css";
 
 const signed = (v) => (v == null ? null : `${Number(v) > 0 ? "+" : ""}${(Number(v) * 100).toFixed(1)}%`);
@@ -28,6 +28,9 @@ const FILTER_LABELS = {
   max_pe: "P/E máximo",
   min_roic: "ROIC mínimo",
   max_dilution: "Dilución máxima",
+  min_operating_margin: "Margen de operación",
+  min_eps_growth: "Crecimiento por acción",
+  min_fcf_growth: "Crecimiento del flujo libre",
   min_market_cap: "Valor de mercado",
   min_dollar_volume: "Volumen diario",
   sector: "Sector",
@@ -57,13 +60,9 @@ function payload(f) {
   const body = {};
   if (num(f.get("min_fscore"))) body.min_fscore = num(f.get("min_fscore")); // como texto: un valor inválido se rechaza, no se ignora
   if (f.get("allow_partial_fscore")) body.allow_partial_fscore = true;
-  if (num(f.get("min_margin_of_safety"))) body.min_margin_of_safety = pct(num(f.get("min_margin_of_safety")));
+  for (const key of PERCENTS) if (num(f.get(key))) body[key] = pct(num(f.get(key)));
   if (f.get("require_positive_fcf")) body.require_positive_fcf = true;
-  if (num(f.get("max_debt_to_assets"))) body.max_debt_to_assets = pct(num(f.get("max_debt_to_assets")));
-  if (num(f.get("min_revenue_growth"))) body.min_revenue_growth = pct(num(f.get("min_revenue_growth")));
   if (num(f.get("max_pe"))) body.max_pe = num(f.get("max_pe"));
-  if (num(f.get("min_roic"))) body.min_roic = pct(num(f.get("min_roic")));
-  if (num(f.get("max_dilution"))) body.max_dilution = pct(num(f.get("max_dilution")));
   for (const [key, unit] of Object.entries(UNITS)) {
     const value = num(f.get(key));
     if (value) body[key] = Number.isFinite(Number(value)) ? String(Number(value) * unit) : value;
@@ -201,6 +200,10 @@ export default function Screener() {
           <label className="field"><span>P/E máximo</span><input name="max_pe" inputMode="decimal" placeholder="25" /></label>
           <label className="field"><span>ROIC mínimo (%)</span><input name="min_roic" inputMode="decimal" placeholder="15" />
             <small className="muted">Lo que gana por cada peso invertido en el negocio</small></label>
+          <label className="field"><span>Margen de operación mínimo (%)</span><input name="min_operating_margin" inputMode="decimal" placeholder="15" /></label>
+          <label className="field"><span>Crecimiento de la utilidad por acción mínimo (%)</span><input name="min_eps_growth" placeholder="5" /></label>
+          <label className="field"><span>Crecimiento del flujo libre mínimo (%)</span><input name="min_fcf_growth" placeholder="5" />
+            <small className="muted">Frente al año anterior; si entonces perdió, no se puede calcular</small></label>
           <label className="field"><span>Dilución anual máxima (%)</span><input name="max_dilution" inputMode="decimal" placeholder="2" />
             <small className="muted">Cuánto creció su número de acciones; 0 pide que no emita</small></label>
           <label className="field"><span>Valor de mercado mínimo (miles de millones USD)</span><input name="min_market_cap" inputMode="decimal" placeholder="10" /></label>

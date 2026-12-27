@@ -7,6 +7,8 @@
   sin significar nada. Si solo falta el del ejercicio anterior, se usa el del cierre.
 * Efectivo sobre utilidad = flujo operativo / utilidad neta. Muy por debajo de 1, la utilidad no se está cobrando.
 * Dilución = cambio en el número de acciones frente al ejercicio anterior, sin contar splits. Negativa: recompró.
+* Crecimiento de la utilidad por acción y del flujo libre = cambio frente al ejercicio anterior. Si el anterior fue cero o
+  negativo no hay porcentaje: pasar de perder a ganar no se puede expresar así.
 
 Un dato ausente deja la medida vacía. En un banco la deuda y el efectivo son su negocio: no hay ROIC ni efectivo sobre utilidad.
 """
@@ -58,14 +60,22 @@ def _dilution(cur, prev) -> Decimal | None:
     return cur.shares_outstanding / (prev.shares_outstanding * factor) - 1
 
 
+def _growth(now, before) -> Decimal | None:
+    return None if now is None or before is None or before <= 0 else now / before - 1
+
+
 def measures(cur, prev, bank: bool = False) -> dict:
     """Medidas del ejercicio `cur`. `prev` solo se usa si es el inmediato anterior y en la misma moneda."""
     if prev and (prev.fiscal_year != cur.fiscal_year - 1 or prev.currency != cur.currency):
         prev = None
+    dilution = _dilution(cur, prev)
+    income = _growth(cur.net_income, prev.net_income) if prev else None
     return {
         "gross_margin": None if bank else _div(cur.gross_profit, cur.revenue),
         "operating_margin": None if bank else _div(cur.operating_income, cur.revenue),
         "roic": None if bank else _roic(cur, prev),
         "cash_conversion": None if bank else _div(cur.cfo, cur.net_income),
-        "dilution": _dilution(cur, prev),
+        "dilution": dilution,
+        "eps_growth": None if income is None or dilution is None else (1 + income) / (1 + dilution) - 1,
+        "fcf_growth": None if bank or prev is None else _growth(cur.free_cash_flow, prev.free_cash_flow),
     }

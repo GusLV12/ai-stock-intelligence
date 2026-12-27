@@ -81,10 +81,29 @@ def test_con_casi_nada_invertido_no_hay_roic(db, cash):
     assert measures(year(stock("AAA"), cash=cash), None)["roic"] is None
 
 
-def test_un_banco_solo_tiene_dilucion(db):
+def test_un_banco_solo_tiene_dilucion_y_utilidad_por_accion(db):
     ins = stock("BNK", sector_kind="bank")
     m = measures(year(ins), year(ins, LAST - 1), bank=True)
-    assert [k for k, v in m.items() if v is not None] == ["dilution"]
+    assert [k for k, v in m.items() if v is not None] == ["dilution", "eps_growth"]
+
+
+def test_crecimiento_por_accion_y_del_flujo_libre(db):
+    ins = stock("AAA")
+    before = year(
+        ins, LAST - 1, net_income=80, cfo=130, shares_outstanding=80
+    )  # 1 por acción; flujo libre 80
+    m = measures(
+        year(ins), before
+    )  # 100 entre 100 acciones: gana más, pero lo mismo por acción; flujo libre 100
+    assert m["eps_growth"] == 0 and m["fcf_growth"] == D("0.25")
+    for bad in (
+        {"net_income": -80, "cfo": 40},
+        {"net_income": 0, "cfo": 50},
+        {"net_income": None, "cfo": None},
+    ):
+        ins = stock(f"B{bad['cfo']}")
+        m = measures(year(ins), year(ins, LAST - 1, **bad))
+        assert m["eps_growth"] is m["fcf_growth"] is None  # de perder a ganar no hay porcentaje
 
 
 def test_no_compara_anos_salteados_ni_otra_moneda(db):
@@ -121,7 +140,7 @@ def test_un_split_no_es_dilucion(db):
 def test_filtros_de_precio_negocio_y_tamano(user):
     """NVDA: 100 acciones a 50 = 5,000; P/E 50."""
     ins = stock("NVDA")
-    year(ins, LAST - 1)
+    year(ins, LAST - 1, cfo=130)
     year(ins, shares_outstanding=102)
     row = only(user)["NVDA"]
     assert D(row["metrics"]["pe"]) == D(51) and D(row["metrics"]["market_cap"]) == D(5100)
@@ -129,6 +148,9 @@ def test_filtros_de_precio_negocio_y_tamano(user):
         ({"max_pe": "51"}, True), ({"max_pe": "50"}, False),
         ({"min_roic": "0.15"}, True), ({"min_roic": "0.16"}, False),
         ({"max_dilution": "0.02"}, True), ({"max_dilution": "0"}, False),
+        ({"min_operating_margin": "0.2"}, True), ({"min_operating_margin": "0.21"}, False),
+        ({"min_eps_growth": "-0.02"}, True), ({"min_eps_growth": "0"}, False),
+        ({"min_fcf_growth": "0.25"}, True), ({"min_fcf_growth": "0.26"}, False),
         ({"min_market_cap": "5100"}, True), ({"min_market_cap": "5101"}, False),
         ({"sector": "Semiconductores"}, True), ({"sector": "Software"}, False),
         ({"country": "Estados Unidos"}, True), ({"country": "Japón"}, False),
@@ -138,9 +160,10 @@ def test_filtros_de_precio_negocio_y_tamano(user):
 
 
 def test_lo_que_falta_no_aprueba_y_una_perdida_no_es_un_dato_que_falte(user):
-    year(stock("ZZZ", price=None), equity=None)
+    year(stock("ZZZ", price=None), equity=None, operating_income=None)
     year(stock("YYY"), net_income=-10)
     every = {"max_pe": "99", "min_roic": "-1", "max_dilution": "20", "min_market_cap": "0",
+             "min_operating_margin": "-1", "min_eps_growth": "-1", "min_fcf_growth": "-1",
              "min_dollar_volume": "0", "sector": "Software", "country": "Japón"}  # fmt: skip
     rows = only(user, every)
     assert set(rows["ZZZ"]["missing_data_filters"]) == set(every) and not rows["ZZZ"]["passed"]

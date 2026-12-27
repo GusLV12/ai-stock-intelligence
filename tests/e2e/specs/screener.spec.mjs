@@ -50,9 +50,10 @@ test("filtros de precio, tamaño y negocio, y su versión guardada", async ({ pa
   await page.getByLabel("País de la sede").selectOption("Estados Unidos");
   await page.getByLabel(/P\/E máximo/).fill("50");
   await page.getByLabel(/Valor de mercado mínimo/).fill("2.5");
+  await page.getByLabel(/utilidad por acción mínimo/).fill("40");
   const sent = page.waitForRequest((r) => r.url().endsWith("/screeners/fair-value") && r.method() === "POST");
   await page.getByRole("button", { name: "Ejecutar y guardar" }).click();
-  expect((await sent).postDataJSON()).toEqual({ max_pe: "50", min_market_cap: "2500000000", country: "Estados Unidos" });
+  expect((await sent).postDataJSON()).toEqual({ max_pe: "50", min_eps_growth: "0.40", min_market_cap: "2500000000", country: "Estados Unidos" });
   await expect(page.getByRole("region", { name: "Resultados" })).toBeInViewport();
   await page.getByLabel("Mostrar también las no aprobadas").check();
   const row = page.getByRole("row", { name: /^AAA No aprobada/ }); // P/E sobre 50; la app no conoce su país
@@ -67,6 +68,7 @@ test("filtros de precio, tamaño y negocio, y su versión guardada", async ({ pa
   await page.getByRole("button", { name: /^Grandes y baratas/ }).click();
   await expect(page.getByLabel("País de la sede")).toHaveValue("Estados Unidos");
   await expect(page.getByLabel(/Valor de mercado mínimo/)).toHaveValue("2.5");
+  await expect(page.getByLabel(/utilidad por acción mínimo/)).toHaveValue("40");
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

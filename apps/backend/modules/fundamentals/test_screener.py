@@ -221,7 +221,7 @@ def test_api_guarda_la_corrida_y_exporta_csv(world):
     r = c.post("/api/v1/screeners/fair-value", {"min_fscore": 7}, format="json")
     assert r.status_code == 201, r.content
     run_id = r.json()["id"]
-    assert r.json()["candidates"] == ["AAA"] and ScreenRun.objects.get().model_version == "screener-v2"
+    assert r.json()["candidates"] == ["AAA"] and ScreenRun.objects.get().model_version == "screener-v3"
     listing = c.get("/api/v1/screeners/runs").json()
     assert listing[0]["id"] == run_id and listing[0]["coverage"]["with_financials"] == 3
     detail = c.get(f"/api/v1/screeners/runs/{run_id}").json()
