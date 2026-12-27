@@ -436,7 +436,7 @@ export default function Dashboard() {
               <Omitted report={data.report} />
               <ReportChanges report={data.report} />
               <Allocation positions={positions} currency={cur} />
-              {positions.length > 0 && <PositionsTable positions={positions} currency={cur} origin={data.report?.as_of ?? "libro"} />}
+              {positions.length > 0 && <PositionsTable positions={positions} currency={cur} origin={data.report?.as_of ?? "libro"} version={data} />}
               <Watchlist version={data} />
             </>
           )}

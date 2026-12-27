@@ -2,6 +2,7 @@
 
 Responde a dos preguntas por emisora: en qué parte de su año está el precio y a cuánto se recupera lo que costó. Código:
 `intelligence/price_range.py`. Se ve en Portafolio y en la ficha de cada acción. Solo lee cierres guardados.
+El menú «Columnas» de Posiciones puede mostrar también estos datos y el sector; la elección se guarda en el navegador.
 
 ## Rango de 52 semanas
 

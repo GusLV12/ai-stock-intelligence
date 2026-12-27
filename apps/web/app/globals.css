@@ -1010,6 +1010,13 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .data-table-head .table-download { margin-left: auto; }
 details > .table-download { margin-top: 10px; }
 
+/* Elegir columnas de una tabla */
+.column-picker > summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 600; width: fit-content; }
+.column-picker fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin: 8px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.column-picker label { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; font-size: var(--fs-sm); }
+.column-picker p { flex-basis: 100%; margin: 0; }
+@media (pointer: coarse) { .column-picker label, .column-picker > summary { min-height: 44px; align-content: center; } }
+
 /* Regla fiscal por emisora: el selector se encoge con la pantalla */
 .tax-rules table { table-layout: fixed; width: 100%; min-width: 0; }
 .tax-rules th:first-child { width: 34%; }

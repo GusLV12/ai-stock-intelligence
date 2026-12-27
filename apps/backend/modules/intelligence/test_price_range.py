@@ -102,7 +102,13 @@ def test_el_portafolio_y_la_ficha_dan_lo_mismo(client):
     assert (a["break_even"], a["to_break_even_pct"]) == ("100.50", "25.63")
     # Sin cierres no hay rango, pero sí precio de recuperación.
     assert "faltan cierres" in b["reason"] and b["break_even"] == "50.25"
-    assert client.get("/api/v1/research/sheet?ticker=AAA").json()["range"] == a
+    assert client.get("/api/v1/research/sheet?ticker=AAA").json()["range"] | {"sector": None} == a
+
+
+def test_cada_posicion_dice_su_sector(client):
+    InstrumentIdentifier.objects.filter(value="AAA").update(value="NVDA")
+    rows = {r["ticker"]: r["sector"] for r in client.get("/api/v1/portfolio/price-range").json()["rows"]}
+    assert rows == {"NVDA": "Semiconductores", "BBB": None}
 
 
 def test_la_ficha_de_una_que_no_tienes_solo_da_el_rango(client):

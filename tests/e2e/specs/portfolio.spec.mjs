@@ -134,6 +134,53 @@ test("las tablas se descargan en CSV con el orden que se ve en pantalla", async 
   expect(lines.slice(1).map((l) => l.split(",")[0])).toEqual(['"AAA"', '"BBB"', '"CCC"', '"DDD"']);
 });
 
+test("las columnas de Posiciones se eligen, se recuerdan y se descargan", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.route("**/api/v1/portfolio/price-range", (route) => route.fulfill({ json: { rows: [
+    { ticker: "AAA", currency: "USD", price: "110", sector: "Semiconductores", reason: null, high: "200", low: "90", from_high_pct: "-45.00", place_pct: "18.18", date: "2026-12-24", since: "2025-12-24", complete: true, provider: "YAHOO_UNOFFICIAL", average_cost: "120", break_even: "120.30", to_break_even_pct: "9.36", fee_pct: "0.25", fee_year: 2026 },
+  ] } }));
+  await login(page);
+  const region = page.getByRole("region", { name: "Posiciones" });
+  const heads = () => region.getByRole("columnheader").allTextContents();
+  await expect(region.getByRole("rowheader").first()).toBeVisible();
+  const usual = await heads();
+  expect(usual).toHaveLength(9);
+  await region.getByText("Columnas", { exact: true }).click();
+  await expect(region.getByRole("checkbox", { name: "Valor" })).toHaveCount(0); // lo principal no se quita
+  await expect(region.getByRole("button", { name: "Volver a las de siempre" })).toHaveCount(0);
+  for (const name of ["Sector", "Costo total", "Desde su máximo", "Recuperas tu costo en"]) await region.getByRole("checkbox", { name }).check();
+  await region.getByRole("checkbox", { name: "Peso" }).uncheck();
+  const row = region.getByRole("row", { name: /AAA/ });
+  await expect(row).toContainText("Semiconductores");
+  await expect(row).toContainText("$120.30tiene que subir 9.36%");
+  await region.getByRole("columnheader", { name: "Sector" }).getByRole("button").click();
+  await expect(region.getByRole("rowheader").first()).toContainText("AAA"); // las que no tienen sector van al final
+  if (process.env.VER) await region.screenshot({ path: `${process.env.VER}/columnas1280.png` });
+
+  await page.reload();
+  await expect(region.getByRole("columnheader", { name: "Sector" })).toBeVisible();
+  const chosen = await heads();
+  expect(chosen).not.toContain("Peso");
+  const download = page.waitForEvent("download");
+  await region.getByRole("button", { name: "Descargar CSV" }).click();
+  const lines = (await readFile(await (await download).path(), "utf8")).replace("\ufeff", "").trim().split("\r\n").map((l) => l.slice(1, -1).split('","'));
+  expect(lines[0].slice(0, -2)).toEqual(chosen);
+  const aaa = lines.find((l) => l[0] === "AAA");
+  expect([aaa[lines[0].indexOf("Sector")], aaa[lines[0].indexOf("Recuperas tu costo en")]]).toEqual(["Semiconductores", "120.30"]);
+
+  await region.getByText("Columnas", { exact: true }).click();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await region.locator(".tablewrap").evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await region.screenshot({ path: `${process.env.VER}/columnas${width}.png` });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await region.getByRole("button", { name: "Volver a las de siempre" }).click();
+  expect(await heads()).toEqual(usual);
+  expect(errors).toEqual([]);
+});
+
 test("el tema elegido se conserva al recargar y no depende del sistema", async ({ page }) => {
   const errors = watchErrors(page);
   await page.emulateMedia({ colorScheme: "light" });
