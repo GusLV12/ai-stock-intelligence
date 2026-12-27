@@ -8,6 +8,7 @@ import { api, ApiError, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtNu
 import { chartOptions, chartPalette } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import Icon from "../lib/Icon";
+import Decision from "./Decision";
 import PriceAlerts from "./PriceAlerts";
 import Loading from "../lib/Loading";
 import Value from "../lib/Value";
@@ -230,6 +231,8 @@ export default function Ficha({ ticker }) {
       </dl>
       <p className="muted small">Según tu libro contable, con comisiones; el porcentaje es sobre todo lo que compraste. No es tu ganancia fiscal.{d.result.total == null && " Sin precio guardado no hay total."}{d.result.estimated && " Incluye compras o ventas estimadas."}</p>
     </section>}
+
+    <Decision key={`decision-${d.instrument_id}`} data={d} />
 
     {d.range && <Range data={d.range} />}
 

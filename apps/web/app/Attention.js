@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, fmtDate, fmtDay, fmtGain, fmtMoney, fmtQty, plural } from "./lib/api";
+import { CONCLUSIONS } from "./lib/conclusions";
 import { ASSET_CLASSES } from "./inteligencia/shared";
 
 const pct = (value) => `${Number(value).toLocaleString("es-MX", { maximumFractionDigits: 1 })} %`;
@@ -21,6 +22,10 @@ const NOTICES = {
   policy_review: (i) => ({
     title: "Toca revisar tu política de inversión",
     text: `La guardaste el ${fmtDay(i.since)} y pediste revisarla cada ${plural(i.months, "mes", "meses")}. Si sigue igual, guárdala otra vez.`, href: "/inteligencia", link: "Ver en Inteligencia",
+  }),
+  decision_review: (i) => ({
+    title: `Pediste volver a ver ${i.ticker}`,
+    text: `El ${fmtDay(i.since)} anotaste «${CONCLUSIONS[i.conclusion]}»: ${i.note.length > 140 ? `${i.note.slice(0, 140).trimEnd()}…` : i.note}`, href: `/accion/${encodeURIComponent(i.ticker)}`, link: `Ver ${i.ticker}`,
   }),
   move: (i) => ({
     title: `${i.ticker} ${Number(i.pct) > 0 ? "subió" : "bajó"} ${pct(String(i.pct).replace("-", ""))}`,

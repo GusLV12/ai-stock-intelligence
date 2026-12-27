@@ -4,6 +4,7 @@ proveedores, y no dice qué comprar o vender.
 * alertas de precio o señal cumplidas en los últimos 7 días, o que se cumplen con lo guardado;
 * límites superados de la política de inversión;
 * la política, si ya pasó el plazo que el usuario puso para revisarla;
+* las conclusiones por emisora que el usuario pidió volver a ver;
 * emisoras que cambiaron 5 % o más en su última sesión;
 * títulos que no coinciden entre el último reporte de GBM y el libro, si el libro no tiene movimientos posteriores;
 * el 10 % de los dividendos extranjeros que vence en los próximos 10 días;
@@ -20,6 +21,7 @@ from rest_framework.views import APIView
 from modules.accounts.models import InvestmentAccount
 from modules.imports.models import PositionSnapshot
 from modules.imports.snapshots import QTY_TOLERANCE, reconcile
+from modules.instruments.models import InstrumentIdentifier
 from modules.portfolio.dashboard import build_dashboard, report_dashboard
 from modules.portfolio.dividend_tax import dividend_tax
 from modules.portfolio.fiscal import MX, ZERO
@@ -30,6 +32,7 @@ from modules.technical.models import PriceAlert
 from modules.valuations.fair_value import plain
 
 from .api import policy_exposure
+from .decision import pending_reviews
 from .models import active_policy
 from .performance import _months_before
 
@@ -73,6 +76,27 @@ def _policy_review(user, today) -> list[dict]:
     if _months_before(today, policy.review_months) < since:
         return []
     return [{"kind": "policy_review", "since": since, "months": policy.review_months}]
+
+
+def _decision_reviews(user, today) -> list[dict]:
+    found = pending_reviews(user, today)
+    tickers = dict(
+        InstrumentIdentifier.objects.filter(kind="TICKER", instrument__in=[n.instrument_id for n in found])
+        .order_by("-id")
+        .values_list("instrument_id", "value")
+    )
+    return [
+        {
+            "kind": "decision_review",
+            "id": n.id,
+            "ticker": tickers[n.instrument_id],
+            "conclusion": n.conclusion,
+            "note": n.note,
+            "since": n.created_at.astimezone(MX).date(),
+        }
+        for n in found
+        if n.instrument_id in tickers
+    ]
 
 
 def _moves(user, today) -> list[dict]:
@@ -159,6 +183,7 @@ def attention(user, now=None) -> dict:
             *_alerts(user, now),
             *_breaches(user),
             *_policy_review(user, today),
+            *_decision_reviews(user, today),
             *_moves(user, today),
             *_differences(user),
             *_dividend_tax(user, today),

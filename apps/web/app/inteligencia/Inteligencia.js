@@ -553,8 +553,8 @@ function Theses() {
 
 const PANELS = { exposure: Exposure, rebalance: Rebalance, shocks: Shocks, trade: TradeImpact, risk: Risk, outlook: Outlook, profile: Profile, theses: Theses };
 
-export default function Inteligencia() {
-  const [tab, setTab] = useState("exposure");
+export default function Inteligencia({ askedTab = "", askedTicker = "" }) {
+  const [tab, setTab] = useState(TABS.some(([key]) => key === askedTab) ? askedTab : "exposure");
   const tabsRef = useRef({});
   const Panel = PANELS[tab];
   function navigateTabs(event, index) {
@@ -584,7 +584,7 @@ export default function Inteligencia() {
           <button key={key} id={`intel-tab-${key}`} ref={(node) => { tabsRef.current[key] = node; }} role="tab" aria-selected={tab === key} aria-controls="intel-panel" tabIndex={tab === key ? 0 : -1} className={tab === key ? "" : "ghost"} onKeyDown={(event) => navigateTabs(event, index)} onClick={() => setTab(key)}>{label}</button>
         ))}
       </div>
-      <MotionPanel key={tab} className="intel-panel" role="tabpanel" id="intel-panel" aria-labelledby={`intel-tab-${tab}`} tabIndex={0}><Panel /></MotionPanel>
+      <MotionPanel key={tab} className="intel-panel" role="tabpanel" id="intel-panel" aria-labelledby={`intel-tab-${tab}`} tabIndex={0}><Panel ticker={askedTicker} /></MotionPanel>
     </main>
   );
 }

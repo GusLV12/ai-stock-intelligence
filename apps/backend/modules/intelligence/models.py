@@ -49,6 +49,7 @@ def active_policy(user):
     return PortfolioPolicy.objects.filter(user=user).first()
 
 
+from .decision_models import DecisionNote  # noqa: F401  (registra el modelo)
 from .fund_models import FundComposition  # noqa: F401  (registra el modelo)
 from .goal_models import InvestmentGoal  # noqa: F401  (registra el modelo)
 from .thesis_models import InvestmentThesis, ThesisFollowUp  # noqa: F401  (registra los modelos)

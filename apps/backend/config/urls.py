@@ -45,6 +45,7 @@ from modules.intelligence.api import ExposureView, PoliciesView
 from modules.intelligence.attention import AttentionView
 from modules.intelligence.compare import CompareView
 from modules.intelligence.contribution_api import ContributionPreviewView
+from modules.intelligence.decision import DecisionsView
 from modules.intelligence.fund_api import FundCompositionView
 from modules.intelligence.goal_api import GoalView
 from modules.intelligence.outlook_api import OutlookView
@@ -234,6 +235,7 @@ urlpatterns = [
     path("api/v1/portfolio/exposure", ExposureView.as_view(), name="exposure"),
     path("api/v1/portfolio/fund-compositions", FundCompositionView.as_view(), name="fund-compositions"),
     path("api/v1/research/sheet", SheetView.as_view(), name="sheet"),
+    path("api/v1/research/decisions", DecisionsView.as_view(), name="decisions"),
     path("api/v1/screeners/fair-value", RunScreenView.as_view(), name="screener-run"),
     path("api/v1/screeners/saved", SavedScreensView.as_view(), name="screener-saved"),
     path("api/v1/screeners/saved/<int:pk>", SavedScreenDetailView.as_view(), name="screener-saved-detail"),

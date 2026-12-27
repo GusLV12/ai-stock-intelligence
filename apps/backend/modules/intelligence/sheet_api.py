@@ -1,4 +1,4 @@
-"""Ficha de una emisora: reúne lo que ya calculan otros módulos. No escribe ni calcula nada propio."""
+"""Ficha de una emisora: reúne lo que ya calculan otros módulos. No escribe nada."""
 
 from datetime import datetime
 
@@ -20,6 +20,7 @@ from modules.valuations.api import _summary as valuation_summary
 from modules.valuations.fair_value import plain
 from modules.valuations.models import Valuation
 
+from .decision import decision
 from .models import InvestmentThesis
 from .performance import performance
 from .price_range import combined, fee_rates, held_row, locate, shown
@@ -117,6 +118,7 @@ class SheetView(APIView):
                     else {"value": price[0], "currency": price[1], "date": price[2], "provider": price[3]},
                     "position": position,
                     "range": _range(request.user, instrument, ticker, price, position["held"]),
+                    "decision": decision(request.user, instrument, ticker, price),
                     "result": issuer_result(request.user, instrument),
                     "movements": movements[:MAX_ROWS],
                     "movements_total": len(movements),

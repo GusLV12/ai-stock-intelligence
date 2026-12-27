@@ -17,7 +17,7 @@ const limitText = (b) => {
 };
 
 /** Qué cambiaría en la cartera con una compra o venta hipotética. No registra nada. */
-export default function TradeImpact() {
+export default function TradeImpact({ ticker = "" }) {
   const guard = useGuard();
   const [state, setState] = useState({ status: "idle" });
   const [side, setSide] = useState("buy");
@@ -48,7 +48,7 @@ export default function TradeImpact() {
       <form className="card form" onSubmit={run}>
         <fieldset>
           <legend>Operación hipotética</legend>
-          <label className="field"><span>Emisora</span><input name="ticker" required maxLength={20} autoCapitalize="characters" autoComplete="off" placeholder="NVDA" /></label>
+          <label className="field"><span>Emisora</span><input name="ticker" defaultValue={ticker} required maxLength={20} autoCapitalize="characters" autoComplete="off" placeholder="NVDA" /></label>
           <label className="field"><span>Operación</span><select value={side} onChange={(e) => setSide(e.target.value)}><option value="buy">Comprar</option><option value="sell">Vender</option></select></label>
           <label className="field"><span>Cantidad</span><input name="quantity" required inputMode="decimal" autoComplete="off" placeholder="200" /></label>
           <label className="field"><span>En</span><select name="unit"><option value="amount">USD</option><option value="shares">Títulos</option></select></label>

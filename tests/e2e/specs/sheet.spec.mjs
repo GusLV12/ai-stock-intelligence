@@ -106,3 +106,47 @@ test("la ficha muestra los resultados anuales de la empresa y caben en el celula
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("el resumen reúne lo de la ficha y guarda tu conclusión", async ({ page }) => {
+  const errors = watchErrors(page);
+  let real = true;
+  await page.route("**/api/v1/research/sheet?*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (!real) {
+      data.decision = { ...data.decision,
+        value: { id: 1, date: "2026-12-01", central: "120", low: "92", high: "145", margin: "0.25", upside: "0.3333" },
+        trend: { date: "2026-12-24", stale: true, provider: "YAHOO_UNOFFICIAL", sessions: 260, average: 100, from_average: -0.0512, rsi: 41.6 },
+        place: { weight: "0.124", sector: "Semiconductores", sector_weight: "0.354", has_policy: true, limit: "10", excluded: false, breaches: [{ type: "position", subject: "AAA", weight_pct: "12.4", limit_pct: "10" }, { type: "industry", subject: "Semiconductores", weight_pct: "35.4", limit_pct: "30" }] },
+      };
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/accion/AAA");
+  const section = page.getByRole("region", { name: "Resumen para decidir" });
+  await expect(section).toContainText("AAA pesa");
+  await section.getByLabel("Qué harás").selectOption("RESEARCH");
+  await section.getByLabel("Volver a verla").selectOption("3");
+  const why = `Revisar su deuda ${Date.now()}`;
+  await section.getByLabel("Por qué").fill(why);
+  await section.getByRole("button", { name: "Guardar conclusión" }).click();
+  await expect(section.getByRole("status")).toContainText("Te la recordará el");
+  await expect(section.getByLabel("Por qué")).toHaveValue("");
+  real = false;
+  await page.reload();
+  await expect(section.getByRole("listitem").filter({ hasText: why })).toContainText("Investigar"); // sigue ahí: se guardó de verdad
+  for (const text of [
+    "con un rango de $92.00 a $145.00", "El precio está 25.00 % por debajo de ese valor.",
+    "Cerró 5.12 % por debajo de su media de 200 sesiones. RSI de 14 sesiones: 42. Cierre del 24 dic 2026, atrasado",
+    "AAA pesa 12.40 % y su sector (semiconductores), 35.40 %. Pasas tu máximo en AAA (10.00 %) y Semiconductores (30.00 %).",
+  ]) await expect(section).toContainText(text);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `ficha a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await section.screenshot({ path: `${process.env.VER}/decidir${width}.png` });
+  }
+  await section.getByRole("link", { name: "Simular una compra o venta" }).click();
+  await expect(page.getByRole("tab", { name: "Simular operación" })).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
+  await expect(page.getByLabel("Emisora", { exact: true })).toHaveValue("AAA");
+  expect(errors).toEqual([]);
+});

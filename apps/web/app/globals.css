@@ -988,3 +988,18 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .goal-swings :is(th, td) { white-space: normal; }
 .goal-swings .src { display: block; font-weight: 400; }
 @media (max-width: 480px) { .goal-swings :is(th, td) { padding-inline: 6px; } }
+
+/* Resumen para decidir, en la ficha */
+.decision { display: grid; gap: 12px; }
+.decision > * { min-width: 0; }
+.decision :is(h2, h3, p) { margin: 0; }
+.decision dl { margin: 0; }
+.decision dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.decision dt { color: var(--muted); }
+.decision dd { margin: 0; max-width: 78ch; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.decision form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.decision-why { flex: 1 1 100%; }
+.decision-why textarea { font-weight: 400; }
+.decision-notes { margin: 0; padding: 0; list-style: none; }
+.decision-notes li { display: grid; gap: 4px; padding-block: 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; white-space: pre-line; }
+@media (max-width: 600px) { .decision dl > div { grid-template-columns: minmax(0, 1fr); } }
