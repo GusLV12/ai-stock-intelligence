@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, fmtAge, fmtAmount, fmtDateTime, fmtMoney, fmtNumber, fmtQty, numText, plural, providerLabel } from "../lib/api";
+import { api, ApiError, fmtAge, fmtAmount, fmtDateTime, fmtDay, fmtMoney, fmtNumber, fmtQty, numText, plural, providerLabel } from "../lib/api";
 import ConfirmDialog from "../lib/ConfirmDialog";
 import Loading from "../lib/Loading";
 
@@ -60,6 +60,34 @@ function GoalForm({ goal, busy, onSave, onRemove }) {
         {goal && <button type="button" className="ghost" disabled={busy} onClick={onRemove}>Quitar meta</button>}
       </div>
     </form>
+  );
+}
+
+/** 0.407 → "41 de cada 100": con sorteos no tiene sentido dar decimales. */
+function outOf100(value) {
+  const n = Number(value) * 100;
+  return n > 0 && n < 1 ? "menos de 1 de cada 100" : n > 99 && n < 100 ? "más de 99 de cada 100" : `${Math.round(n)} de cada 100`;
+}
+
+const whole = (v) => Number(v).toLocaleString("es-MX", { maximumFractionDigits: 0 });
+
+/** El mismo supuesto, pero con subidas y bajadas como las del historial de la cartera de hoy. */
+function Swings({ data, goal }) {
+  if (!data.scenarios) return <p className="muted small">No se puede ver con altibajos: {data.reason}</p>;
+  return (
+    <section className="card stack" aria-labelledby="goal-swings">
+      <h2 id="goal-swings">¿Y si no crece parejo?</h2>
+      <p className="muted">El mismo rendimiento, con altibajos como los que tuvo tu cartera de hoy entre el {fmtDay(data.from)} y el {fmtDay(data.to)}.</p>
+      <div className="tablewrap"><table className="goal-swings">
+        <caption className="sr">Meta con altibajos, en {goal.currency}</caption>
+        <thead><tr><th scope="col">Escenario</th><th scope="col" className="num">8 de cada 10 caminos, en {goal.currency}</th><th scope="col" className="num">Llegan a la meta</th></tr></thead>
+        <tbody>{Object.entries(data.scenarios).map(([name, s]) => (
+          <tr key={name}><th scope="row">{NAMES[name]}<small className="src">{percent(goal[`${name}_pct`])} al año</small></th>
+            <td className="num"><span className="nowrap">{whole(s.low)}</span> a <span className="nowrap">{whole(s.high)}</span></td><td className="num">{outOf100(s.reach_share)}</td></tr>
+        ))}</tbody>
+      </table></div>
+      <p className="muted small">Son {whole(data.paths)} caminos armados con meses reales en distinto orden; cuentan los que tienen la meta al llegar la fecha. No es la probabilidad real de lograrla: depende del rendimiento que supusiste y de que el futuro se parezca al pasado{goal.currency === "MXN" && ". Tampoco incluye los cambios del dólar"}.</p>
+    </section>
   );
 }
 
@@ -124,6 +152,7 @@ function Result({ data }) {
       <p className="notice warn" role="note">{data.note}</p>
       <h2>Cuánto tendrías en {month(goal.target_month)}, en {currency}</h2>
       <div className="goal-scenarios">{p.scenarios.map((row) => <Scenario key={row.name} row={row} goal={goal} today={data.today} />)}</div>
+      {data.swings && <Swings data={data.swings} goal={goal} />}
       <Path path={p.path} scenarios={p.scenarios} currency={currency} />
     </section>
   );

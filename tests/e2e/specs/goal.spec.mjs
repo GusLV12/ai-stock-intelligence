@@ -23,6 +23,7 @@ test("se guarda una meta, se ven sus escenarios y se puede quitar", async ({ pag
   await expect(low).toContainText("0% al año");
   await expect(low).toContainText("No llega a tiempo");
   await expect(result.getByRole("article")).toHaveCount(3);
+  await expect(result).toContainText("No se puede ver con altibajos"); // la base ficticia no tiene un año de cierres
   await result.getByText("Ver año por año").click();
   await expect(result.getByRole("table").getByRole("row")).toHaveCount(data.projection.path.length + 1);
 
@@ -52,8 +53,10 @@ test("la meta cabe en el celular y dice cuando no se puede calcular", async ({ p
   });
   const start = { value: "555555555.550000", reason: null, warnings: ["No incluye el efectivo de alguna cuenta."], price_age_hours: 3, fx: { rate: "19.920000", provider: "BANXICO_FIX", observed_at: "2026-01-01T00:00:00Z" } };
   const base = { goal, start, today: "2026-01-15", reason: null, note: "Son escenarios, no una predicción." };
+  const wide = { low: "11111111111.110000", high: "888888888888.880000", reach_share: "0.0040000000" };
   let reply = {
     ...base,
+    swings: { reason: null, paths: 1000, from: "2022-01-19", to: "2026-01-14", scenarios: { low: wide, mid: { ...wide, reach_share: "0.407" }, high: { ...wide, reach_share: "1" } } },
     projection: {
       months: 408, start: start.value, contributed: "50370369960.960000", progress_pct: "0.055556", rate_needed_pct: null, target_today: "263552145000.000000",
       scenarios: [row("low", "-5.500000", null), row("mid", "5.000000", "2059-01-01"), row("high", "10.000000", "2026-01-01")],
@@ -68,6 +71,10 @@ test("la meta cabe en el celular y dice cuando no se puede calcular", async ({ p
     await expect(result).toContainText("ni con un rendimiento de 100%");
     await result.getByText("Ver año por año").click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `a ${width} px`).toBeLessThanOrEqual(0);
+    const swings = result.getByRole("region", { name: "¿Y si no crece parejo?" });
+    await expect(swings.getByRole("row").nth(1)).toContainText("menos de 1 de cada 100");
+    await expect(swings.getByRole("row").nth(2)).toContainText("41 de cada 100");
+    expect(await swings.locator(".tablewrap").evaluate((e) => e.scrollWidth - e.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
     if (process.env.VER) await page.screenshot({ path: `${process.env.VER}/meta-${width}.png`, fullPage: true });
   }
   await expect(page.getByRole("article", { name: "Escenario bajo" })).toContainText("Más de 50 años");

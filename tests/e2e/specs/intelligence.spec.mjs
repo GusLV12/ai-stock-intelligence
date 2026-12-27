@@ -53,6 +53,48 @@ test("perfil de la cartera por país, tamaño, valor, crecimiento e impulso", as
   expect(errors).toEqual([]);
 });
 
+test("rango posible: abanico, prueba con el pasado y opciones", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/inteligencia");
+  await page.getByRole("tab", { name: "Rango posible" }).click();
+  await expect(page.getByText("No se puede calcular")).toBeVisible(); // la base ficticia no tiene un año de cierres
+  const money = (v) => v.toFixed(6);
+  await page.route("**/api/v1/portfolio/outlook?*", (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    const months = Number(q.get("months"));
+    route.fulfill({ json: {
+      evaluable: true, reason: null, months, years: Number(q.get("years")), annual_pct: q.get("annual_pct"), value_usd: money(1e6), note: "Es un escenario, no una predicción.",
+      path: Array.from({ length: months + 1 }, (_, i) => ({ month: i, p10: money(1e6 - 20000 * i), p25: money(1e6 - 9000 * i), p50: money(1e6), p75: money(1e6 + 11000 * i), p90: money(1e6 + 30000 * i) })),
+      worst_5: "-0.3", best_5: "0.5", worst_5_usd: money(7e5), best_5_usd: money(15e5), loss_share: "0.483", fall_share: "0.996", typical_fall: "0.22", paths: 5000,
+      fall_limit_pct: "20.000000", fall_limit_is_policy: false,
+      history: { from: "2022-01-19", to: "2026-01-14", covered: "1", without_history: ["CCC"], starts_late: "BBB", providers: ["YAHOO_UNOFFICIAL"], days: 1000 },
+      backtests: [{ months: 1, tests: 46, inside: 38, below: 1, above: 7, fits: true }, { months: 3, tests: 4, inside: 1, below: 3, above: 0, fits: null }],
+    } });
+  });
+  const panel = page.getByRole("tabpanel");
+  await page.getByRole("button", { name: "2 años", exact: true }).click();
+  await expect(panel).toContainText("48 de cada 100");
+  await expect(panel).toContainText("más de 99 de cada 100");
+  await expect(panel.getByRole("row", { name: /^1 mes/ })).toContainText("38 de 46");
+  await expect(panel.getByRole("row", { name: /^3 meses/ })).toContainText("muy pocas veces");
+  await panel.getByText("Ver mes por mes").click();
+  await expect(panel.getByRole("table", { name: "Valor de la cartera en cada mes, en USD" }).getByRole("row")).toHaveCount(26);
+  const asked = page.waitForRequest((r) => r.url().includes("annual_pct=-7.5"));
+  await panel.getByLabel("Rendimiento anual que supones (%)").fill("-7.5");
+  await panel.getByRole("button", { name: "Aplicar" }).click();
+  await asked;
+  const fan = panel.getByRole("img", { name: /^Rango del valor/ });
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `a ${width} px`).toBeLessThanOrEqual(0);
+    for (const box of await panel.locator(".tablewrap").all()) expect(await box.evaluate((e) => e.scrollWidth - e.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    await fan.hover({ position: { x: 9, y: 60 } });
+    await expect(panel.locator(".fan-read")).toContainText("Hoy:");
+    if (process.env.VER) await page.screenshot({ path: `${process.env.VER}/rango-${width}.png`, fullPage: true });
+  }
+  expect(errors).toEqual([]);
+});
+
 test("la política guarda horizonte, revisión y restricciones", async ({ page }) => {
   await page.route("**/api/v1/portfolio/policies", (route) => route.fulfill({ status: 201, json: {} })); // no deja una política en la base compartida
   await page.goto("/inteligencia");

@@ -984,3 +984,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .financials table { min-width: 0; }
 .financials ul { margin: 10px 0 0; padding-left: 18px; }
 @media (max-width: 480px) { .financials :is(th, td) { padding-inline: 3px; font-size: .75rem; letter-spacing: 0; white-space: normal; } }
+.tablewrap .goal-swings { min-width: 0; }
+.goal-swings :is(th, td) { white-space: normal; }
+.goal-swings .src { display: block; font-weight: 400; }
+@media (max-width: 480px) { .goal-swings :is(th, td) { padding-inline: 6px; } }

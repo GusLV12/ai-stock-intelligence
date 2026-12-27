@@ -38,3 +38,26 @@
 .tablewrap :is(.contribution-table, .profile-table) { min-width: 0; }
 :is(.contribution-table, .profile-table) .src { display: block; font-weight: 400; }
 @media (max-width: 480px) { :is(.contribution-table, .profile-table) :is(th, td) { padding-inline: 6px; } }
+.outlook-controls { display: grid; gap: 12px; justify-items: start; }
+.outlook-controls :is(h2, p) { margin: 0; }
+.outlook-more, .outlook-more form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.tablewrap .outlook-table { min-width: 0; }
+.outlook-table th { white-space: normal; }
+.outlook-table .src { display: block; font-weight: 400; }
+.fan { margin: 0; min-width: 0; }
+.fan figcaption { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; color: var(--muted); font-size: var(--fs-sm); }
+.fan-legend { display: inline-flex; align-items: center; gap: 6px; }
+.fan-key { width: 14px; height: 10px; border-radius: 2px; background: var(--accent); }
+.fan-key.outer { opacity: 0.22; }
+.fan-key.inner { opacity: 0.45; }
+.fan-key.middle { height: 2px; background: var(--accent-fg); }
+.fan svg { display: block; touch-action: pan-y; }
+.fan text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fan-outer, .fan-inner { fill: var(--accent); opacity: 0.22; }
+.fan-inner { opacity: 0.3; }
+.fan-middle { fill: none; stroke: var(--accent-fg); stroke-width: 2; stroke-linejoin: round; }
+.fan-today { stroke: var(--muted); stroke-dasharray: 4 4; }
+.fan-cursor { stroke: var(--line-strong); }
+.fan-dot { fill: var(--accent-fg); stroke: var(--card); stroke-width: 2; }
+.fan-read { margin: 6px 0 12px; min-height: 2.8em; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) { .outlook-table :is(th, td) { padding-inline: 6px; } }

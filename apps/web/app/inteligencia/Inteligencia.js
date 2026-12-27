@@ -8,6 +8,7 @@ import "./inteligencia.css";
 import Loading from "../lib/Loading";
 import Contribution from "./Contribution";
 import FundComposition from "./FundComposition";
+import Outlook from "./Outlook";
 import Profile from "./Profile";
 import { ASSET_CLASSES, Notes, pct, Provenance, Stat, usd, useGuard, WeightTable } from "./shared";
 import TradeImpact from "./TradeImpact";
@@ -18,6 +19,7 @@ const TABS = [
   ["shocks", "Escenarios"],
   ["trade", "Simular operación"],
   ["risk", "Riesgo histórico"],
+  ["outlook", "Rango posible"],
   ["profile", "Perfil"],
   ["theses", "Tesis"],
 ];
@@ -28,6 +30,7 @@ const GUIDE = [
   ["Escenarios", "Impacto de cambios hipotéticos en la cartera."],
   ["Simular operación", "Qué cambia en tu cartera si compras o vendes."],
   ["Riesgo histórico", "Volatilidad, caídas y correlaciones históricas."],
+  ["Rango posible", "Entre cuánto y cuánto podría valer tu cartera, con altibajos como los pasados."],
   ["Perfil", "País, tamaño, valor, crecimiento e impulso de tus empresas."],
   ["Tesis", "Ideas de inversión, riesgos y seguimientos."],
 ];
@@ -548,7 +551,7 @@ function Theses() {
   );
 }
 
-const PANELS = { exposure: Exposure, rebalance: Rebalance, shocks: Shocks, trade: TradeImpact, risk: Risk, profile: Profile, theses: Theses };
+const PANELS = { exposure: Exposure, rebalance: Rebalance, shocks: Shocks, trade: TradeImpact, risk: Risk, outlook: Outlook, profile: Profile, theses: Theses };
 
 export default function Inteligencia() {
   const [tab, setTab] = useState("exposure");
@@ -566,13 +569,13 @@ export default function Inteligencia() {
       <header className="top">
         <div>
           <h1>Inteligencia de portafolio</h1>
-          <p className="muted">Exposición, rebalanceo, escenarios, simulación de operaciones, riesgo histórico, perfil y diario de tesis. No es asesoría de inversión.</p>
+          <p className="muted">Exposición, rebalanceo, escenarios, simulación de operaciones, riesgo histórico, rango posible, perfil y diario de tesis. No es asesoría de inversión.</p>
         </div>
         <nav className="actions" aria-label="Principal"><Link className="btn ghost" href="/">Portafolio</Link></nav>
       </header>
       <section className="card intel-guide" aria-labelledby="intel-guide-title">
         <h2 id="intel-guide-title">¿Para qué sirve esta vista?</h2>
-        <p>Explora la composición de tu cartera y analiza alternativas con siete herramientas.</p>
+        <p>Explora la composición de tu cartera y analiza alternativas con ocho herramientas.</p>
         <dl>{GUIDE.map(([title, description]) => <div key={title}><dt>{title}</dt><dd>{description}</dd></div>)}</dl>
         <p className="intel-disclaimer">Investigación personal · No es asesoría de inversión. Los escenarios son hipotéticos, no predicciones; el rebalanceo no ejecuta operaciones.</p>
       </section>

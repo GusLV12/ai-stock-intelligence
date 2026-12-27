@@ -17,6 +17,9 @@ from modules.valuations.fair_value import plain
 from . import goal
 from .goal_models import InvestmentGoal
 from .holdings import load_holdings
+from .outlook import goal_swings
+from .outlook_api import history
+from .risk_api import _floats_to_decimal
 
 CENT = Decimal("0.01")
 MAX_AMOUNT = Decimal(10) ** 12
@@ -99,6 +102,23 @@ def starting_point(user, currency: str) -> dict:
     return out
 
 
+def swings(user, saved, projection) -> dict:
+    """Los mismos supuestos con altibajos como los del historial de la cartera de hoy."""
+    past = history(user)
+    if past["reason"]:
+        return {"scenarios": None, "reason": past["reason"]}
+    rates = {k: float(getattr(saved, f) / 100) for k, f in RATES.items()}
+    out = goal_swings(
+        past["logs"],
+        float(projection["start"]),
+        float(saved.monthly),
+        float(saved.amount),
+        projection["months"],
+        rates,
+    )
+    return _floats_to_decimal(out) | {"reason": None, "from": past["from"], "to": past["to"]}
+
+
 def describe(user) -> dict:
     today = _today()
     saved = InvestmentGoal.objects.filter(user=user).first()
@@ -126,6 +146,7 @@ def describe(user) -> dict:
             target_month=saved.target_month, rates={k: getattr(saved, f) for k, f in RATES.items()},
             inflation=saved.inflation_pct,
         )  # fmt: skip
+        out["swings"] = swings(user, saved, out["projection"])
     return out
 
 

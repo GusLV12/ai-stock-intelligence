@@ -47,6 +47,7 @@ from modules.intelligence.compare import CompareView
 from modules.intelligence.contribution_api import ContributionPreviewView
 from modules.intelligence.fund_api import FundCompositionView
 from modules.intelligence.goal_api import GoalView
+from modules.intelligence.outlook_api import OutlookView
 from modules.intelligence.price_range import PriceRangeView
 from modules.intelligence.profile import ProfileView
 from modules.intelligence.rebalance_api import RebalancePreviewView
@@ -175,6 +176,7 @@ urlpatterns = [
     path("api/v1/portfolio/scenarios", ScenarioView.as_view(), name="scenarios"),
     path("api/v1/portfolio/trade-impact", TradeImpactView.as_view(), name="trade-impact"),
     path("api/v1/portfolio/risk", RiskView.as_view(), name="portfolio-risk"),
+    path("api/v1/portfolio/outlook", OutlookView.as_view(), name="portfolio-outlook"),
     path("api/v1/portfolio/theses", ThesesView.as_view(), name="theses"),
     path("api/v1/portfolio/theses/<int:pk>", ThesisDetailView.as_view(), name="thesis-detail"),
     path("api/v1/portfolio/theses/<int:pk>/follow-ups", FollowUpView.as_view(), name="thesis-follow-ups"),
