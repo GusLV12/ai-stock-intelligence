@@ -932,7 +932,8 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .paper-limits dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .paper-limits summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--accent-fg); }
 .paper-limits details { margin-top: 12px; }
-.paper-limits form { margin: 12px 0; }
+.paper-limits form { margin: 12px 0; align-items: end; }
+.paper-limits .paper-order-form .field:nth-child(n) { grid-column: auto; }
 .paper-guide ul { padding-left: 20px; color: var(--muted); font-size: var(--fs-sm); }
 .paper-guide li { margin: 8px 0; }
 .paper-guide details { border-top: 1px solid var(--line); margin-top: 15px; padding-top: 12px; font-size: var(--fs-sm); }

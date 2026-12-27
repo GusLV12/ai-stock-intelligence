@@ -1,3 +1,4 @@
+from datetime import time
 from decimal import Decimal, InvalidOperation
 
 from rest_framework import serializers, status
@@ -22,6 +23,9 @@ CONFIG_KEYS = {
     "max_price_age_days": (1, 30),
     "max_daily_loss_pct": (0.001, 1),
     "max_open_positions": (1, 100),
+    "max_invested_pct": (0.01, 1),
+    "max_sector_pct": (0.01, 1),
+    "max_trade_loss_pct": (0.001, 1),
 }
 WHOLE = ("max_price_age_days", "max_open_positions")
 DISCLAIMER = (
@@ -52,14 +56,38 @@ def _rule(data, key):
         return None
     lo, hi = CONFIG_KEYS[key]
     if not Decimal(str(lo)) <= value <= Decimal(str(hi)):
-        if key == "max_daily_loss_pct":  # la pantalla lo pide en porcentaje
+        if key in ("max_daily_loss_pct", "max_trade_loss_pct"):  # la pantalla lo pide en porcentaje
             raise serializers.ValidationError({key: "La pérdida máxima debe estar entre 0.1 % y 100 %."})
+        if key in ("max_invested_pct", "max_sector_pct", "max_position_pct"):
+            raise serializers.ValidationError({key: "El porcentaje debe estar entre 1 % y 100 %."})
         raise serializers.ValidationError({key: f"Debe estar entre {lo} y {hi}."})
     if key in WHOLE:
         if value != value.to_integral_value():
             raise serializers.ValidationError({key: "Debe ser un número entero."})
         return int(value)
     return value
+
+
+def _hours(data) -> dict:
+    """Las dos horas o ninguna, y dentro del mismo día."""
+    try:
+        start, end = (
+            None if data[k] in (None, "") else time.fromisoformat(str(data[k]))
+            for k in ("buy_from", "buy_until")
+        )
+    except ValueError:
+        raise serializers.ValidationError({"buy_from": "Escribe la hora como HH:MM."}) from None
+    if (start is None) != (end is None):
+        raise serializers.ValidationError(
+            {"buy_from": "Pon las dos horas del horario o deja las dos vacías."}
+        )
+    if start is None:
+        return {"buy_from": None, "buy_until": None}
+    if start.tzinfo or end.tzinfo or start.second or end.second or start.microsecond or end.microsecond:
+        raise serializers.ValidationError({"buy_from": "Escribe la hora como HH:MM."})
+    if start >= end:
+        raise serializers.ValidationError({"buy_from": "La hora de inicio debe ser anterior a la de fin."})
+    return {"buy_from": start.isoformat("minutes"), "buy_until": end.isoformat("minutes")}
 
 
 def _mine(request, pk) -> PaperAccount:
@@ -80,7 +108,7 @@ def _order(o: PaperOrder) -> dict:
     )
     return {
         "id": o.id, "ticker": ticker, "instrument": o.instrument_id, "side": o.side, "order_type": o.order_type, "quantity": o.quantity,
-        "limit_price": o.limit_price, "status": o.status, "created_at": o.created_at, "decided_at": o.decided_at,
+        "limit_price": o.limit_price, "stop_price": o.stop_price, "status": o.status, "created_at": o.created_at, "decided_at": o.decided_at,
         "reference_price": o.reference_price, "reference_source": o.reference_source, "fill_price": o.fill_price, "fee": o.fee,
         "adverse_slippage_bps": o.adverse_slippage_bps, "reason": o.reason, "note": o.note, "source": o.source,
     }  # fmt: skip
@@ -143,15 +171,17 @@ class AccountView(APIView):
 
 
 class LimitsView(APIView):
-    """Pérdida máxima por día (fracción) y posiciones abiertas a la vez. Un valor vacío quita ese límite."""
+    """Pérdida máxima por día y por operación, posiciones a la vez, dinero invertido, por emisora y por sector, y horario
+    para comprar. Los porcentajes van en fracción. Un valor vacío quita ese límite; el de emisora vuelve al de fábrica."""
 
     def put(self, request, pk):
         a = _mine(request, pk)
         data = request.data if isinstance(request.data, dict) else {}
-        for key in ("max_daily_loss_pct", "max_open_positions"):
+        for key in svc.LIMITS:
             if key not in data:  # quitar un límite tiene que ser a propósito
                 raise serializers.ValidationError({key: "Falta este dato."})
-        a = svc.set_limits(a, _rule(data, "max_daily_loss_pct"), _rule(data, "max_open_positions"))
+        rules = {key: _rule(data, key) for key in svc.LIMITS if key in CONFIG_KEYS}
+        a = svc.set_limits(a, rules | _hours(data))
         return Response(plain(svc.limits_status(a)))
 
 
@@ -179,6 +209,7 @@ class OrdersView(APIView):
             o = svc.place_order(
                 a, ident.instrument, str(data.get("side", "")).upper(), _dec(data, "quantity"), str(data.get("order_type", "MARKET")).upper(),
                 _dec(data, "limit_price", required=False), note=str(data.get("note", "")), source=_source(request, data),
+                stop_price=_dec(data, "stop_price", required=False),
             )  # fmt: skip
         except PaperError as exc:
             raise serializers.ValidationError({"detail": str(exc)}) from exc

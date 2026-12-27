@@ -13,7 +13,7 @@ test("paper trading: crear cuenta, simular una compra y dejar una nota en el dia
   await expect(page.getByLabel("Cuenta virtual")).toHaveValue(/\d+/);
   await expect(page.getByText("Inicial: $10,000.00 USD")).toBeVisible();
 
-  await page.getByLabel("Emisora").fill("AAA");
+  await page.getByLabel("Emisora", { exact: true }).fill("AAA");
   await page.getByLabel("Cantidad").fill("5");
   await page.getByLabel("Nota (por qué)").fill("prueba e2e");
   await page.getByRole("button", { name: "Simular orden" }).click();
@@ -38,7 +38,7 @@ test("paper trading: una orden sin precio conocido se rechaza y no se inventa", 
   await login(page);
   await page.goto("/paper");
   await expect(page.getByLabel("Cuenta virtual")).toBeVisible();
-  await page.getByLabel("Emisora").fill("ZZZZ");
+  await page.getByLabel("Emisora", { exact: true }).fill("ZZZZ");
   await page.getByLabel("Cantidad").fill("1");
   await page.getByRole("button", { name: "Simular orden" }).click();
   await expect(page.getByText(/rechazada|REJECTED|sin precio|no encontrada/i).first()).toBeVisible();
@@ -73,7 +73,7 @@ test("solo las propuestas cargadas se atribuyen al experimento", async ({ page }
   });
   await page.goto("/paper");
   await page.getByLabel("Experimento").selectOption("42");
-  await page.getByLabel("Emisora").fill("AAA");
+  await page.getByLabel("Emisora", { exact: true }).fill("AAA");
   await page.getByLabel("Cantidad").fill("1");
   await page.getByRole("button", { name: "Simular orden" }).click();
   await expect.poll(() => sent.length).toBe(1);
@@ -98,27 +98,72 @@ test("los límites se guardan, se avisa al llegar y el cambio queda en el diario
   await limits.getByText("Cambiar límites").click();
   await limits.getByLabel("Pérdida máxima al día (%)").fill("2,5");
   await limits.getByLabel("Máximo de posiciones").fill("1");
+  await limits.getByLabel("Máximo invertido (% de la cuenta)").fill("60");
+  await limits.getByLabel("Máximo por sector (% de la cuenta)").fill("30");
+  await limits.getByLabel("Pérdida máxima por operación (%)").fill("1");
+  await limits.getByLabel("Máximo por emisora (% de la cuenta)").fill("25");
+  await limits.getByLabel("Comprar desde").fill("00:00");
+  await limits.getByLabel("Comprar hasta").fill("23:59");
   const sent = page.waitForRequest((r) => r.url().endsWith("/limits") && r.method() === "PUT");
   await limits.getByRole("button", { name: "Guardar límites" }).click();
-  expect((await sent).postDataJSON()).toEqual({ max_daily_loss_pct: "0.025", max_open_positions: "1" });
+  expect((await sent).postDataJSON()).toEqual({ max_daily_loss_pct: "0.025", max_open_positions: "1", max_invested_pct: "0.60", max_sector_pct: "0.30", max_position_pct: "0.25", max_trade_loss_pct: "0.01", buy_from: "00:00", buy_until: "23:59" });
   await expect(limits).toContainText("tu máximo es 2.5%");
+  await expect(limits).toContainText("Tu máximo es 60%");
+  await expect(limits).toContainText("Tu máximo es 30%. 1 emisora sin sector asignado no cuenta");
   await expect(limits).toContainText("1 de 1"); // la posición de AAA que abrió la primera prueba
   await expect(limits.getByRole("note")).toContainText("no abrir otra");
+  await expect(limits).toContainText("00:00 a 23:59");
+  // Con un máximo por operación, la compra pide un precio de salida y se rechaza si arriesga de más.
+  await page.getByLabel("Emisora", { exact: true }).fill("AAA");
+  await page.getByLabel("Cantidad").fill("5");
+  const exit = page.getByLabel(/^Precio de salida/);
+  await expect(exit).toHaveAttribute("required", "");
+  await exit.fill("1");
+  await page.getByRole("button", { name: "Simular orden" }).click();
+  await expect(page.getByRole("status")).toContainText("tu máximo por operación es 1.00%");
+  await page.getByLabel("Lado").selectOption("SELL");
+  await expect(exit).toHaveCount(0);
+  await page.getByLabel("Lado").selectOption("BUY");
   await page.getByRole("button", { name: /Diario \(/ }).click();
   await expect(page.getByText(/Ahora: pérdida diaria 2.5 %, posiciones abiertas 1/)).toBeVisible();
 
   await limits.getByText("Cambiar límites").click();
   await limits.getByLabel("Pérdida máxima al día (%)").fill("");
   await limits.getByLabel("Máximo de posiciones").fill("");
+  await limits.getByLabel("Máximo invertido (% de la cuenta)").fill("");
+  await limits.getByLabel("Máximo por sector (% de la cuenta)").fill("");
+  await limits.getByLabel("Pérdida máxima por operación (%)").fill("");
+  await limits.getByLabel("Máximo por emisora (% de la cuenta)").fill("");
+  await limits.getByLabel("Comprar desde").fill("");
+  await limits.getByLabel("Comprar hasta").fill("");
   await limits.getByRole("button", { name: "Guardar límites" }).click();
   await expect(limits).toContainText("Sin límite de pérdida diaria");
+  await expect(limits).toContainText("Sin horario");
+  await expect(limits).toContainText("35%"); // el de fábrica
   expect(errors).toEqual([]);
+});
+
+test("al llegar al precio de salida se avisa, sin vender", async ({ page }) => {
+  await page.route(/\/api\/v1\/paper\/accounts\/\d+$/, async (route) => {
+    const json = await (await route.fetch()).json();
+    json.positions = json.positions.map((p) => ({ ...p, price: "88.500000", stop: "90.000000", below_stop: true }));
+    json.limits = { ...json.limits, buy_from: "08:30", buy_until: "15:00", hours_blocked: "Tu horario para comprar es de 08:30 a 15:00, hora de México.", max_trade_loss_pct: "0.010000" };
+    await route.fulfill({ json });
+  });
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/paper");
+    await expect(page.getByText(/Al precio de salida o por debajo: AAA \(\$88\.50; salida \$90\.00\)/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Tus límites" }).getByRole("note")).toContainText("Ahora solo puedes vender");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await page.screenshot({ path: `${process.env.VER}/salida-${width}.png`, fullPage: true });
+  }
 });
 
 test("al llegar a la pérdida del día se dice por qué no se puede comprar, también en el celular", async ({ page }) => {
   await page.route(/\/api\/v1\/paper\/accounts\/\d+$/, async (route) => {
     const json = await (await route.fetch()).json();
-    json.limits = { ...json.limits, max_daily_loss_pct: "0.020000", max_open_positions: 5, day_change: "-1234567.890000", day_loss_pct: "0.034100", day_reason: null,
+    json.limits = { ...json.limits, max_daily_loss_pct: "0.020000", max_open_positions: 5, max_invested_pct: "0.600000", invested_pct: "0.555500", max_sector_pct: "0.300000", top_sector: { name: "Farmacéuticas y biotecnología", pct: "0.312300" }, without_sector: 2, day_change: "-1234567.890000", day_loss_pct: "0.034100", day_reason: null,
       loss_blocked: "Llegaste a tu límite de pérdida diaria: hoy pierdes 3.41% y tu máximo es 2.00%. Hoy solo puedes vender." };
     await route.fulfill({ json });
   });

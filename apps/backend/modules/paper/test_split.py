@@ -110,3 +110,19 @@ def test_orden_decidida_con_precio_anterior_se_aplica_antes_del_split():
     assert replay(D(1000), [new], split).quantity(1) == 10
     with pytest.raises(PaperError):
         replay(D(1000), [new, Fill(2, 1, "SELL", D(11), D(50), D(0), at, SPLIT)], split)
+
+
+def test_el_precio_de_salida_sigue_al_split(ctx):
+    acc, ins = ctx
+    svc.set_limits(acc, {"max_trade_loss_pct": D("0.05")})
+    acc.refresh_from_db()
+    order(acc, ins, "BUY", 10, T0, stop_price=D(80))
+    waiting = order(acc, ins, "BUY", 10, T0, order_type="LIMIT", limit_price=D(90), stop_price=D(70))
+    closes(ins)
+    later = T0 + timedelta(days=5)  # después del último cierre guardado
+    record_price(ins, D(44), "MANUAL", later)
+    assert svc.summary(acc, later)["positions"][0]["stop"] == 40
+    assert svc.process_pending(acc, later)["filled"] == [waiting.id]
+    waiting.refresh_from_db()
+    assert (waiting.quantity, waiting.limit_price, waiting.stop_price) == (20, 45, 35)
+    assert svc.summary(acc, later)["positions"][0]["stop"] == 35  # la de la compra más reciente

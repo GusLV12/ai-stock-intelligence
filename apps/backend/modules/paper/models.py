@@ -16,7 +16,7 @@ class PaperAccount(models.Model):
     currency = models.CharField(max_length=3, default="USD")
     config = models.JSONField(
         default=dict
-    )  # slippage_bps, commission_bps, commission_min, max_price_age_days, max_position_pct y, si el usuario los pone, max_daily_loss_pct y max_open_positions
+    )  # slippage_bps, commission_bps, commission_min, max_price_age_days y los límites del usuario (services.LIMITS)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -50,6 +50,8 @@ class PaperOrder(models.Model):
     order_type = models.CharField(max_length=6, choices=Type.choices, default=Type.MARKET)
     quantity = models.DecimalField(**MONEY)
     limit_price = models.DecimalField(null=True, blank=True, **MONEY)
+    # Precio al que el usuario dice que saldría. Sirve para medir su riesgo y avisarle; la app no vende sola.
+    stop_price = models.DecimalField(null=True, blank=True, **MONEY)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     created_at = models.DateTimeField(auto_now_add=True)
     decided_at = models.DateTimeField(null=True, blank=True)  # cuándo se ejecutó, rechazó, canceló o venció

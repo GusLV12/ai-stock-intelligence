@@ -5,12 +5,13 @@ Todo el estado de la cuenta se reconstruye con `engine.replay` a partir de las �
 verdad). Este módulo no importa nada del libro contable real ni de ningún cliente de broker."""
 
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_DOWN, Decimal
 
 from django.db import transaction
 from django.utils import timezone
 
+from modules.instruments.known import METALS, PEER_GROUPS, industry_of
 from modules.pricing.history_models import DailyClose
 from modules.technical.models import TechnicalClose
 from modules.technical.quotes import latest_quote
@@ -89,6 +90,20 @@ def _marks(state: engine.State, now: datetime) -> dict:
     return out
 
 
+def sectors_of(instrument_ids) -> dict:
+    """Sector de cada emisora según la agrupación propia de la app; None si no tiene uno, y entonces no cuenta en el
+    límite por sector, igual que en la política de Inteligencia."""
+    from modules.instruments.models import InstrumentIdentifier
+
+    rows = InstrumentIdentifier.objects.filter(kind="TICKER", instrument_id__in=list(instrument_ids))
+    out = dict.fromkeys(instrument_ids)
+    for r in rows.select_related("instrument"):
+        name = industry_of(r.value, r.instrument.asset_class)
+        if name in PEER_GROUPS or name == METALS:
+            out[r.instrument_id] = name
+    return out
+
+
 def create_account(
     user, name: str, initial_cash: Decimal, config: dict | None = None, currency: str = "USD"
 ) -> PaperAccount:
@@ -134,6 +149,7 @@ def _try_fill(order: PaperOrder, now: datetime, creating: bool) -> PaperOrder:
         msg = f"El precio difiere mucho del cierre del {last:%d/%m/%Y}: puede haber un split. Actualiza el historial en Técnico."
         return _reject(order, msg, now, ref) if creating else order
     limit, quantity, price_day = order.limit_price, order.quantity, _price_day(src, now)
+    stop = order.stop_price
     base_day = order.source.get("price_day")  # día del precio que se veía al colocar la orden pendiente
     since = date.fromisoformat(base_day) if base_day else timezone.localtime(order.created_at).date()
     ratio = Decimal(1) if creating else split_ratio(order.instrument_id, since, price_day)
@@ -142,6 +158,7 @@ def _try_fill(order: PaperOrder, now: datetime, creating: bool) -> PaperOrder:
             Decimal(1).scaleb(-order.instrument.quantity_scale), ROUND_DOWN
         )
         limit = None if limit is None else limit / ratio
+        stop = None if stop is None else stop / ratio
         if quantity <= 0:
             return _reject(order, "Tras un split la cantidad quedó en cero.", now, ref)
     if order.order_type == PaperOrder.Type.LIMIT:
@@ -162,7 +179,15 @@ def _try_fill(order: PaperOrder, now: datetime, creating: bool) -> PaperOrder:
                 rules.max_daily_loss_pct is not None and engine.loss_block(day_result(account, now), rules)
             ):
                 raise PaperError(blocked)
-            engine.validate_buy(state, order.instrument_id, quantity, fp, fee, _marks(state, now), rules)
+            marks = _marks(state, now)
+            engine.validate_buy(state, order.instrument_id, quantity, fp, fee, marks, rules)
+            if blocked := engine.trade_block(engine.equity(state, marks), quantity, fp, fee, stop, rules):
+                raise PaperError(blocked)
+            sectors = sectors_of({*state.positions(), order.instrument_id})
+            name = sectors[order.instrument_id]
+            mates = name and (name, [i for i, other in sectors.items() if other == name])
+            if blocked := engine.share_block(state, quantity * fp, marks, rules, mates):
+                raise PaperError(blocked)
         else:
             engine.validate_sell(state, order.instrument_id, quantity)
     except PaperError as exc:
@@ -170,7 +195,7 @@ def _try_fill(order: PaperOrder, now: datetime, creating: bool) -> PaperOrder:
     adverse = (fp - price) / price * BPS if order.side == "BUY" else (price - fp) / price * BPS
     if ratio != 1:  # se ejecuta en la base nueva y queda escrito lo que se había pedido
         order.reason = f"Ajustada por un split: pediste {order.quantity.normalize():f} títulos a {order.limit_price.normalize():f}."
-        order.quantity, order.limit_price = quantity, limit
+        order.quantity, order.limit_price, order.stop_price = quantity, limit, stop
     order.status, order.decided_at = PaperOrder.Status.FILLED, now
     order.reference_price, order.reference_source = price, src
     order.fill_price, order.fee, order.adverse_slippage_bps = fp, fee, adverse.quantize(Decimal("0.0001"))
@@ -180,7 +205,16 @@ def _try_fill(order: PaperOrder, now: datetime, creating: bool) -> PaperOrder:
 
 @transaction.atomic
 def place_order(
-    account, instrument, side, quantity, order_type="MARKET", limit_price=None, note="", source=None, now=None
+    account,
+    instrument,
+    side,
+    quantity,
+    order_type="MARKET",
+    limit_price=None,
+    note="",
+    source=None,
+    now=None,
+    stop_price=None,
 ) -> PaperOrder:
     """Crea y, si procede, ejecuta (simulado) una orden. Los errores de captura lanzan PaperError y no dejan rastro;
     los rechazos de negocio (sin efectivo, precio viejo…) se guardan como orden REJECTED con su motivo."""
@@ -199,10 +233,21 @@ def place_order(
             raise PaperError("La orden limitada necesita un precio límite positivo.")
     else:
         limit_price = None
+    if stop_price is not None:
+        if side != "BUY":
+            raise PaperError("El precio de salida solo va en una compra.")
+        if not stop_price.is_finite() or not Decimal(0) < stop_price <= Decimal("1e12"):
+            raise PaperError("El precio de salida debe ser positivo.")
+        if limit_price is not None and stop_price >= limit_price:
+            raise PaperError("El precio de salida debe estar por debajo del precio límite.")
     order = PaperOrder.objects.create(
         account=account, instrument=instrument, side=side, order_type=order_type, quantity=quantity, limit_price=limit_price,
-        note=(note or "")[:300], source=source or {},
+        note=(note or "")[:300], source=source or {}, stop_price=stop_price,
     )  # fmt: skip
+    # El horario se revisa al decidir la compra; una limitada que ya estaba puesta puede ejecutarse a cualquier hora.
+    clock = timezone.localtime(now).time()
+    if side == "BUY" and (closed := engine.hours_block(clock, Rules.from_config(account.config))):
+        return _reject(order, closed, now)
     return _try_fill(order, now, creating=True)
 
 
@@ -245,12 +290,24 @@ def cancel_order(order: PaperOrder, now=None) -> PaperOrder:
 
 
 # --------------------------------------------------------------------------------------------------------- resumen
+def _exits(account: PaperAccount, state: engine.State, now: datetime) -> dict:
+    """Precio de salida vigente de cada posición: el de la compra más reciente que siga abierta y lo tenga, en la base de
+    hoy si hubo un split."""
+    lots = {i: [lot[3] for lot in lots] for i, lots in state.lots.items() if lots}
+    orders = account.orders.filter(id__in=[o for ids in lots.values() for o in ids], stop_price__isnull=False)
+    out = {}
+    for o in orders.order_by("decided_at", "id"):
+        ratio = split_ratio(o.instrument_id, _price_day(o.reference_source, o.decided_at), _local_day(now))
+        out[o.instrument_id] = o.stop_price / ratio
+    return out
+
+
 def summary(account: PaperAccount, now=None) -> dict:
     from modules.instruments.models import Instrument, InstrumentIdentifier
 
     now = now or timezone.now()
     st = account_state(account)
-    marks, positions = _marks(st, now), []
+    marks, positions, exits = _marks(st, now), [], _exits(account, st, now)
     tickers = dict(
         InstrumentIdentifier.objects.filter(
             kind="TICKER", instrument_id__in=list(st.positions())
@@ -262,7 +319,8 @@ def summary(account: PaperAccount, now=None) -> dict:
         positions.append({
             "instrument": inst_id, "ticker": tickers.get(inst_id, str(inst_id)), "quantity": qty, "avg_cost": cost / qty, "price": px,
             "market_value": qty * px if px is not None else None, "unrealized": qty * px - cost if px is not None else None,
-            "price_source": ref[1] if ref else None,
+            "price_source": ref[1] if ref else None, "stop": exits.get(inst_id),
+            "below_stop": inst_id in exits and px is not None and px <= exits[inst_id],
         })  # fmt: skip
     total = engine.equity(st, marks)
     return {
@@ -302,12 +360,33 @@ def day_result(account: PaperAccount, now=None) -> engine.Day:
     return engine.Day(start, engine.equity(st, marks), reason, min(seen.values(), default=None))
 
 
+def _clock(value: time | None) -> str | None:
+    return value and value.isoformat("minutes")
+
+
 def limits_status(account: PaperAccount, now=None) -> dict:
     """Los límites que puso el usuario, cómo va el día y qué compras están frenadas."""
     now = now or timezone.now()
     rules, day = Rules.from_config(account.config), day_result(account, now)
-    held = len(account_state(account).positions())
+    st = account_state(account)
+    marks, held = _marks(st, now), len(st.positions())
+    total, values, sectors = engine.equity(st, marks), engine.position_values(st, marks), {}
+    known = sectors_of(values)
+    for i, value in values.items():
+        if known[i]:
+            sectors[known[i]] = sectors.get(known[i], Decimal(0)) + value
+    top = max(sectors, key=sectors.get, default=None)
     return {
+        "max_invested_pct": rules.max_invested_pct,
+        "invested_pct": sum(values.values(), Decimal(0)) / total if total > 0 else None,
+        "max_sector_pct": rules.max_sector_pct,
+        "max_position_pct": rules.max_position_pct,
+        "max_trade_loss_pct": rules.max_trade_loss_pct,
+        "buy_from": _clock(rules.buy_from),
+        "buy_until": _clock(rules.buy_until),
+        "hours_blocked": engine.hours_block(timezone.localtime(now).time(), rules),
+        "top_sector": top and {"name": top, "pct": sectors[top] / total if total > 0 else None},
+        "without_sector": sum(name is None for name in known.values()),
         "max_daily_loss_pct": rules.max_daily_loss_pct,
         "max_open_positions": rules.max_open_positions,
         "open_positions": held,
@@ -321,31 +400,47 @@ def limits_status(account: PaperAccount, now=None) -> dict:
     }
 
 
+LIMITS = {
+    "max_daily_loss_pct": "pérdida diaria",
+    "max_open_positions": "posiciones abiertas",
+    "max_invested_pct": "dinero invertido",
+    "max_sector_pct": "por sector",
+    "max_position_pct": "por emisora",  # nunca vacío: sin valor propio, el de fábrica
+    "max_trade_loss_pct": "pérdida por operación",
+    "buy_from": "comprar desde",
+    "buy_until": "comprar hasta",
+}
+
+
 @transaction.atomic
-def set_limits(
-    account: PaperAccount, max_daily_loss_pct: Decimal | None, max_open_positions: int | None
-) -> PaperAccount:
-    """Cambia los límites y lo deja escrito en el diario, que no se puede borrar: aflojarlos a media pérdida se nota."""
+def set_limits(account: PaperAccount, wanted: dict) -> PaperAccount:
+    """Cambia los límites de `wanted` (None quita uno) y lo deja escrito en el diario, que no se puede borrar: aflojarlos
+    a media pérdida se nota."""
     account = PaperAccount.objects.select_for_update().get(pk=account.pk)
     old = Rules.from_config(account.config)
-    if (old.max_daily_loss_pct, old.max_open_positions) == (max_daily_loss_pct, max_open_positions):
-        return account
-    wanted = {"max_daily_loss_pct": max_daily_loss_pct, "max_open_positions": max_open_positions}
     kept = {k: v for k, v in account.config.items() if k not in wanted}
-    account.config = kept | {k: str(v) for k, v in wanted.items() if v is not None}
+    config = kept | {k: str(v) for k, v in wanted.items() if v is not None}
+    new = Rules.from_config(config)
+    if new == old:
+        return account
+    account.config = config
     account.save(update_fields=["config"])
 
-    def text(loss, positions):
-        loss = "sin límite" if loss is None else f"{(loss * 100).normalize():f} %"
-        return (
-            f"pérdida diaria {loss}, posiciones abiertas {'sin límite' if positions is None else positions}"
-        )
+    def text(rules):
+        def shown(key):
+            value = getattr(rules, key)
+            if value is None:
+                return "sin límite"
+            if isinstance(value, time):
+                return _clock(value)
+            return f"{(value * 100).normalize():f} %" if key.endswith("_pct") else str(value)
+
+        return ", ".join(f"{label} {shown(key)}" for key, label in LIMITS.items())
 
     PaperJournalEntry.objects.create(
         account=account,
         kind=PaperJournalEntry.Kind.NOTE,
-        text=f"Cambio de límites. Antes: {text(old.max_daily_loss_pct, old.max_open_positions)}. "
-        f"Ahora: {text(max_daily_loss_pct, max_open_positions)}.",
+        text=f"Cambio de límites. Antes: {text(old)}. Ahora: {text(new)}.",
     )
     return account
 
@@ -452,9 +547,19 @@ def propose_from_experiment(
     marks = _marks(st, now)
     total = engine.equity(st, marks)
     rules = Rules.from_config(account.config)
+    count, room = max(len(ranking), 1), Decimal("0.99")  # deja lugar al deslizamiento y la comisión
     target_value = min(
-        total * (1 - cash_buffer) / max(len(ranking), 1), total * rules.max_position_pct * Decimal("0.99")
-    )  # sin pasar el tope por emisora
+        total * (1 - cash_buffer) / count,
+        total * rules.max_position_pct * room,
+        total * (1 if rules.max_invested_pct is None else rules.max_invested_pct * room) / count,
+    )  # sin pasar el tope por emisora ni el de dinero invertido
+    if rules.max_sector_pct is not None:
+        groups = [name for name in sectors_of([r["instrument"] for r in ranking]).values() if name]
+        for name in sorted(set(groups)):
+            if groups.count(name) * target_value > total * rules.max_sector_pct:
+                warnings.append(
+                    f"{name}: la propuesta supera tu máximo por sector de {rules.max_sector_pct:.2%}; algunas compras se rechazarían."
+                )
     insts = {
         i.id: i
         for i in Instrument.objects.filter(pk__in=[r["instrument"] for r in ranking] + list(st.positions()))
@@ -525,6 +630,10 @@ def propose_from_experiment(
     if rules.max_open_positions is not None and len(after) > rules.max_open_positions:
         warnings.append(
             f"Con esta propuesta tendrías {len(after)} posiciones y tu máximo es {rules.max_open_positions}: las compras que lo pasen se rechazarían."
+        )
+    if rules.max_trade_loss_pct is not None and any(p["side"] == "BUY" for p in proposals):
+        warnings.append(
+            "Tienes un máximo de pérdida por operación: pon un precio de salida en cada compra o se rechazará."
         )
     return {
         "experiment": experiment.id,

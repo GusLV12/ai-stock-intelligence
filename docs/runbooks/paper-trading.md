@@ -21,7 +21,19 @@ el código. Tu portafolio, lotes y capa fiscal reales nunca se tocan.
     cierre guardado), comisiones incluidas. Se mide de nuevo en cada compra: si el precio se recupera, se vuelve a poder comprar. Si falta
     un precio reciente de una posición, el de ayer también es viejo o parece haber un split, no se puede medir y no se compra.
   * **Máximo de posiciones abiertas**: emisoras distintas a la vez. Aumentar una que ya tienes no cuenta como otra.
-* Tope por emisora (35 % del valor de la cuenta por defecto) y moneda igual a la de la cuenta (USD).
+  * **Máximo invertido**: parte del valor de la cuenta que puede estar en posiciones después de la compra; el resto queda en efectivo.
+  * **Máximo por sector**: suma las emisoras del mismo grupo (`instruments/known.py`, agrupación propia y no oficial). Una emisora sin grupo
+    no cuenta en este límite, y la pantalla dice cuántas son.
+  * Los dos últimos usan el último precio conocido de cada posición y, si no hay, su costo. Si la cuenta los rebasa porque subió un precio,
+    no se vende nada: solo se frenan las compras.
+  * **Máximo por emisora**: el tope de siempre, ahora editable (35 % si se deja vacío).
+  * **Pérdida máxima por operación**: cada compra necesita un **precio de salida**. Se compara con el valor de la cuenta lo que se perdería al
+    vender ahí, con deslizamiento y comisiones de ida y vuelta. Si el precio cae de golpe por debajo, la pérdida real es mayor.
+  * **Horario para comprar** (hora de México, dentro del mismo día): se revisa al colocar la compra. Una limitada que ya estaba puesta puede
+    ejecutarse a cualquier hora, porque con cierres diarios no se sabe a qué hora habría ocurrido.
+* **Precio de salida** (opcional si no hay máximo por operación): cuando el último precio llega a él o lo pasa, la pantalla lo avisa. **La app no
+  vende sola.** Vale el de la compra abierta más reciente que lo tenga, y un split lo ajusta.
+* Moneda igual a la de la cuenta (USD).
 * Utilidad realizada con **FIFO** y comisiones incluidas. Todo con `Decimal`.
 * **Splits**: al reconstruir la cuenta multiplican los títulos y dividen su costo; las órdenes guardadas no cambian. Se reconocen con
   los cierres guardados, así que hay que actualizar el historial después del split. Si el precio difiere mucho del último cierre, la

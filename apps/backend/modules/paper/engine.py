@@ -12,7 +12,7 @@ Reglas del simulador (todas explícitas, para que un resultado simulado no se co
 Nada de este módulo toca el libro contable real ni envía órdenes a ningún broker."""
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, time
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 BPS = Decimal(10_000)
@@ -34,21 +34,37 @@ class Rules:
     max_position_pct: Decimal = Decimal("0.35")  # tope por emisora sobre el valor total de la cuenta
     max_daily_loss_pct: Decimal | None = None  # pérdida del día con la que se dejan de aceptar compras
     max_open_positions: int | None = None  # emisoras distintas a la vez
+    max_invested_pct: Decimal | None = None  # parte de la cuenta que puede estar en posiciones
+    max_sector_pct: Decimal | None = None  # parte de la cuenta que puede estar en un mismo sector
+    max_trade_loss_pct: Decimal | None = None  # parte de la cuenta que se perdería al salir de una compra
+    buy_from: time | None = None  # horario para colocar compras, hora de México; van las dos o ninguna
+    buy_until: time | None = None
 
     @classmethod
     def from_config(cls, cfg: dict) -> "Rules":
         def d(key, default):
             return Decimal(str(cfg.get(key, default)))
 
-        loss, positions = cfg.get("max_daily_loss_pct"), cfg.get("max_open_positions")
+        def optional(key):
+            return None if cfg.get(key) is None else Decimal(str(cfg[key]))
+
+        def clock(key):
+            return None if cfg.get(key) is None else time.fromisoformat(cfg[key])
+
+        positions = cfg.get("max_open_positions")
         return cls(
             d("slippage_bps", 5),
             d("commission_bps", 0),
             d("commission_min", 0),
             int(cfg.get("max_price_age_days", 5)),
             d("max_position_pct", "0.35"),
-            None if loss is None else Decimal(str(loss)),
+            optional("max_daily_loss_pct"),
             None if positions is None else int(positions),
+            optional("max_invested_pct"),
+            optional("max_sector_pct"),
+            optional("max_trade_loss_pct"),
+            clock("buy_from"),
+            clock("buy_until"),
         )
 
 
@@ -101,7 +117,9 @@ class Split:
 @dataclass
 class State:
     cash: Decimal
-    lots: dict = field(default_factory=dict)  # instrumento -> [[cantidad, precio, comisión por título]]
+    lots: dict = field(
+        default_factory=dict
+    )  # instrumento -> [[cantidad, precio, comisión por título, orden]]
     realized: Decimal = Decimal(0)
     fees: Decimal = Decimal(0)
     closed: list = field(default_factory=list)
@@ -124,7 +142,7 @@ def apply_fill(state: State, f: Fill) -> None:
         if cost > state.cash:
             raise PaperError("Efectivo insuficiente.")
         state.cash -= cost
-        state.lots.setdefault(f.instrument, []).append([f.quantity, f.price, f.fee / f.quantity])
+        state.lots.setdefault(f.instrument, []).append([f.quantity, f.price, f.fee / f.quantity, f.order_id])
     elif f.side == "SELL":
         if f.quantity > state.quantity(f.instrument):
             raise PaperError("No puedes vender más de lo que tienes (no hay ventas en corto).")
@@ -158,10 +176,10 @@ def apply_fill(state: State, f: Fill) -> None:
 def apply_split(state: State, split: Split) -> None:
     """Conserva el costo de cada lote. La fracción menor que una millonésima de título se descarta."""
     lots = []
-    for quantity, price, fee in state.lots.get(split.instrument, []):
+    for quantity, price, fee, order_id in state.lots.get(split.instrument, []):
         after = (quantity * split.ratio).quantize(QTY_Q, rounding=ROUND_DOWN)
         if after > 0:
-            lots.append([after, price * quantity / after, fee * quantity / after])
+            lots.append([after, price * quantity / after, fee * quantity / after, order_id])
     state.lots[split.instrument] = lots
 
 
@@ -206,7 +224,8 @@ def validate_buy(
     total = equity(state, marks)
     after = (state.quantity(instrument) + qty) * price
     if total > 0 and after / total > rules.max_position_pct:
-        raise PaperError(f"La posición superaría el {rules.max_position_pct:.0%} del valor de la cuenta.")
+        most = f"{(rules.max_position_pct * 100).normalize():f}"
+        raise PaperError(f"La posición superaría el {most}% del valor de la cuenta.")
 
 
 @dataclass(frozen=True)
@@ -244,6 +263,64 @@ def positions_block(state: State, instrument: int, rules: Rules) -> str | None:
     if rules.max_open_positions is None or instrument in held or len(held) < rules.max_open_positions:
         return None
     return f"Ya tienes {len(held)} posiciones abiertas y tu máximo es {rules.max_open_positions}. Vende una completa antes de abrir otra."
+
+
+def position_values(state: State, marks: dict) -> dict:
+    """Valor de cada posición; sin precio, a su costo, igual que en `equity`."""
+    return {
+        i: q * marks[i] if marks.get(i) is not None else state.cost_basis(i)
+        for i, q in state.positions().items()
+    }
+
+
+def share_block(state: State, notional: Decimal, marks: dict, rules: Rules, sector=None) -> str | None:
+    """Motivo por el que la compra dejaría demasiado dinero invertido o en un sector. `sector` es (nombre, emisoras que
+    ya se tienen de él), o None si no se conoce: entonces ese límite no aplica."""
+    total, values = equity(state, marks), position_values(state, marks)
+    if total <= 0:
+        return None
+    if rules.max_invested_pct is not None:
+        after = (sum(values.values(), Decimal(0)) + notional) / total
+        if after > rules.max_invested_pct:
+            return (
+                f"Tendrías invertido el {after:.2%} de la cuenta y tu máximo es {rules.max_invested_pct:.2%}."
+            )
+    if rules.max_sector_pct is not None and sector:
+        name, mates = sector
+        after = (sum((values[i] for i in mates if i in values), Decimal(0)) + notional) / total
+        if after > rules.max_sector_pct:
+            return f"Tendrías el {after:.2%} de la cuenta en {name} y tu máximo por sector es {rules.max_sector_pct:.2%}."
+    return None
+
+
+def trade_loss(qty: Decimal, price: Decimal, fee: Decimal, stop: Decimal, rules: Rules) -> Decimal:
+    """Lo que se perdería al vender en el precio de salida, con el deslizamiento y las comisiones de ida y vuelta. Si el
+    precio cae de golpe por debajo, la pérdida real es mayor."""
+    out = fill_price(stop, "SELL", rules.slippage_bps)
+    return qty * (price - out) + fee + commission(qty * out, rules)
+
+
+def trade_block(total: Decimal, qty, price, fee, stop, rules: Rules) -> str | None:
+    """Motivo por el que la compra no cumple su precio de salida o la pérdida máxima por operación."""
+    if stop is not None and stop >= price:
+        return "El precio de compra ya está en tu precio de salida o por debajo."
+    if rules.max_trade_loss_pct is None:
+        return None
+    if stop is None:
+        return "Tienes un máximo de pérdida por operación: pon un precio de salida para poder medirla."
+    share = trade_loss(qty, price, fee, stop, rules) / total if total > 0 else Decimal(1)
+    if share > rules.max_trade_loss_pct:
+        return (
+            f"Si sales a tu precio de salida perderías el {share:.2%} de la cuenta y tu máximo por operación es "
+            f"{rules.max_trade_loss_pct:.2%}."
+        )
+    return None
+
+
+def hours_block(clock: time, rules: Rules) -> str | None:
+    if rules.buy_from is None or rules.buy_from <= clock < rules.buy_until:
+        return None
+    return f"Tu horario para comprar es de {rules.buy_from:%H:%M} a {rules.buy_until:%H:%M}, hora de México."
 
 
 def validate_sell(state: State, instrument: int, qty: Decimal) -> None:
