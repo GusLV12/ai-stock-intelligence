@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 from modules.core.models import ServerPreference
 from modules.fundamentals import yahoo
 from modules.fundamentals.models import FinancialYear, StatementCheck
-from modules.fundamentals.multiples import for_instrument, fx_to
+from modules.fundamentals.multiples import for_instrument, fx_to, price_of
 from modules.fundamentals.quality import _share_day
 from modules.fundamentals.refresh import due, run_all, run_batch
 from modules.fundamentals.services import import_financials
@@ -236,6 +236,8 @@ def test_datos_para_fair_value():
         "fcff_base": "120", "net_debt": "200", "diluted_shares": "50", "eps": "2.0000",
     }  # fmt: skip
     assert data["revenue_growth"] == {"pct": "100.0", "from": 2023, "to": 2025}  # de 250 a 1,000 en dos años
+    assert data["net_income_growth"] == {"pct": "0.0", "from": 2023, "to": 2025}
+    assert (data["price"]["value"], data["price"]["provider"]) == price_of(ins)[::3]
     assert data["bank"] is False and data["metrics"]["p_fcf"] == "2.4000"  # 120 entre 50
     assert D(data["book_value"]) == FinancialYear.objects.get(fiscal_year=2025).equity / 50
     ins.sector_kind = "bank"

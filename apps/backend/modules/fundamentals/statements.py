@@ -116,6 +116,7 @@ def fair_value_inputs(instrument) -> dict:
         "period_end": fy.period_end,
         "source": fy.source,
         "currency": price[1],
+        "price": {"value": price[0], "date": price[2], "provider": price[3]},
         "fcff_base": money(fcf) if not bank and fcf is not None and fcf > 0 else None,
         "net_debt": None if bank or fy.total_debt is None or fy.cash is None else money(fy.total_debt - fy.cash),
         "diluted_shares": str(shares.quantize(Decimal(1))) if shares else None,
@@ -131,6 +132,7 @@ def fair_value_inputs(instrument) -> dict:
         ],
         "dividend_12m": str(paid.quantize(Decimal("0.0001"))) if paid is not None else None,
         "revenue_growth": _yearly_growth(years, lambda y: y.revenue),
+        "net_income_growth": _yearly_growth(years, lambda y: y.net_income),
         "fcf_growth": None if bank else _yearly_growth(years, lambda y: y.free_cash_flow),
         "notes": notes,
     }  # fmt: skip

@@ -10,12 +10,15 @@ const FIELDS = {
   exit_multiple: ["Múltiplo de salida"], dilution: ["Dilución anual", true], dividends_per_share: ["Dividendos por acción"],
   future_value: ["Valor futuro"], target_return: ["Rentabilidad objetivo", true],
   estimated_value: ["Valor estimado"], margin_of_safety: ["Margen de seguridad", true],
+  local_return: ["Rendimiento en dólares", true], fx_start: ["Pesos por dólar al comprar"], fx_end: ["Pesos por dólar al final"],
+  nominal: ["Rendimiento", true], inflation: ["Inflación", true],
 };
 const RESULTS = [
   ["cagr", "CAGR", true], ["total_return", "Retorno total", true], ["cagr_price", "CAGR del precio", true],
   ["price_future", "Precio futuro"], ["total_irr", "TIR total", true],
   ["max_price_by_return", "Precio máximo por rentabilidad"], ["max_price_by_margin_of_safety", "Precio máximo por margen"],
   ["conservative_max_price", "Precio conservador"],
+  ["return_in_mxn", "Rendimiento en pesos", true], ["fx_component", "Lo que puso el dólar", true], ["real_return", "Rendimiento real", true],
 ];
 const SCENARIOS = { base: "base", bear: "pesimista", bull: "optimista" };
 

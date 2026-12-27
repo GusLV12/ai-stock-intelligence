@@ -255,7 +255,7 @@ export default function Ficha({ ticker }) {
           ? <p className="muted small">Con los últimos 12 meses, al {fmtDay(multiples.recent.period_end)}, y su balance del {fmtDay(multiples.recent.balance_end)}; fuente {providerLabel(multiples.recent.source)}.{multiples.pe != null && ` Con su ejercicio ${multiples.fiscal_year}, cerrado el ${fmtDay(multiples.period_end)}, el P/E es ${fmtNumber(multiples.pe)}.`}</p>
           : <p className="muted small">Ejercicio {multiples.fiscal_year}, fuente {providerLabel(multiples.source)}{multiples.stale ? "; informe atrasado" : ""}.</p>}
         {multiples.note && <p className="muted small">{multiples.note}</p>}
-        </>}
+        <p><Link href={`/calculadoras?ticker=${encodeURIComponent(d.ticker)}`}>Calcular cuánto podría rendir, con tus supuestos</Link></p></>}
     </section>
 
     <Financials rows={d.financials} />
