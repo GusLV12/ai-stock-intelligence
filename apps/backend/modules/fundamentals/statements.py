@@ -5,7 +5,7 @@ from decimal import Decimal
 from modules.portfolio.dividends import trailing_dividends
 
 from .multiples import comparables, fx_to, price_of, shares_today
-from .quality import measures
+from .quality import measures, net_debt
 from .services import latest_years
 
 YEARS = 5
@@ -25,7 +25,7 @@ def history(instrument) -> list[dict]:
             "revenue": y.revenue,
             "net_income": y.net_income,
             "free_cash_flow": y.free_cash_flow,
-            "net_debt": None if y.total_debt is None or y.cash is None else y.total_debt - y.cash,
+            "net_debt": net_debt(y),
             **measures(y, before, bank),
         }
         for y, before in zip(years, [*years[1:], None], strict=False)

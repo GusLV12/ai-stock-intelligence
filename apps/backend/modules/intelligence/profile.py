@@ -8,6 +8,7 @@ Solo lee lo guardado. Describe lo que se tiene hoy; ninguna cifra dice si convie
   promediar los P/E de cada emisora las escondería.
 * Crecimiento: ingresos del último ejercicio frente al anterior, ponderado por el valor de cada posición.
 * Impulso: rendimiento con dividendos de hace 12 meses a hace 1 mes. Se deja fuera el último mes, como en la definición usual.
+* Solidez: margen, ROIC, deuda y razón corriente de cada empresa en su último ejercicio (`fundamentals/quality.py`).
 """
 
 from collections import defaultdict
@@ -18,6 +19,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modules.fundamentals.multiples import for_instrument, fx_to
+from modules.fundamentals.quality import measures, net_debt
 from modules.fundamentals.services import latest_years
 from modules.instruments.known import country_of
 from modules.instruments.models import Instrument
@@ -36,6 +38,7 @@ SIZES = (  # desde este valor de mercado, en USD
     (ZERO, "Pequeñas"),
 )
 FUNDS, NO_DATA = "Fondos y metales", "Sin dato"
+SOLID = ("operating_margin", "roic", "debt_years", "current_ratio")
 
 
 def size_of(cap: Decimal | None) -> str:
@@ -68,6 +71,21 @@ def _income_growth(years: list) -> Decimal | None:
     if now.revenue is None or not before.revenue or before.revenue <= 0:
         return None
     return now.revenue / before.revenue - 1
+
+
+def _solidity(ins, years: list) -> dict:
+    bank = ins.sector_kind == "bank"
+    found = measures(years[0], years[1] if len(years) > 1 else None, bank) if years else {}
+    owed = net_debt(years[0]) if years and not bank else None
+    return {
+        **{key: found.get(key) for key in SOLID},
+        "bank": bank,
+        # Debe, y lo que genera al operar no alcanza para medir en cuántos años lo pagaría.
+        "debt_uncovered": owed is not None
+        and owed > 0
+        and years[0].ebitda is not None
+        and years[0].ebitda <= 0,
+    }
 
 
 def _covered(rows, key) -> dict:
@@ -162,6 +180,7 @@ def profile(user) -> dict:
     for r in rows:
         r["weight"] = r["value"] / total
         cap = r["earnings"] = r["sales"] = r["growth"] = r["pe"] = None
+        r |= {**dict.fromkeys(SOLID), "bank": False, "debt_uncovered": False}
         ins = instruments.get(r["id"])
         if r["asset_class"] in COMPANIES and ins:
             m, years = for_instrument(ins, r["ticker"]), latest_years(ins)
@@ -169,6 +188,7 @@ def profile(user) -> dict:
             cap = Decimal(m["market_cap"]) if m.get("market_cap") and m["currency"] == "USD" else None
             r["earnings"], r["sales"] = _yields(m, years)
             r["pe"], r["growth"] = m.get("pe"), _income_growth(years)
+            r |= _solidity(ins, years)
             if m.get("source"):
                 sources.add(m["source"])
                 ended.append(m["period_end"])
@@ -194,7 +214,19 @@ def profile(user) -> dict:
         "rows": [
             {
                 k: r[k]
-                for k in ("ticker", "weight", "country", "size", "market_cap", "pe", "growth", "momentum")
+                for k in (
+                    "ticker",
+                    "weight",
+                    "country",
+                    "size",
+                    "market_cap",
+                    "pe",
+                    "growth",
+                    "momentum",
+                    *SOLID,
+                    "bank",
+                    "debt_uncovered",
+                )
             }
             | {"loss": r["earnings"] is not None and r["earnings"] < 0}
             for r in companies

@@ -9,8 +9,12 @@
 * Dilución = cambio en el número de acciones frente al ejercicio anterior, sin contar splits. Negativa: recompró.
 * Crecimiento de la utilidad por acción y del flujo libre = cambio frente al ejercicio anterior. Si el anterior fue cero o
   negativo no hay porcentaje: pasar de perder a ganar no se puede expresar así.
+* Años de deuda = (deuda total − efectivo) / EBITDA: cuánto tardaría en pagarla con todo lo que genera al operar. Cero si
+  tiene más efectivo que deuda; vacío si debe y su EBITDA no es positivo. No resta inversiones de corto plazo, así que
+  exagera la deuda de quien guarda ahí su dinero.
+* Razón corriente = activo circulante / pasivo circulante: lo que tiene para pagar lo que vence en un año.
 
-Un dato ausente deja la medida vacía. En un banco la deuda y el efectivo son su negocio: no hay ROIC ni efectivo sobre utilidad.
+Un dato ausente deja la medida vacía. En un banco la deuda y el efectivo son su negocio: solo hay dilución y utilidad por acción.
 """
 
 from datetime import date
@@ -60,6 +64,15 @@ def _dilution(cur, prev) -> Decimal | None:
     return cur.shares_outstanding / (prev.shares_outstanding * factor) - 1
 
 
+def net_debt(y) -> Decimal | None:
+    return None if y.total_debt is None or y.cash is None else y.total_debt - y.cash
+
+
+def _debt_years(y) -> Decimal | None:
+    owed = net_debt(y)
+    return owed if owed is None else Decimal(0) if owed <= 0 else _div(owed, y.ebitda)
+
+
 def _growth(now, before) -> Decimal | None:
     return None if now is None or before is None or before <= 0 else now / before - 1
 
@@ -75,6 +88,8 @@ def measures(cur, prev, bank: bool = False) -> dict:
         "operating_margin": None if bank else _div(cur.operating_income, cur.revenue),
         "roic": None if bank else _roic(cur, prev),
         "cash_conversion": None if bank else _div(cur.cfo, cur.net_income),
+        "debt_years": None if bank else _debt_years(cur),
+        "current_ratio": None if bank else _div(cur.current_assets, cur.current_liabilities),
         "dilution": dilution,
         "eps_growth": None if income is None or dilution is None else (1 + income) / (1 + dilution) - 1,
         "fcf_growth": None if bank or prev is None else _growth(cur.free_cash_flow, prev.free_cash_flow),

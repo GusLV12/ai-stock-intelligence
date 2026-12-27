@@ -30,6 +30,8 @@ y al abrir Fair Value o el Screener. A Yahoo solo se envía el símbolo. Si una 
 | Margen operativo | Utilidad de operación / ingresos |
 | ROIC | Utilidad de operación × (1 − 21 %) / promedio de (capital contable + deuda − efectivo) |
 | Efectivo sobre utilidad | Flujo operativo / utilidad neta, si fue positiva |
+| Años de deuda | (Deuda total − efectivo) / EBITDA; cero si tiene más efectivo que deuda, vacío si debe y su EBITDA no es positivo |
+| Razón corriente | Activo circulante / pasivo circulante |
 | Dilución | Acciones / acciones del año anterior − 1, sin contar splits |
 | Crecimiento de la utilidad por acción | (1 + cambio de la utilidad neta) / (1 + dilución) − 1; vacío si el año anterior no hubo utilidad |
 | Crecimiento del flujo libre | Flujo libre / el del año anterior − 1; vacío si el anterior no fue positivo |
@@ -37,7 +39,9 @@ y al abrir Fair Value o el Screener. A Yahoo solo se envía el símbolo. Si una 
 * El 21 % es un supuesto fijo para todas (tasa federal de EE. UU.), no lo que pagó cada una. Una pérdida no recibe descuento.
 * El ROIC queda vacío si el capital invertido no llega al 10 % de los activos: con mucho efectivo o capital negativo saldría enorme sin
   significar nada. No resta inversiones, solo efectivo, así que sale algo bajo en empresas con muchas inversiones.
-* En los bancos solo se muestra la dilución.
+* Los años de deuda no restan inversiones de corto plazo: exageran la deuda de quien guarda ahí su dinero.
+* Ni la deuda ni la razón corriente se comparan entre giros distintos: una tienda cobra antes de pagar y puede vivir con menos de 1.
+* En los bancos solo se muestran la dilución y el crecimiento de la utilidad por acción.
 
 ## Filtros del Screener
 

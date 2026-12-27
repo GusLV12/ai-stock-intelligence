@@ -16,6 +16,23 @@ function basis(metric) {
   return metric.missing.length ? `sin ${metric.missing.join(", ")}` : "con todas tus acciones";
 }
 
+const DEBT = (r) => (r.bank ? "banco" : r.debt_uncovered ? "sin ganancia para pagarla" : r.debt_years == null ? "—" : Number(r.debt_years) === 0 ? "no debe" : Number(r.debt_years) < 0.05 ? "casi nada" : `${times(r.debt_years)} años`);
+const names = new Intl.ListFormat("es-MX");
+
+/** Una frase con lo que resalta de la deuda: quiénes no deben, quién debe más y quién no genera para pagarla. */
+function debtSummary(rows) {
+  const measured = rows.filter((r) => r.debt_years != null || r.debt_uncovered);
+  if (!measured.length) return null;
+  const free = measured.filter((r) => Number(r.debt_years) === 0 && !r.debt_uncovered).length;
+  const top = measured.filter((r) => Number(r.debt_years) > 0).sort((a, b) => b.debt_years - a.debt_years)[0];
+  const uncovered = measured.filter((r) => r.debt_uncovered).map((r) => r.ticker);
+  return [
+    `${free} de ${measured.length} tienen más efectivo que deuda.`,
+    top && `La que más debe para lo que gana es ${top.ticker}: ${times(top.debt_years)} años de lo que genera al operar.`,
+    uncovered.length > 0 && `${names.format(uncovered)} ${uncovered.length > 1 ? "deben y no generan" : "debe y no genera"} ganancia al operar.`,
+  ].filter(Boolean).join(" ");
+}
+
 /** Dónde están, de qué tamaño son y qué tan caras o rápidas van las empresas que se tienen. */
 export default function Profile() {
   const guard = useGuard();
@@ -33,6 +50,7 @@ export default function Profile() {
   const d = state.data;
   if (!d.evaluable) return <div className="card empty"><h2>Sin posiciones valoradas</h2><p>{d.note}</p></div>;
   const { growth, momentum } = d;
+  const debt = debtSummary(d.rows);
   return (
     <div className="stack">
       <header>
@@ -63,6 +81,24 @@ export default function Profile() {
             </tr>)}</tbody>
           </table>
         </div>
+      </section>}
+      {debt && <section className="card" aria-labelledby="profile-solidity">
+        <h3 id="profile-solidity">Solidez de cada empresa</h3>
+        <p>{debt}</p>
+        <div className="data-table"><div className="tablewrap">
+          <table className="profile-table">
+            <caption className="sr">Margen, ROIC, deuda y pagos a un año de cada empresa</caption>
+            <thead><tr><th scope="col">Emisora</th><th scope="col" className="num">Margen</th><th scope="col" className="num">ROIC</th><th scope="col" className="num">Deuda</th><th scope="col" className="num col-wide">Para pagar lo de un año</th></tr></thead>
+            <tbody>{d.rows.map((r) => <tr key={r.ticker}>
+              <th scope="row"><Link href={`/accion/${encodeURIComponent(r.ticker)}`}>{r.ticker}</Link></th>
+              <td className="num">{pct(r.operating_margin)}</td>
+              <td className="num">{pct(r.roic)}</td>
+              <td className="num">{DEBT(r)}</td>
+              <td className="num col-wide">{r.current_ratio == null ? "—" : `${Number(r.current_ratio).toFixed(2)} por cada 1.00`}</td>
+            </tr>)}</tbody>
+          </table>
+        </div></div>
+        <p className="muted small">Margen es lo que queda de cada venta después de operar; ROIC, lo que gana al año por lo invertido en el negocio. La deuda, menos el efectivo, va en años de EBITDA: lo que genera al operar antes de intereses, impuestos y depreciación. No resta las inversiones de corto plazo, así que exagera la de empresas que guardan ahí su dinero. Compara empresas del mismo giro: una tienda puede vivir con menos de 1.00 para pagar lo de un año.</p>
       </section>}
       <Notes items={[
         d.excluded.length > 0 && `Sin precio o sin conversión a USD, quedan fuera: ${d.excluded.join(", ")}.`,

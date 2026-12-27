@@ -10,6 +10,7 @@ consulta proveedores y no dice qué comprar o vender.
 | P/E y P/S | Valor de las acciones entre la parte de utilidades (o ventas) que les toca |
 | Crecimiento | Ingresos del último ejercicio frente al anterior, ponderado por el valor de cada posición |
 | Impulso | Rendimiento con dividendos de hace 12 meses a hace 1 mes, ponderado, junto al del fondo del S&P 500 |
+| Solidez | Margen, ROIC, años de deuda y razón corriente de cada empresa en su último ejercicio (`estados-financieros.md`) |
 
 ```text
 P/E de la cartera = Σ valor / Σ (valor × utilidad / valor de mercado)

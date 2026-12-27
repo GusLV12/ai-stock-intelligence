@@ -44,6 +44,9 @@ const QUALITY = [["operating_margin", "Margen"], ["roic", "ROIC"], ["cash_conver
 /** Qué tan bueno es el negocio, por ejercicio. Sin ningún dato no ocupa espacio. */
 function Quality({ rows }) {
   if (!rows?.some((r) => QUALITY.some(([key]) => r[key] != null))) return null;
+  const years = rows[0].debt_years;
+  const debt = years == null ? null : Number(years) === 0 ? "tenía más efectivo que deuda."
+    : `tardaría ${Number(years).toFixed(1)} años en pagarla con todo lo que genera al operar (EBITDA), después de usar su efectivo.`;
   const percent = (value, sign) => (value == null ? "—" : `${sign && Number(value) > 0 ? "+" : ""}${(Number(value) * 100).toFixed(1)}%`);
   return <section className="card financials" aria-labelledby="sheet-quality">
     <h2 id="sheet-quality">Calidad del negocio</h2>
@@ -58,6 +61,8 @@ function Quality({ rows }) {
       <li><strong>ROIC:</strong> lo que gana al año, después de un impuesto supuesto de 21 %, por lo invertido en el negocio.</li>
       <li><strong>Efectivo:</strong> qué parte de la utilidad entró como dinero; muy por debajo de 100 % conviene revisarla.</li>
       <li><strong>Acciones:</strong> cuánto cambió su número. Si sube, tu parte de la empresa baja; si baja, recompró.</li>
+      {debt && <li><strong>Deuda en {rows[0].fiscal_year}:</strong> {debt}</li>}
+      {rows[0].current_ratio != null && <li><strong>Pagos a un año:</strong> tenía {Number(rows[0].current_ratio).toFixed(2)} en activos de corto plazo por cada 1.00 que vencía.</li>}
     </ul>
   </section>;
 }

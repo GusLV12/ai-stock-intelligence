@@ -37,12 +37,22 @@ test("guía, exposición y secciones con teclado y movimiento reducido", async (
 test("perfil de la cartera por país, tamaño, valor, crecimiento e impulso", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/inteligencia");
+  await page.route("**/api/v1/portfolio/profile", async (route) => { // la base de pruebas no tiene deuda ni efectivo
+    const response = await route.fetch();
+    const data = await response.json();
+    const solid = { ...data.rows[0], operating_margin: "0.1234", roic: "0.456", current_ratio: "1.3", bank: false, debt_uncovered: false };
+    data.rows = [...data.rows, { ...solid, ticker: "DEBE", debt_years: "3.14" }, { ...solid, ticker: "LIBRE", debt_years: "0" }, { ...solid, ticker: "SINGAN", debt_years: null, debt_uncovered: true }, { ...solid, ticker: "BANCO", operating_margin: null, roic: null, current_ratio: null, debt_years: null, bank: true }];
+    await route.fulfill({ response, json: data });
+  });
   await page.getByRole("tab", { name: "Perfil" }).click();
   await expect(page.getByRole("heading", { name: "Perfil de tu cartera" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Por país" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Por tamaño" })).toBeVisible();
   const table = page.getByRole("table", { name: "Valor, crecimiento e impulso de cada empresa" });
   await expect(table.getByRole("row").filter({ hasText: "AAA" })).toContainText("+20.0%"); // 1,000 → 1,200 de ingresos
+  const solid = page.getByRole("table", { name: "Margen, ROIC, deuda y pagos a un año de cada empresa" });
+  await expect(solid.getByRole("row").filter({ hasText: "BANCO" })).toContainText("banco");
+  await expect(page.getByText("1 de 3 tienen más efectivo que deuda. La que más debe para lo que gana es DEBE: 3.1 años de lo que genera al operar. SINGAN debe y no genera ganancia al operar.")).toBeVisible();
   await expect(page.getByText("no predice lo que harán").or(page.getByText("solo cubre el")).first()).toBeVisible();
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });

@@ -87,6 +87,28 @@ def test_un_banco_solo_tiene_dilucion_y_utilidad_por_accion(db):
     assert [k for k, v in m.items() if v is not None] == ["dilution", "eps_growth"]
 
 
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({"total_debt": 700, "cash": 100, "ebitda": 300}, D(2)),
+        ({"total_debt": 100, "cash": 100, "ebitda": 300}, D(0)),
+        ({"total_debt": 100, "cash": 500, "ebitda": -5}, D(0)),  # no debe nada: da igual lo que genere
+        ({"total_debt": 700, "cash": 100, "ebitda": -5}, None),
+        ({"total_debt": 700, "cash": 100, "ebitda": None}, None),
+        ({"total_debt": None, "cash": 100, "ebitda": 300}, None),
+    ],
+)
+def test_anios_de_deuda(db, changes, expected):
+    assert measures(year(stock("AAA"), **changes), None)["debt_years"] == expected
+
+
+def test_razon_corriente(db):
+    ins = stock("AAA")
+    assert measures(year(ins, current_assets=300, current_liabilities=200), None)["current_ratio"] == D("1.5")
+    for bad in (0, None):
+        assert measures(year(ins, LAST - 1 - (bad is None), current_assets=300, current_liabilities=bad), None)["current_ratio"] is None  # fmt: skip
+
+
 def test_crecimiento_por_accion_y_del_flujo_libre(db):
     ins = stock("AAA")
     before = year(

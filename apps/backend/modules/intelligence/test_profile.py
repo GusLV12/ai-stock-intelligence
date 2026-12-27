@@ -131,6 +131,29 @@ def test_pais_y_tamano_suman_toda_la_cartera(account):
         assert sum(g["weight"] for g in groups.values()) == 1
 
 
+def test_solidez_de_cada_empresa(account):
+    """La deuda sale del último ejercicio; quien debe sin generar ganancia y los bancos se dicen aparte."""
+    for ticker in ("AAA", "BBB", "CCC", "BNK"):
+        hold(account, ticker)
+    Instrument.objects.filter(name="BNK").update(sector_kind="bank")
+    base = {"currency": "USD", "fiscal_year": TODAY.year - 1, "period_end": f"{TODAY.year - 1}-12-31", "revenue": "1000",
+            "net_income": "100", "operating_income": "200", "cash": "100", "current_assets": "300", "current_liabilities": "200"}  # fmt: skip
+    import_financials(
+        [
+            {**base, "ticker": "AAA", "total_debt": "700", "ebitda": "300"},
+            {**base, "ticker": "BBB", "total_debt": "700", "ebitda": "-10"},
+            {**base, "ticker": "BNK", "total_debt": "700", "ebitda": "300"},
+        ],
+        source="CSV",
+    )
+    rows = {r["ticker"]: r for r in profile(account.owner)["rows"]}
+    a, b, c, bank = (rows[t] for t in ("AAA", "BBB", "CCC", "BNK"))
+    assert (a["debt_years"], a["current_ratio"], a["operating_margin"]) == (D(2), D("1.5"), D("0.2"))
+    assert b["debt_years"] is None and b["debt_uncovered"] and not a["debt_uncovered"]
+    assert c["debt_years"] is c["roic"] is None and not c["debt_uncovered"] and not c["bank"]
+    assert bank["bank"] and bank["debt_years"] is None and not bank["debt_uncovered"]
+
+
 def test_tamanos_y_paises():
     billion = 10**9
     assert [size_of(D(n) * billion) for n in (200, 199, 10, 2, 1)] == [
