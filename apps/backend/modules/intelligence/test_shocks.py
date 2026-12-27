@@ -99,13 +99,13 @@ def test_supuestos_explicitos_y_determinismo(world):
     a = simulate(H(world), [{"target": "all", "pct": D(-5)}])
     assert simulate(H(world), [{"target": "all", "pct": D(-5)}]) == a
     text = " ".join(a["assumptions"])
-    assert "DETERMINISTA" in text and "beta = 1" in text and "no es una predicción" in text
+    assert "todas sus emisoras cambian lo mismo" in text and "no es una predicción" in text
 
 
 @pytest.mark.parametrize(
     "args,msg",
     [
-        (([], None), "al menos un shock"),
+        (([], None), "al menos un cambio"),
         (([{"target": "AAA", "pct": D(-150)}], None), "entre -100 y 1000"),
         (([{"target": "AAA", "pct": "x"}], None), "inválido"),
         (([{"target": "", "pct": 5}], None), "requiere target"),

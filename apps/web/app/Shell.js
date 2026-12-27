@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
+import GoTo from "./GoTo";
 import { api, ApiError } from "./lib/api";
 import Brand from "./lib/Brand";
 import Icon from "./lib/Icon";
@@ -34,6 +35,8 @@ const GROUPS = [
     ["/ajustes", "Ajustes", "ajustes"],
   ],
 ];
+
+const SCREENS = GROUPS.flat();
 
 function isActive(pathname, href) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
@@ -87,7 +90,7 @@ export default function Shell({ children }) {
   const [openAt, setOpenAt] = useState(null);
   const open = openAt === pathname;
   if (pathname === "/login") return children;
-  const current = GROUPS.flat().find(([href]) => isActive(pathname, href))?.[1] ?? (pathname.startsWith("/accion/") ? "Ficha" : pathname === "/informe" ? "Informe" : "");
+  const current = SCREENS.find(([href]) => isActive(pathname, href))?.[1] ?? (pathname.startsWith("/accion/") ? "Ficha" : pathname === "/informe" ? "Informe" : "");
 
   return (
     <div className="shell">
@@ -97,6 +100,7 @@ export default function Shell({ children }) {
           <Brand />
         </Link>
         <span className="menu-title" aria-hidden="true">{current}</span>
+        <GoTo screens={SCREENS} />
         <button type="button" className="menu-toggle" aria-expanded={open} aria-controls="menu-lateral" onClick={() => setOpenAt(open ? null : pathname)}>
           <Icon name={open ? "close" : "menu"} size={19} />
           Menú

@@ -250,9 +250,12 @@ function Rebalance() {
 }
 
 /* -------------------------------- Shocks -------------------------------- */
+const SHOCK_TARGETS = [["", "Nada más"], ["all", "Todo menos el efectivo"], ["class:STOCK", "Todas las acciones"], ["class:ADR", "Todos los ADR"], ["class:ETF", "Todos los fondos (ETF)"], ["class:CRYPTO", "Toda la cripto"], ["one", "Una emisora"]];
+
 function Shocks() {
   const guard = useGuard();
   const [presets, setPresets] = useState([]);
+  const [group, setGroup] = useState("");
   const [state, setState] = useState({ status: "idle" });
 
   useEffect(() => {
@@ -264,12 +267,13 @@ function Shocks() {
     const f = new FormData(e.currentTarget);
     const body = {};
     // Medio shock no se ignora: el resultado parecería incluirlo.
-    if (Boolean(num(f.get("target"))) !== Boolean(num(f.get("pct")))) {
-      setState({ status: "error", message: "Para un shock propio indica el objetivo y su variación." });
+    const target = group === "one" ? f.get("ticker").trim() : group;
+    if (Boolean(target) !== Boolean(num(f.get("pct")))) {
+      setState({ status: "error", message: "Indica qué cambia y cuánto." });
       return;
     }
     if (f.get("preset")) body.preset = f.get("preset");
-    if (num(f.get("target")) && num(f.get("pct"))) body.shocks = [{ target: f.get("target").trim(), pct: num(f.get("pct")) }];
+    if (target) body.shocks = [{ target, pct: num(f.get("pct")) }];
     if (num(f.get("fx"))) body.fx_usd_mxn_pct = num(f.get("fx"));
     setState({ status: "loading" });
     try {
@@ -285,12 +289,14 @@ function Shocks() {
       <PastFalls />
       <form className="card form" onSubmit={run}>
         <fieldset>
-          <legend>Escenario determinista</legend>
-          <label className="field"><span>Preset</span>
-            <select name="preset" defaultValue=""><option value="">— ninguno —</option>{presets.map((p) => (<option key={p.id} value={p.id}>{p.label}</option>))}</select></label>
-          <label className="field"><span>Shock propio: objetivo</span><input name="target" placeholder="AAA, class:CRYPTO o all" /></label>
-          <label className="field"><span>Variación (%)</span><input name="pct" placeholder="-15" /></label>
-          <label className="field"><span>USD/MXN (%)</span><input name="fx" placeholder="5" /></label>
+          <legend>Un cambio que tú elijas</legend>
+          <label className="field"><span>Un ejemplo ya hecho</span>
+            <select name="preset" defaultValue=""><option value="">Ninguno</option>{presets.map((p) => (<option key={p.id} value={p.id}>{p.label}</option>))}</select></label>
+          <label className="field"><span>Qué cambia</span>
+            <select value={group} onChange={(e) => setGroup(e.target.value)}>{SHOCK_TARGETS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          {group === "one" && <label className="field"><span>Emisora</span><input name="ticker" maxLength={20} autoCapitalize="characters" autoComplete="off" placeholder="AAA" /></label>}
+          <label className="field"><span>Cuánto (%)</span><input name="pct" placeholder="-15" /></label>
+          <label className="field"><span>Cambio del dólar (%)</span><input name="fx" placeholder="5" /></label>
         </fieldset>
         <button type="submit" disabled={state.status === "loading"}>Simular</button>
       </form>

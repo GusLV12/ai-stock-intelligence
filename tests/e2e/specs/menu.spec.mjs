@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { watchErrors } from "./helpers.mjs";
 
 test("en el teléfono el menú muestra los nombres y se cierra al navegar", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -55,4 +56,58 @@ test("si no se puede cerrar la sesión lo dice en la página", async ({ page }) 
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(page.getByText(/No se pudo cerrar la sesión/)).toBeVisible();
   await expect(page).toHaveURL(/\/calculadoras$/);
+});
+
+test("«Ir a…» abre emisoras, pantallas y secciones con el teclado", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/calculadoras");
+  await page.getByRole("button", { name: "Ir a…" }).waitFor();
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Ir a" });
+  const input = dialog.getByRole("combobox");
+  await expect(input).toBeFocused();
+  await expect(dialog.getByRole("option", { name: /^Portafolio/ })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByRole("option", { name: /AAA.*La tienes/ })).toBeVisible();
+  await input.fill("aaa");
+  await expect(dialog.getByRole("option").nth(1)).toContainText("AAA en Técnico");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/accion\/AAA$/, { timeout: 30_000 });
+  await expect(dialog).toBeHidden();
+
+  await page.keyboard.press("Control+k");
+  await page.setViewportSize({ width: 1280, height: 420 }); // la sección queda fuera si no se desplaza
+  await input.fill("ejercicios");
+  await expect(dialog.getByRole("option").first()).toContainText("Tus ejercicios");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/ventas$/, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Tus ejercicios" })).toBeInViewport({ timeout: 15_000 });
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+
+  await page.keyboard.press("Control+k");
+  await input.fill("indice"); // sin acento también encuentra
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
+  await expect(dialog.getByRole("option", { selected: true })).toContainText("Evolución");
+  await input.fill("no existe esto");
+  await expect(dialog.getByText(/No encuentro «no existe esto»/)).toBeVisible();
+  await page.keyboard.press("Enter"); // no hace nada
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("«Ir a…» cabe en el celular y funciona sin la lista de emisoras", async ({ page }) => {
+  await page.route("**/api/v1/technical/symbols", (route) => route.fulfill({ status: 500, json: { detail: "Fallo de prueba." } }));
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/calculadoras");
+  await page.getByRole("button", { name: "Ir a…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ir a" });
+  await expect(dialog.getByText(/No se pudieron cargar las emisoras/)).toBeVisible();
+  const box = await dialog.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  if (process.env.VER) await page.screenshot({ path: `${process.env.VER}/ira320.png` });
+  await dialog.getByRole("option", { name: /^Movimientos/ }).click();
+  await expect(page).toHaveURL(/\/movimientos$/, { timeout: 30_000 });
 });

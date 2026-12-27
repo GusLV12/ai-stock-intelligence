@@ -16,16 +16,19 @@ MAX_SHOCKS = 50
 
 PRESETS = {
     "stocks_minus_10": {
-        "label": "Acciones −10% (aprox. de «Nasdaq −10%», supone beta 1 en todas)",
+        "label": "Todas las acciones y ADR caen 10%",
         "shocks": [{"target": "class:STOCK", "pct": -10}, {"target": "class:ADR", "pct": -10}],
     },
-    "crypto_minus_20": {"label": "Cripto −20%", "shocks": [{"target": "class:CRYPTO", "pct": -20}]},
+    "crypto_minus_20": {
+        "label": "Toda la cripto cae 20%",
+        "shocks": [{"target": "class:CRYPTO", "pct": -20}],
+    },
     "crypto_crash": {
-        "label": "BTC −20% y ETH −25% a la vez",
+        "label": "BTC cae 20% y ETH 25%",
         "shocks": [{"target": "BTC", "pct": -20}, {"target": "ETH", "pct": -25}],
     },
-    "usd_mxn_plus_5": {"label": "USD/MXN +5% (el peso se deprecia)", "shocks": [], "fx_usd_mxn_pct": 5},
-    "usd_mxn_minus_5": {"label": "USD/MXN −5% (el peso se aprecia)", "shocks": [], "fx_usd_mxn_pct": -5},
+    "usd_mxn_plus_5": {"label": "El dólar sube 5% frente al peso", "shocks": [], "fx_usd_mxn_pct": 5},
+    "usd_mxn_minus_5": {"label": "El dólar baja 5% frente al peso", "shocks": [], "fx_usd_mxn_pct": -5},
 }
 
 
@@ -67,9 +70,9 @@ def simulate(
         if fx_pct <= -100 or fx_pct > 1000:
             raise ShockError("La variación de USD/MXN debe estar entre -100% y 1000%.")
         if fx_rate is None:
-            raise ShockError("No hay tipo de cambio USD/MXN de referencia para aplicar el shock cambiario.")
+            raise ShockError("No hay un tipo de cambio guardado para aplicar el cambio del dólar.")
     if not shocks and fx_pct is None:
-        raise ShockError("Indica al menos un shock o una variación de USD/MXN.")
+        raise ShockError("Elige al menos un cambio: de precio o del dólar.")
 
     valued = [h for h in holdings if h.value_base is not None]
     if not valued:
@@ -105,14 +108,14 @@ def simulate(
     for c in by_class.values():
         c["change_usd"] = c["after_usd"] - c["before_usd"]
     assumptions = [
-        "Escenario DETERMINISTA: solo aplica las variaciones que ingresaste; no es una predicción ni una probabilidad.",
-        "Un shock a un grupo (class: o all) supone la misma variación en todos sus miembros (beta = 1).",
-        "Los shocks sobre la misma posición se componen multiplicando (no se suman).",
+        "Solo aplica los cambios que elegiste; no es una predicción ni una probabilidad.",
+        "Si eliges un grupo, todas sus emisoras cambian lo mismo; en la realidad unas caen más que otras.",
+        "Si dos cambios tocan la misma posición, se aplican uno tras otro; no se suman.",
         "El efectivo en USD no cambia de valor en USD.",
-        "Lo que está en pesos conserva su valor en pesos: al moverse USD/MXN cambia su valor en dólares.",
+        "Lo que está en pesos conserva su valor en pesos: al moverse el dólar cambia su valor en dólares.",
     ]
     if unmatched:
-        assumptions.append(f"Shocks sin efecto (ninguna posición coincide): {', '.join(unmatched)}.")
+        assumptions.append(f"Sin efecto, porque no tienes: {', '.join(unmatched)}.")
     result = {
         "before_usd": before,
         "after_usd": after,

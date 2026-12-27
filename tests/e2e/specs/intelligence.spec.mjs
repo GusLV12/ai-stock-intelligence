@@ -152,10 +152,15 @@ test("repartir una aportación entre lo que ya se tiene", async ({ page }) => {
 test("un shock a medias se avisa y la tesis se guarda con su emisora y en español", async ({ page }) => {
   await page.goto("/inteligencia");
   await page.getByRole("tab", { name: "Escenarios" }).click();
-  await page.getByLabel("USD/MXN (%)").fill("5");
-  await page.getByLabel("Shock propio: objetivo").fill("AAA");
+  await page.getByLabel("Cambio del dólar (%)").fill("5");
+  await page.getByLabel("Qué cambia").selectOption("Una emisora");
+  await page.getByLabel("Emisora", { exact: true }).fill("AAA");
   await page.getByRole("button", { name: "Simular" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "indica el objetivo y su variación" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Indica qué cambia y cuánto" })).toBeVisible();
+  await page.getByLabel("Cambio del dólar (%)").fill(""); // la base ficticia no tiene tipo de cambio
+  await page.getByLabel("Cuánto (%)").fill("-10");
+  await page.getByRole("button", { name: "Simular" }).click();
+  await expect(page.getByRole("table", { name: "Impacto por posición" }).getByRole("row", { name: /^AAA/ })).toContainText("-10.00%");
 
   await page.getByRole("tab", { name: "Tesis" }).click();
   await page.getByLabel("Título").fill("Tesis e2e");
