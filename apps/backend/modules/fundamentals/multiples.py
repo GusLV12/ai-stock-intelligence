@@ -18,6 +18,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from statistics import median
 
+from django.utils import timezone
+
 from modules.instruments.known import peers_of
 from modules.instruments.models import InstrumentIdentifier
 from modules.pricing.models import FxRate
@@ -84,9 +86,10 @@ def fx_to(currency: str, base: str) -> tuple[Decimal, date] | None:
     if currency == base:
         return Decimal(1), date.today()
     row = FxRate.objects.filter(base=base, quote=currency).first()
-    if row is None or row.observed_at.date() < date.today() - timedelta(days=FX_DAYS):
+    day = timezone.localdate(row.observed_at) if row else None  # en UTC, desde las 6 p. m. ya sería mañana
+    if row is None or day < timezone.localdate() - timedelta(days=FX_DAYS):
         return None
-    return row.rate, row.observed_at.date()
+    return row.rate, day
 
 
 def shares_today(fy, day: date) -> Decimal | None:
@@ -94,7 +97,11 @@ def shares_today(fy, day: date) -> Decimal | None:
     publicación. Lo capturado a mano se respeta."""
     if fy.shares_outstanding is None or fy.source not in ("YAHOO_UNOFFICIAL", "SEC_EDGAR"):
         return fy.shares_outstanding
-    since = fy.created_at.date() if fy.source == "YAHOO_UNOFFICIAL" else fy.published_at or fy.period_end
+    since = (
+        timezone.localdate(fy.created_at)
+        if fy.source == "YAHOO_UNOFFICIAL"
+        else fy.published_at or fy.period_end
+    )
     return fy.shares_outstanding * split_ratio(fy.instrument_id, since, day)
 
 

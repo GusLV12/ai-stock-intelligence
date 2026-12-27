@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from decimal import Decimal as D
+from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -11,7 +12,8 @@ from rest_framework.test import APIClient
 from modules.core.models import ServerPreference
 from modules.fundamentals import yahoo
 from modules.fundamentals.models import FinancialYear, StatementCheck
-from modules.fundamentals.multiples import for_instrument
+from modules.fundamentals.multiples import for_instrument, fx_to
+from modules.fundamentals.quality import _share_day
 from modules.fundamentals.refresh import due, run_all, run_batch
 from modules.fundamentals.services import import_financials
 from modules.fundamentals.statements import fair_value_inputs, history
@@ -180,6 +182,8 @@ def test_la_api_actualiza_por_partes(monkeypatch):
     assert client.post(url, {"auto": True}, format="json").json()["remaining"] == 0
     assert client.post(url, {}, format="json").status_code == 400
     assert client.post(url, {"since": "2026-01-01T00:00:00"}, format="json").status_code == 400
+    # El reloj de Windows puede dar la misma hora a la última consulta y al botón.
+    StatementCheck.objects.update(checked_at=timezone.now() - timedelta(minutes=1))
     since = timezone.now().isoformat()  # el botón los pide todos otra vez, y termina
     assert [client.post(url, {"since": since}, format="json").json()["remaining"] for _ in range(2)] == [2, 0]
     ServerPreference.objects.create(name="MARKET_AUTO_REFRESH", value="0")
@@ -269,3 +273,16 @@ def test_no_pagar_dividendos_no_es_lo_mismo_que_no_saberlo():
         for back in range(380)
     )  # fmt: skip
     assert D(fair_value_inputs(ins)["dividend_12m"]) == 0
+
+
+@pytest.mark.django_db
+def test_las_fechas_son_las_de_mexico_a_cualquier_hora():
+    """A las 8 p. m. de México ya es el día siguiente en UTC."""
+    night = timezone.localtime().replace(hour=20, minute=0) - timedelta(days=11)
+    rate = FxRate.objects.create(base="USD", quote="TWD", rate=30, provider="T", observed_at=night)
+    assert fx_to("TWD", "USD") is None
+    rate.observed_at = night + timedelta(days=1)
+    rate.save()
+    assert fx_to("TWD", "USD") == (30, timezone.localdate() - timedelta(days=10))
+    year = SimpleNamespace(source="YAHOO_UNOFFICIAL", created_at=night)
+    assert _share_day(year) == timezone.localdate() - timedelta(days=11)

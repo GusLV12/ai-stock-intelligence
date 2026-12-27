@@ -14,6 +14,8 @@ Un dato ausente deja la medida vacía. En un banco la deuda y el efectivo son su
 from datetime import date
 from decimal import Decimal
 
+from django.utils import timezone
+
 from modules.technical.split_view import split_ratio
 
 TAX = Decimal("0.21")
@@ -43,7 +45,9 @@ def _roic(cur, prev) -> Decimal | None:
 
 def _share_day(y) -> date:
     """Día en cuya base están las acciones: Yahoo las ajusta al descargarlas; en lo demás, al publicarse."""
-    return y.created_at.date() if y.source == "YAHOO_UNOFFICIAL" else y.published_at or y.period_end
+    return (
+        timezone.localdate(y.created_at) if y.source == "YAHOO_UNOFFICIAL" else y.published_at or y.period_end
+    )
 
 
 def _dilution(cur, prev) -> Decimal | None:
