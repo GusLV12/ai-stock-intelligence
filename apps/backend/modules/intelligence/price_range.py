@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modules.portfolio.broker_costs import commissions
+from modules.portfolio.broker_costs import fee_rates
 from modules.portfolio.dashboard import _q, build_dashboard, report_dashboard, ticker_ids
 from modules.technical.api import _bulk_bars_for
 from modules.technical.split_view import JUMP
@@ -74,16 +74,6 @@ def year_range(closes: list, price: Decimal, day) -> dict:
         "since": closes[0][0],
         "complete": closes[0][0] <= day - YEAR + GAP,
     }
-
-
-def fee_rates(user) -> dict:
-    """{moneda: (año, comisión como fracción)} del año más reciente con operaciones documentadas."""
-    out = {}
-    for currency, found in commissions(user).items():
-        year = found["years"][0]
-        traded = Decimal(year["traded"])
-        out[currency] = (year["year"], Decimal(year["fees"]) / traded if traded else ZERO)
-    return out
 
 
 def break_even(average_cost: Decimal, price: Decimal, rate: Decimal) -> dict:

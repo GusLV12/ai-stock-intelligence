@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, fmtAmount, fmtDate, fmtDateTime, fmtGain, plural, providerLabel, signClass } from "../lib/api";
 import Value from "../lib/Value";
+import SalePlan from "./SalePlan";
 
 const URL = "/api/v1/tax/year-end";
 const gain = (value) => (value == null ? "No evaluable" : fmtGain(value, "MXN"));
@@ -50,6 +51,7 @@ export default function YearEnd({ revision }) {
         sub={losing.after_mxn == null ? null : after < 0 ? "MXN: la pérdida que sobra puede restarse en los diez años siguientes" : "MXN de ganancia que quedaría en el año"} />}
     </dl>
     {losing.count > 0 && Number(sold.shares_mxn) > 0 && <p>Si te aplica la tasa del 10 %, cada $1,000 de pérdida que restes son unos $100 menos de impuesto. Si vuelves a comprar la acción, tu nuevo costo será más bajo y pagarás más cuando la vendas con ganancia: buena parte del ahorro solo se aplaza. Resta también las comisiones.</p>}
+    <SalePlan key={revision} rows={rows.filter((r) => !r.reason)} />
     <details>
       <summary>Ver cada posición ({rows.length})</summary>
       <div className="data-table"><div className="tablewrap"><table>
@@ -68,7 +70,7 @@ export default function YearEnd({ revision }) {
       {losing.estimated.length > 0 && `${losing.estimated.join(", ")}: el costo incluye compras estimadas y puede cambiar con el estado de cuenta. `}
       {data.price_at && `Precio más antiguo: ${fmtDateTime(data.price_at)} · `}
       {fx && `Dólar de hoy: ${Number(fx.rate).toFixed(4)} (${providerLabel(fx.provider)}, ${fmtDate(fx.observed_at)}). `}
-      Según tu libro y sin la comisión de la venta.
+      Según tu libro. Solo «Probar una venta» resta la comisión.
     </p>
     <p className="muted small">Según el artículo 129 de la LISR, las pérdidas se restan de ganancias del mismo tipo, de este año o de los diez siguientes; si pudiste restarlas en un año y no lo hiciste, pierdes ese derecho. La ley no fija un plazo para volver a comprar. Confirma con tu contador si cuenta el día de la orden o el de la liquidación.</p>
   </section>;

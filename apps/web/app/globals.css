@@ -1015,3 +1015,12 @@ details > .table-download { margin-top: 10px; }
 .tax-rules th:first-child { width: 34%; }
 .tax-rules td { text-align: left; }
 .tax-rules select { width: 100%; max-width: 340px; min-width: 0; text-overflow: ellipsis; }
+
+/* Probar una venta antes de cerrar el año */
+.sale-plan form, .tax-effect { display: flex; flex-direction: column; gap: 14px; }
+.sale-plan form { margin-top: 10px; }
+.sale-plan .tax-effect { margin-top: 14px; }
+.sale-plan-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.sale-plan-pick input { flex: 1 1 90px; min-width: 0; max-width: 200px; }
+.tax-effect :is(h3, p, dl) { margin: 0; }
+.tax-effect dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px 24px; }

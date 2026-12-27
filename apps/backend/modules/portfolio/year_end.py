@@ -56,6 +56,9 @@ def _open_row(instrument, quantity, layers, today, data, fx, rules) -> dict:
         value = (quantity * price.price * rate).quantize(CENT)
         updated = sum((cost * factor for cost, factor in parts), ZERO).quantize(CENT)
     return {
+        "instrument": instrument.id,
+        "quantity": quantity,
+        "currency": None if price is None else price.currency,
         "ticker": next(
             (i.value for i in instrument.identifiers.all() if i.kind == "TICKER"), instrument.name
         ),

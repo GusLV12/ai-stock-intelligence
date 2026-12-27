@@ -4,7 +4,7 @@ No son órdenes: no se envía nada a ningún broker. Reglas:
 - Prioriza las aportaciones nuevas antes que vender (allow_sells=False por defecto).
 - Las posiciones sin objetivo se tratan como fijas. El resto del valor objetivo queda en efectivo.
 - Los títulos se redondean hacia abajo a la precisión del instrumento y el remanente queda en efectivo.
-- No estima impuestos: una venta puede generar ganancia gravable (revisa el Centro fiscal).
+- No estima impuestos aquí: `rebalance_api.py` añade el resultado fiscal de las ventas (`portfolio/sale_plan.py`).
 """
 
 from dataclasses import replace
@@ -13,7 +13,7 @@ from decimal import ROUND_DOWN, Decimal
 ZERO = Decimal(0)
 ONE = Decimal(1)
 HUNDRED = Decimal(100)
-TAX_NOTE = "No incluye impuestos: una venta puede generar ganancia gravable (revisa el Centro fiscal)."
+TAX_NOTE = "Los pesos y el efectivo no incluyen impuestos: una venta puede generar ganancia gravable."
 
 
 class RebalanceError(ValueError):

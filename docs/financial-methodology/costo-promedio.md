@@ -23,6 +23,15 @@ Datos: FIX (`SF43718`) e INPC general mensual (`SP1`) de Banxico, guardados al p
 - Si a una acción le falta un dato, no hay total de pérdidas. Lo comprado con datos estimados se marca.
 - No calcula el impuesto ni dice qué vender. Volver a comprar baja el costo, así que parte del ahorro solo se aplaza.
 
+### Probar una venta
+
+`portfolio/sale_plan.py` (`POST /api/v1/tax/sale-plan`): el usuario escribe cuántos títulos vendería de cada emisora y ve el resultado del año antes y después. También aparece al simular una venta o un rebalanceo con ventas en Inteligencia.
+
+- Vender una parte lleva la misma parte del costo promedio actualizado. A la venta se le resta la comisión con el porcentaje del año más reciente del libro.
+- «Impuesto de referencia» es el 10 % de lo que cambie la ganancia del año. Una pérdida mayor que la ganancia no lo baja más: queda para los diez años siguientes.
+- No descuenta pérdidas de años anteriores, no incluye volver a comprar y no guarda nada.
+- Los títulos son los del libro. Si el reporte de GBM tiene más, se usan los del libro y se avisa.
+
 ## Todos los ejercicios
 
 `portfolio/tax_years.py`, «Tus ejercicios» en «Ventas por ejercicio» (`GET /api/v1/tax/years`). Junta el resultado de cada año con la misma mecánica:

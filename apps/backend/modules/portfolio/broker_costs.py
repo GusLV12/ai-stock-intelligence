@@ -56,6 +56,16 @@ def commissions(user) -> dict:
     }
 
 
+def fee_rates(user) -> dict:
+    """{moneda: (año, comisión como fracción)} del año más reciente con operaciones documentadas."""
+    out = {}
+    for currency, found in commissions(user).items():
+        year = found["years"][0]
+        traded = Decimal(year["traded"])
+        out[currency] = (year["year"], Decimal(year["fees"]) / traded if traded else ZERO)
+    return out
+
+
 def _dollars(user):
     return CashEvent.objects.filter(
         account__owner=user,

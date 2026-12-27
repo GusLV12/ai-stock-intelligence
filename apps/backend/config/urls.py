@@ -79,6 +79,7 @@ from modules.portfolio.broker_costs import BrokerCostsView, ExchangedPesosView
 from modules.portfolio.dashboard import DashboardView, HistoryView
 from modules.portfolio.dividends import DividendIncomeView
 from modules.portfolio.results import StockResultsView
+from modules.portfolio.sale_plan import SalePlanView
 from modules.portfolio.sales_review import SalesReviewView
 from modules.portfolio.tax_class import TaxClassesView
 from modules.portfolio.tax_years import TaxYearMarkView, TaxYearsView
@@ -159,6 +160,7 @@ urlpatterns = [
         name="broker-costs-pesos",
     ),
     path("api/v1/tax/accountant.xlsx", AccountantXlsxView.as_view(), name="tax-accountant"),
+    path("api/v1/tax/sale-plan", SalePlanView.as_view(), name="tax-sale-plan"),
     path("api/v1/tax/year-end", YearEndView.as_view(), name="tax-year-end"),
     path("api/v1/tax/classes", TaxClassesView.as_view(), name="tax-classes"),
     path("api/v1/tax/years", TaxYearsView.as_view(), name="tax-years"),

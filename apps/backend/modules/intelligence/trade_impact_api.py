@@ -6,6 +6,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.portfolio.sale_plan import public, sale_plan
 from modules.pricing.services import latest_price
 from modules.technical.api import _bars_for, _find_instrument
 from modules.valuations.fair_value import plain
@@ -107,7 +108,13 @@ class TradeImpactView(APIView):
             )
         except TradeImpactError as exc:
             raise serializers.ValidationError({"detail": str(exc)}) from exc
-        warnings = ["No incluye comisiones, impuestos ni el diferencial de compra y venta."]
+        tax = None
+        if side == "sell" and target.instrument_id:
+            plan = sale_plan(request.user, {target.instrument_id: usd / target.price})
+            tax = public(plan) if plan["rows"] else None
+        warnings = [
+            "El antes y el después no incluyen comisiones, impuestos ni el diferencial de compra y venta."
+        ]
         if cash_missing:
             warnings.append("Falta el efectivo de alguna cuenta: los pesos pueden ser parciales.")
         if result["excluded"]:
@@ -118,7 +125,7 @@ class TradeImpactView(APIView):
             warnings.append("La volatilidad es parcial: no todas las emisoras tienen historial.")
         result.update(
             price_provider=target.price_provider, price_age_hours=target.price_age_hours, window_days=DEFAULT_WINDOW,
-            has_policy=policy is not None, warnings=warnings, provenance=loaded["provenance"], fx=loaded["fx"],
+            tax=tax, has_policy=policy is not None, warnings=warnings, provenance=loaded["provenance"], fx=loaded["fx"],
             disclaimer="Simulación con precios observados. No registra ni envía operaciones y no es asesoría de inversión.",
         )  # fmt: skip
         return Response(plain(_floats_to_decimal(result)))

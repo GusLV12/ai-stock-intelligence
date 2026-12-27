@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import TaxEffect from "../ventas/TaxEffect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, fmtAmount, fmtDate, fmtDay, fmtMoney, numText as num, plural, providerLabel } from "../lib/api";
 import { MotionPanel } from "../lib/Motion";
@@ -238,6 +239,7 @@ function Rebalance() {
               </tbody>
             </table>
           </div>
+          {d.tax && <TaxEffect plan={d.tax} />}
           <Notes items={d.warnings} />
           <Provenance data={d} />
         </>

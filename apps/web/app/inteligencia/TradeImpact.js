@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { api, numText as num, plural, providerLabel } from "../lib/api";
+import TaxEffect from "../ventas/TaxEffect";
 import { ASSET_CLASSES, Notes, pct, Provenance, Stat, usd, useGuard } from "./shared";
 
 const points = (before, after) => {
@@ -82,6 +83,7 @@ export default function TradeImpact({ ticker = "" }) {
             </div>
             <p className="muted small">pp: puntos porcentuales. Volatilidad histórica del último año, en las mismas fechas antes y después; no predice la futura. {d.ticker} se analiza en <Link href={`/tecnico?ticker=${encodeURIComponent(d.ticker)}`}>Técnico</Link>.</p>
           </section>
+          {d.tax && <TaxEffect plan={d.tax} />}
           <Notes items={d.warnings} />
           <Provenance data={d} />
         </>

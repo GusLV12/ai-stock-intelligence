@@ -199,7 +199,7 @@ test("antes de cerrar el año: lo ganado, las pérdidas sin vender y lo que falt
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-    expect(await card.locator(".tablewrap").evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    expect(await card.getByRole("table", { name: /Resultado en pesos/ }).locator("..").evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
     if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/cierre${width}.png` });
   }
   expect(errors).toEqual([]);
@@ -291,5 +291,45 @@ test("la regla fiscal de cada emisora se elige y recalcula los ejercicios", asyn
     for (const wrap of await card.locator(".tablewrap").all()) expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
     if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/reglas${width}.png` });
   }
+  expect(errors).toEqual([]);
+});
+
+test("probar una venta antes de cerrar el año", async ({ page }) => {
+  const errors = watchErrors(page);
+  const row = (instrument, ticker, over) => ({ instrument, ticker, quantity: "4.50000000", currency: "USD", fund: false, value_mxn: "1520.00", updated_cost_mxn: "2100.00", result_mxn: "-580.00", estimated: false, price_at: "2026-12-24T21:00:00Z", reason: null, ...over });
+  await page.route("**/api/v1/tax/year-end", (route) => route.fulfill({ json: {
+    year: 2026, today: "2026-12-25", rows: [row(1, "AAA"), row(2, "ORO", { fund: true }), row(3, "SIN", { result_mxn: null, reason: "falta el precio" })],
+    sold: { shares: 1, shares_mxn: "1500.00", funds: 0, funds_mxn: "0", estimated: 0 }, losing: { count: 1, losses_mxn: "-580.00", after_mxn: "920.00", estimated: [] },
+    fx: null, price_at: null, missing_fix: [], missing_inpc: [],
+  } }));
+  let sent;
+  await page.route("**/api/v1/tax/sale-plan", (route) => {
+    sent = route.request().postDataJSON();
+    const sale = (ticker, result, over) => ({ ticker, fund: false, estimated: false, reason: null, quantity: "1.5", left: "3", capped: false, value_mxn: "1000.00", fee_mxn: "2.50", result_mxn: result, ...over });
+    return route.fulfill({ json: { year: 2026, rows: [sale("AAA", "-580.00", { estimated: true }), sale("ORO", "-100.00", { fund: true })], missing: [], value_mxn: "2000.00", fee_mxn: "5.00", shares_mxn: "-580.00", apart_mxn: "-100.00", before_mxn: "1500.00", after_mxn: "920.00", tax_change_mxn: "-58.00", price_at: null, fx: null } });
+  });
+  await page.goto("/ventas");
+  const card = page.getByRole("region", { name: "Antes de cerrar 2026" });
+  await card.getByText("Probar una venta", { exact: true }).click();
+  await card.getByRole("button", { name: "Ver cómo quedaría" }).click();
+  await expect(card.getByRole("status")).toContainText("al menos una emisora");
+  await expect(card.getByLabel("Títulos de SIN a vender")).toHaveCount(0); // sin precio no se puede probar
+  await card.getByLabel("Títulos de AAA a vender").fill("1,5");
+  await card.getByRole("button", { name: "Todos los títulos de ORO" }).click();
+  await card.getByRole("button", { name: "Ver cómo quedaría" }).click();
+  const result = card.getByRole("region", { name: "En tu resultado fiscal de 2026" });
+  await expect(result).toBeVisible();
+  expect(sent).toEqual({ sales: [{ instrument: 1, quantity: "1.5" }, { instrument: 2, quantity: "4.50000000" }] });
+  await expect(result.getByText(/unos \$58\.00 MXN menos de impuesto este año/)).toBeVisible();
+  await expect(result.getByText(/ORO va aparte \(−\$100\.00\)/)).toBeVisible();
+  await expect(result.getByText(/AAA: el costo incluye compras estimadas/)).toBeVisible();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    for (const wrap of await card.locator(".sale-plan .tablewrap").all()) expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth), `tabla a ${width} px`).toBeLessThanOrEqual(0);
+    if (process.env.VER) await card.screenshot({ path: `${process.env.VER}/plan${width}.png` });
+  }
+  await card.getByLabel("Títulos de AAA a vender").fill("2");
+  await expect(result).toHaveCount(0); // el resultado era de otra cantidad
   expect(errors).toEqual([]);
 });

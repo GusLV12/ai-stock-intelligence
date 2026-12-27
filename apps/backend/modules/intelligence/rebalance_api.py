@@ -4,6 +4,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.portfolio.sale_plan import public, sale_plan
 from modules.valuations.fair_value import plain
 
 from .holdings import load_holdings
@@ -63,6 +64,14 @@ class RebalancePreviewView(APIView):
             )  # fmt: skip
         except RebalanceError as exc:
             raise serializers.ValidationError({"detail": str(exc)}) from exc
+        ids = {h.ticker: h.instrument_id for h in loaded["holdings"] if h.instrument_id}
+        sales = {
+            ids[t["ticker"]]: t["shares"]
+            for t in result["trades"]
+            if t["side"] == "SELL" and t["ticker"] in ids
+        }
+        plan = sale_plan(request.user, sales) if sales else None
+        result["tax"] = public(plan) if plan and plan["rows"] else None
         result["targets_source"] = source
         result["provenance"] = loaded["provenance"]
         result["fx"] = loaded["fx"]

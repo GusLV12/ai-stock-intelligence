@@ -10,6 +10,7 @@ from modules.accounts.models import InvestmentAccount
 from modules.fundamentals.multiples import comparables, for_instrument, price_of
 from modules.fundamentals.statements import history
 from modules.instruments.models import InstrumentIdentifier
+from modules.portfolio.broker_costs import fee_rates
 from modules.portfolio.dashboard import build_dashboard, report_dashboard
 from modules.portfolio.documented import covered_pdf_trades
 from modules.portfolio.models import Transaction
@@ -23,7 +24,7 @@ from modules.valuations.models import Valuation
 from .decision import decision
 from .models import InvestmentThesis
 from .performance import performance
-from .price_range import combined, fee_rates, held_row, locate, shown
+from .price_range import combined, held_row, locate, shown
 from .thesis_api import _summary as thesis_summary
 
 MAX_ROWS = 100

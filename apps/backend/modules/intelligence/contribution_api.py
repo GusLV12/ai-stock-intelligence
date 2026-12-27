@@ -4,13 +4,13 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modules.portfolio.broker_costs import fee_rates
 from modules.valuations.fair_value import plain
 
 from .api import _policy_dict
 from .contribution import MODES, ContributionError, spread
 from .holdings import BASE_CURRENCY, load_holdings
 from .models import active_policy
-from .price_range import fee_rates
 
 
 class _Plan(serializers.Serializer):
