@@ -1,8 +1,10 @@
 """«Yo contra el S&P 500»: por año, por compra, con el mismo riesgo y con una parte en el índice. Datos ficticios."""
 
+import math
 import random
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
+from statistics import linear_regression
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -11,11 +13,12 @@ from rest_framework.test import APIClient
 from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.models import CashEvent, Transaction
-from modules.portfolio.services import record_buy, record_sell
+from modules.portfolio.services import record_buy, record_sell, record_split
 from modules.pricing.history_models import DailyClose
 from modules.pricing.services import record_price
 
 from .market_adjusted import market_adjusted
+from .test_history import read_from_pdf
 from .versus_index import versus_index
 
 URL = "/api/v1/portfolio/versus-index"
@@ -127,6 +130,252 @@ def test_cada_compra_contra_el_indice_y_su_tipo(acc):
     assert three["difference"] == "42.00"  # 10 % de 100 y 40 % de 80; la tercera empata
     assert three["kinds"]["below"]["count"] == 1 and (six["count"], six["waiting"]) == (0, 3)
     assert six["beat_pct"] is None
+
+
+def test_un_cierre_atrasado_se_compara_con_el_fondo_de_su_mismo_dia(acc):
+    start = date(2026, 1, 5)
+    # La acción deja de tener cierres el 1 de febrero y el fondo salta el 3: ese salto no es de este plazo.
+    a = series("AAA", {d: 100 for d in daily(start, lambda i: 0) if d <= date(2026, 2, 1)})
+    series("VOO", daily(start, lambda i: 100 if start + timedelta(i) < date(2026, 2, 3) else 150))
+    record_buy(account=acc, instrument=a, quantity=D(1), price=D(100), executed_at=at(start))
+    found = versus_index(acc.owner)["decisions"]
+    assert found["rows"][0]["ahead"][1] == "0.00"
+    assert found["horizons"][0]["beat"] == 0  # un empate no es ganar
+    assert found["unknown"] == ["AAA"]  # a 3 meses ya no hay cierre
+
+
+@pytest.mark.parametrize("fresh", [True, False])
+def test_un_split_registrado_no_mezcla_bases(acc, fresh):
+    days = [date(2025, 6, 2), date(2025, 12, 31), date(2026, 3, 2), date(2026, 7, 1)]
+    a = series(
+        "AAA", dict(zip(days, (50, 60, 65, 70), strict=True)) if fresh else {days[0]: 100, days[1]: 120}
+    )
+    series("VOO", dict.fromkeys(days, 100))
+    record_buy(account=acc, instrument=a, quantity=D(1), price=D(100), executed_at=at(days[0]))
+    record_split(account=acc, instrument=a, ratio=D(2), effective_at=at(date(2026, 2, 2)))
+    record_price(a, D(70), "MANUAL", NOW)
+    found = versus_index(acc.owner)
+    if fresh:
+        assert [y["own"] for y in found["years"]] == ["20.00", "20.00"]
+    else:  # sus cierres son de antes del split: no se valora en vez de contar el doble de títulos
+        assert [y["missing"] for y in found["years"]] == [["AAA"], ["AAA"]]
+
+
+def test_una_compra_con_cierres_de_antes_del_split_no_se_mide(acc):
+    start = date(2026, 1, 5)
+    a = series("AAA", {d: 100 for d in daily(start, lambda i: 0) if d < date(2026, 3, 1)})
+    series("VOO", daily(start, lambda i: 100))
+    buy(acc, a, 1, 100, start)
+    assert versus_index(acc.owner)["decisions"]["horizons"][0]["count"] == 1
+    record_split(account=acc, instrument=a, ratio=D(2), effective_at=at(date(2026, 3, 2)))
+    found = versus_index(acc.owner)["decisions"]
+    assert found["horizons"][0]["count"] == 0 and found["unknown"] == ["AAA"]
+
+
+def test_los_anios_suman_la_ganancia_con_operaciones_al_azar(acc):
+    rng, start = random.Random(23), date(2024, 10, 1)
+    closes = {
+        t: daily(start, lambda i, k=k: round(50 * k + 20 * random.Random(i * k).random(), 2))
+        for k, t in enumerate(("AAA", "BBB", "CCC"), 1)
+    }
+    series("VOO", daily(start, lambda i: round(100 + 5 * random.Random(-i).random(), 2)))
+    stocks, held = {t: series(t, c) for t, c in closes.items()}, dict.fromkeys(closes, 0)
+    for day in sorted(closes["AAA"])[:-1:5]:
+        t = rng.choice(list(stocks))
+        # El precio de la operación no es el del cierre de ese día.
+        price = D(str(round(closes[t][day] * rng.uniform(0.97, 1.03), 2)))
+        if held[t] and rng.random() < 0.45:
+            n = rng.randint(1, held[t])
+            record_sell(
+                account=acc,
+                instrument=stocks[t],
+                quantity=D(n),
+                price=price,
+                executed_at=at(day),
+                fees=D("0.10"),
+            )
+            held[t] -= n
+        else:
+            n = rng.randint(1, 4)
+            record_buy(
+                account=acc,
+                instrument=stocks[t],
+                quantity=D(n),
+                price=price,
+                executed_at=at(day),
+                fees=D("0.10"),
+            )
+            held[t] += n
+    for t, ins in stocks.items():
+        record_price(ins, D(str(closes[t][NOW.date()])), "MANUAL", NOW)
+    found = versus_index(acc.owner)
+    assert abs(sum(D(y["own"]) for y in found["years"]) - D(found["totals"]["total"])) <= D("0.03")
+    this_year = sum(D(r["year"] or 0) for r in found["rows"])
+    assert abs(this_year - D(found["years"][-1]["versus"])) <= D("0.03")
+
+
+def buy(acc, ins, quantity, price, day, **extra):
+    return record_buy(
+        account=acc, instrument=ins, quantity=D(quantity), price=D(str(price)), executed_at=at(day), **extra
+    )
+
+
+def test_lo_operado_el_31_de_diciembre_cuenta_en_su_anio(acc):
+    start, end = date(2025, 6, 2), date(2025, 12, 31)
+    a, b = series("AAA", {start: 100, end: 120}), series("BBB", {end: 110, NOW.date(): 130})
+    series("VOO", dict.fromkeys((start, end, NOW.date()), 100))
+    buy(acc, a, 1, 100, start)
+    record_sell(account=acc, instrument=a, quantity=D(1), price=D(125), executed_at=at(end))
+    buy(acc, b, 1, 100, end)
+    record_price(b, D(130), "MANUAL", NOW)
+    # AAA vendida a 125 y no a su cierre; BBB va de 100 a 110 ese día y a 130 al año siguiente.
+    assert [y["own"] for y in versus_index(acc.owner)["years"]] == ["35.00", "20.00"]
+
+
+def test_un_fin_de_anio_sin_cierre_usa_el_fondo_del_mismo_dia(acc):
+    start, jump = date(2025, 12, 1), date(2025, 12, 29)
+    closes = daily(start, lambda i: 110 if start + timedelta(i) >= jump else 100)
+    a = series("AAA", {d: p for d, p in closes.items() if not date(2025, 12, 27) <= d <= date(2026, 1, 2)})
+    series("VOO", closes)
+    buy(acc, a, 10, 100, start)
+    record_price(a, D(110), "MANUAL", NOW)
+    # Los dos suben lo mismo: no hay ventaja en ningún año.
+    assert [(y["own"], y["versus"]) for y in versus_index(acc.owner)["years"]] == [
+        ("0.00", "0.00"),
+        ("100.00", "0.00"),
+    ]
+
+
+def test_comprar_tras_el_ultimo_cierre_del_anio_no_retrocede_en_el_fondo(acc):
+    start, last = date(2025, 12, 1), date(2025, 12, 27)
+    a = series("AAA", {d: 100 for d in daily(start, lambda i: 0) if d <= last or d > date(2026, 1, 4)})
+    series("VOO", daily(start, lambda i: 100 if start + timedelta(i) <= last else 110))
+    buy(acc, a, 1, 100, date(2025, 12, 30))
+    record_price(a, D(100), "MANUAL", NOW)
+    assert [y["index"] for y in versus_index(acc.owner)["years"]] == ["0.00", "0.00"]
+
+
+def test_comprar_un_dia_sin_cierre_parte_del_fondo_de_ese_dia(acc):
+    start = date(2026, 1, 5)
+    closes = daily(start, lambda i: 100 if i < 2 else 105)
+    a = series("AAA", {d: p for d, p in closes.items() if d not in (date(2026, 1, 7), date(2026, 1, 8))})
+    series("VOO", closes)
+    buy(acc, a, 1, 105, date(2026, 1, 8))
+    assert versus_index(acc.owner)["decisions"]["rows"][0]["ahead"][1] == "0.00"
+
+
+def test_comision_dividendos_y_retencion(acc):
+    start, paid = date(2026, 1, 5), date(2026, 1, 20)
+    a, voo = series("AAA", daily(start, lambda i: 100)), series("VOO", daily(start, lambda i: 100))
+    DailyClose.objects.filter(instrument=a, date__lt=paid).update(adj_close=D(95))
+    DailyClose.objects.filter(instrument=voo, date__lt=paid).update(adj_close=D(98))
+    buy(acc, a, 1, 100, start, fees=D(1))
+    buy(acc, a, 1, 100, start + timedelta(1), fees=D(1))
+    for kind, amount in (("DIVIDEND", 10), ("WITHHOLDING", 3)):
+        CashEvent.objects.create(
+            account=acc, instrument=a, kind=kind, amount=D(amount), currency="USD", occurred_at=at(paid)
+        )
+    record_price(a, D(100), "MANUAL", NOW)
+    found = versus_index(acc.owner)
+    assert found["years"][0]["own"] == "5.00"  # 10 − 3 de retención − 2 de comisión
+    second, first = found["decisions"]["rows"]
+    assert first["ahead"][1] == "2.18"  # 100/101 × 100/95 contra 100/98
+    assert second["kind"] == "above"  # al mismo costo no es «por debajo»
+
+
+def test_vender_una_parte_no_cambia_el_costo_promedio(acc):
+    start = date(2026, 1, 5)
+    a = series("AAA", daily(start, lambda i: 100 if i < 10 else 200))
+    series("VOO", daily(start, lambda i: 100))
+    buy(acc, a, 2, 100, start)
+    buy(acc, a, 2, 200, start + timedelta(10))
+    record_sell(account=acc, instrument=a, quantity=D(2), price=D(200), executed_at=at(start + timedelta(20)))
+    buy(acc, a, 1, 200, start + timedelta(30))  # el promedio sigue en 150
+    assert [r["kind"] for r in versus_index(acc.owner)["decisions"]["rows"]] == ["above", "above", "first"]
+
+
+def test_el_plazo_que_acaba_hoy_cuenta_y_un_empate_no_gana(acc):
+    start = date(2026, 6, 1)
+    a = series("AAA", daily(start, lambda i: 100 if i < 5 else 100.003))
+    series("VOO", daily(start, lambda i: 100))
+    buy(acc, a, 1, 100, start)
+    one = versus_index(acc.owner)["decisions"]["horizons"][0]
+    assert (one["count"], one["waiting"], one["beat"]) == (1, 0, 0)
+
+
+def test_las_compras_de_los_pdf_pendientes_y_los_estimados(acc):
+    start = date(2026, 1, 5)
+    series("VOO", daily(start, lambda i: 100))
+    a, b = (series(t, daily(start, lambda i: 95)) for t in ("AAA", "BBB"))
+    buy(acc, a, 1, 100, start)
+    buy(acc, a, 5, 75, date(2026, 5, 4), origin="SNAPSHOT")  # junta las de marzo: no pesa en el promedio
+    buy(acc, a, 1, 90, date(2026, 6, 1))
+    buy(acc, b, 5, 100, start, origin="SNAPSHOT")  # anterior a las de marzo: ya la tenías
+    buy(acc, b, 3, 95, date(2026, 5, 4), origin="SNAPSHOT")
+    for ticker in ("AAA", "BBB"):
+        read_from_pdf(acc, ((3, 2), "BUY", 2, 95), ticker=ticker)
+    before = Transaction.objects.count()
+    rows = versus_index(acc.owner)["decisions"]["rows"]
+    kinds = {t: [r["kind"] for r in reversed(rows) if r["ticker"] == t] for t in ("AAA", "BBB")}
+    assert kinds == {"AAA": ["first", "below", "below"], "BBB": ["below"]}
+    assert Transaction.objects.count() == before
+
+
+def test_con_dos_cuentas_se_dice_por_que_no_hay_mismo_riesgo(acc):
+    start = date(2026, 1, 5)
+    a = series("AAA", daily(start, lambda i: 100 + i % 3))
+    series("VOO", daily(start, lambda i: 100 + i % 5))
+    buy(acc, a, 2, 100, start)
+    record_sell(account=acc, instrument=a, quantity=D(1), price=D(100), executed_at=at(date(2026, 6, 30)))
+    found = versus_index(acc.owner)
+    assert found["adjusted"]["all"]["days"] > 60 and found["adjusted_reason"] is None
+    InvestmentAccount.objects.create(owner=acc.owner, name="Otra", broker="GBM_USA")
+    found = versus_index(acc.owner)
+    assert found["adjusted"] is None and "una sola cuenta" in found["adjusted_reason"]
+
+
+def test_dos_emisoras_con_el_mismo_ticker_no_se_confunden(acc):
+    days = [date(2026, 1, 5), NOW.date()]
+    series("VOO", dict.fromkeys(days, 100))
+    for now in (150, 80):
+        ins = series("AAA", dict(zip(days, (100, now), strict=True)))
+        buy(acc, ins, 1, 100, days[0])
+        record_price(ins, D(now), "MANUAL", NOW)
+    assert sorted(r["year"] for r in versus_index(acc.owner)["rows"]) == ["-20.00", "50.00"]
+
+
+@pytest.mark.parametrize(("drift", "clear"), [(-0.004, True), (-0.0008, False)])
+def test_beta_intervalo_y_mezcla_contra_un_calculo_aparte(drift, clear):
+    rng = random.Random(8)
+    n, market = 80, []
+    prices, steps, own = [100.0], [], []
+    for i in range(n):
+        m = rng.gauss(0.001, 0.01)
+        r = 1.4 * m + drift + rng.gauss(0, 0.004)
+        market.append(m)
+        own.append(r)
+        prices.append(prices[-1] * (1 + m))
+        steps.append((date(2026, 1, 1) + timedelta(i), D(str(1 + r)), D(0)))
+    found = market_adjusted(steps, prices)["all"]
+    slope, intercept = linear_regression(market, own)
+    rest = [r - intercept - slope * m for r, m in zip(own, market, strict=True)]
+    margin = 1.96 * math.sqrt(sum(e * e for e in rest) / (n - 2)) / math.sqrt(n)
+    grown = lambda xs: (math.prod(1 + x for x in xs) - 1) * 100
+    near = lambda text, value: abs(float(text) - value) < 0.006
+    assert near(found["beta"], slope)
+    assert near(found["annual_low_pct"], (intercept - margin) * 25200)
+    assert near(found["annual_high_pct"], (intercept + margin) * 25200)
+    assert found["clear"] is clear  # añadir claramente menos también se distingue de la suerte
+    same = grown(slope * m for m in market)
+    assert near(found["same_risk_pct"], same) and near(found["extra_points"], grown(own) - same)
+    for row in found["blend"]:
+        share = row["index_share"] / 100
+        mixed = [(1 - share) * r + share * m for r, m in zip(own, market, strict=True)]
+        level = [math.prod(1 + x for x in mixed[:k]) for k in range(n + 1)]
+        fall = min(b / a - 1 for k, a in enumerate(level) for b in level[k:])
+        assert near(row["twr_pct"], grown(mixed)) and near(row["worst_fall_pct"], fall * 100)
+    assert market_adjusted(steps[:60], prices[:61])["all"]["days"] == 60
+    assert market_adjusted(steps[:59], prices[:60])["all"] is None
 
 
 def test_mismo_riesgo_y_mezcla():

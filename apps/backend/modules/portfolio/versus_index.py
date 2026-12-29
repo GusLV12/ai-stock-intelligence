@@ -25,7 +25,7 @@ from modules.pricing.services import latest_price
 from .benchmark import FUNDS, fund_prices
 from .history import _day, value_history
 from .market_adjusted import SHARES
-from .models import CashEvent, LotDisposal, TaxLot, Transaction
+from .models import CashEvent, LotDisposal, StockSplit, TaxLot, Transaction
 from .results import stock_results
 from .stock_benchmark import GAP
 
@@ -45,21 +45,37 @@ def _tickers() -> dict:
     return dict(InstrumentIdentifier.objects.filter(kind="TICKER").values_list("instrument_id", "value"))
 
 
+def _split_after(user) -> dict:
+    """{emisora: día de su último split registrado}. Los títulos del libro ya están en la base nueva: con cierres
+    anteriores a ese día, las dos bases se mezclarían."""
+    out = {}
+    for split in StockSplit.objects.filter(account__owner=user, status=CONFIRMED).order_by("effective_at"):
+        out[split.instrument_id] = _day(split.effective_at)
+    return out
+
+
 class _Closes:
     """Cierre de cada emisora en una fecha, en la base de precio de hoy."""
 
-    def __init__(self, ids):
+    def __init__(self, ids, splits):
         from modules.technical.api import _bulk_bars_for  # Técnico usa las posiciones del portafolio
 
         self.rows = {
             pk: ([b["date"] for b in bars], [Decimal(str(b["close"])) for b in bars])
             for pk, (bars, _) in _bulk_bars_for(ids, MAX_BARS, closes_only=True).items()
         }
+        for pk, day in splits.items():
+            if pk in self.rows and self.rows[pk][0] and self.rows[pk][0][-1] < day:
+                self.rows[pk] = [], []
 
-    def at(self, instrument, day):
+    def mark(self, instrument, day):
+        """(día del cierre, cierre) del último cierre hasta ese día, si no es demasiado viejo."""
         dates, closes = self.rows[instrument]
         i = bisect_right(dates, day)
-        return closes[i - 1] if i and (day - dates[i - 1]).days <= GAP else None
+        return (dates[i - 1], closes[i - 1]) if i and (day - dates[i - 1]).days <= GAP else (None, None)
+
+    def at(self, instrument, day):
+        return self.mark(instrument, day)[1]
 
 
 def _parts(user, closes: _Closes) -> list[tuple]:
@@ -98,11 +114,16 @@ def by_year(user, today: date) -> dict:
     ids = set(lots.values_list("instrument_id", flat=True))
     if not ids:
         return {"years": [], "reason": "tu libro no tiene compras en dólares"}
-    closes = _Closes(ids)
+    closes = _Closes(ids, _split_after(user))
     parts = _parts(user, closes)
     first = min(p[2] for p in parts).year
-    ends = [date(y, 12, 31) for y in range(first, today.year)]
-    days = sorted({p[2] for p in parts} | {p[4] for p in parts if p[4]} | {today, *ends})
+    # Lo que se tenía al acabar un año se valora con su último cierre: el fondo se mira ese mismo día, no el 31.
+    marks = {}
+    for end in (date(y, 12, 31) for y in range(first, today.year)):
+        for instrument, _, bought, _, sold_at, _ in parts:
+            if bought <= end and (sold_at is None or sold_at > end):
+                marks[instrument, bought, end] = max(bought, closes.mark(instrument, end)[0] or end)
+    days = sorted({p[2] for p in parts} | {p[4] for p in parts if p[4]} | {today, *marks.values()})
     _, prices, _ = fund_prices(days, GAP)
     if prices is None:
         return {"years": [], "reason": f"faltan cierres de {FUNDS[0]} desde tu primera compra"}
@@ -129,10 +150,13 @@ def by_year(user, today: date) -> dict:
         for instrument, units, bought, cost, sold_at, net in parts:
             if bought > last or (sold_at and sold_at <= before):
                 continue
-            start = max(bought, before)
+            start = bought if bought > before else marks[instrument, bought, before]
             begin = cost if bought > before else worth(units, instrument, before)
-            stop = sold_at if sold_at and sold_at <= last else last
-            end = net if stop == sold_at else worth(units, instrument, last)
+            if sold_at and sold_at <= last:
+                stop, end = sold_at, net
+            else:
+                stop = today if last == today else marks[instrument, bought, last]
+                end = worth(units, instrument, last)
             if begin is None or end is None:
                 missing.add(instrument)
                 continue
@@ -172,16 +196,27 @@ def _purchases(user, today: date) -> tuple[list[dict], dict]:
     for account in InvestmentAccount.objects.filter(owner=user):
         txs = list(Transaction.objects.filter(account=account, status=CONFIRMED, currency="USD"))
         pending, _ = missing_until(account, "USD", txs, today)
-        # El estimado junta esas mismas compras: con los dos se contarían dos veces.
-        real = {t.instrument_id for t in pending}
-        trades += [t for t in txs if t.origin not in UNDATED or t.instrument_id not in real] + pending
+        # Un estimado posterior junta esas mismas compras: con los dos se contarían dos veces.
+        since = {}
+        for t in pending:
+            since[t.instrument_id] = min(t.executed_at, since.get(t.instrument_id, t.executed_at))
+        trades += [
+            t
+            for t in txs
+            if t.origin != Transaction.Origin.SNAPSHOT
+            or t.instrument_id not in since
+            or t.executed_at < since[t.instrument_id]
+        ] + pending
     names, by_instrument, series, out = _tickers(), defaultdict(list), {}, []
+    splits = _split_after(user)
     for t in trades:
         by_instrument[t.instrument_id].append(t)
     for pk, own in by_instrument.items():
         if names.get(pk) in FUNDS:
             continue
         rows = growth(_series(pk)[0])
+        if rows and pk in splits and rows[-1][0] < splits[pk]:
+            rows = []
         series[pk] = rows, [r[0] for r in rows]
         units = cost = ZERO
         found = {}
@@ -206,7 +241,7 @@ def _purchases(user, today: date) -> tuple[list[dict], dict]:
                 if row is None:
                     kind = "first" if not units else "below" if amount / quantity < cost / units else "above"
                     row = found[day] = {
-                        "instrument": pk, "ticker": names.get(pk, t.instrument.name), "date": day, "kind": kind,
+                        "instrument": pk, "ticker": names.get(pk) or t.instrument.name, "date": day, "kind": kind,
                         "units": ZERO, "amount": ZERO, "known": True,
                     }  # fmt: skip
                 row["units"] += quantity
@@ -242,19 +277,23 @@ def decisions(user, today: date) -> dict:
     for row in rows:
         row["ahead"], row["waiting"] = dict.fromkeys(MONTHS), dict.fromkeys(MONTHS, False)
         prices, days = series[row["instrument"]]
-        bought, index = _at(prices, days, row["date"]), _at(fund, fund_days, row["date"])
+        # Se parte de lo pagado, así que el fondo parte del día de la compra; al final, del día del cierre de la acción.
+        bought = _at(prices, days, row["date"])
+        index = _at(fund, fund_days, row["date"])
         for months in MONTHS:
             target = _add_months(row["date"], months)
             if target > last:
                 row["waiting"][months] = True
                 continue
-            after, index_after = _at(prices, days, target), _at(fund, fund_days, target)
+            after = _at(prices, days, target)
+            index_after = after and _at(fund, fund_days, after[0])
             if not (row["known"] and bought and index and after and index_after):
                 unknown.add(row["ticker"])
                 continue
             paid = float(row["amount"] / row["units"])
             own = bought[1] / paid * after[2] / bought[2]
-            row["ahead"][months] = own - index_after[2] / index[2]
+            # A la centésima, como se muestra: un empate no es ganarle al índice.
+            row["ahead"][months] = round(own - index_after[2] / index[2], 4)
     return {
         "reason": None,
         "fund": ticker,
@@ -288,8 +327,13 @@ def versus_index(user) -> dict:
         return {"available": False, "reason": "Tu libro no tiene compras en dólares."}
     totals, years = results["totals"], by_year(user, today)
     current = years["years"][-1] if years["years"] else None
-    this_year = {names.get(pk): v for pk, v in current["rows"].items()} if current else {}
-    adjusted = (value_history(user).get("documented") or {}).get("market_adjusted")
+    this_year = current["rows"] if current else {}
+    history = value_history(user)
+    documented = history.get("documented") or {}
+    adjusted = documented.get("market_adjusted")
+    why = (
+        history.get("reason") or documented.get("reason") or (documented.get("benchmark") or {}).get("reason")
+    )
     total, index = (None if totals[k] is None else Decimal(totals[k]) for k in ("total", "index"))
     return {
         "available": True,
@@ -307,11 +351,12 @@ def versus_index(user) -> dict:
         ],
         "years_reason": years["reason"],
         "rows": [
-            {k: r[k] for k in ("ticker", "held", "estimated", "versus")} | {"year": _q(this_year.get(r["ticker"]))}
+            {k: r[k] for k in ("ticker", "held", "estimated", "versus")} | {"year": _q(this_year.get(r["instrument"]))}
             for r in results["rows"]
         ],
         "decisions": decisions(user, today),
         "adjusted": adjusted,
+        "adjusted_reason": None if adjusted else why,
         "blend": None
         if total is None or index is None
         else [

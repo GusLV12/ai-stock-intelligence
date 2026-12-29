@@ -51,7 +51,10 @@ function Summary({ data }) {
 
 function Contributors({ data }) {
   const year = data.years.at(-1)?.year;
-  const [chosen, setChosen] = useState("total");
+  const [picked, setPicked] = useState("total");
+  // Al empezar un año puede no haber todavía nada que comparar en él.
+  const inYear = data.rows.some((r) => Number(r.year) !== 0);
+  const chosen = inYear ? picked : "total";
   const [sort, toggle] = useSort("versus");
   const key = chosen === "year" && year ? "year" : "versus";
   const known = data.rows.filter((r) => r[key] != null && Number(r[key]) !== 0).sort((a, b) => Number(b[key]) - Number(a[key]));
@@ -71,9 +74,9 @@ function Contributors({ data }) {
   const estimated = data.rows.filter((r) => r.estimated).map((r) => r.ticker);
   return <section className="card stock-results" aria-labelledby="who-title">
     <h2 id="who-title">Quién suma y quién resta</h2>
-    {year && <div className="segmented" role="group" aria-label="Periodo">
-      <button type="button" aria-pressed={key === "versus"} onClick={() => setChosen("total")}>Desde el inicio</button>
-      <button type="button" aria-pressed={key === "year"} onClick={() => setChosen("year")}>En {year}</button>
+    {year && inYear && <div className="segmented" role="group" aria-label="Periodo">
+      <button type="button" aria-pressed={key === "versus"} onClick={() => setPicked("total")}>Desde el inicio</button>
+      <button type="button" aria-pressed={key === "year"} onClick={() => setPicked("year")}>En {year}</button>
     </div>}
     <div className="versus-sides">{list("Las que más suman", up)}{list("Las que más restan", down)}</div>
     <details>
@@ -144,11 +147,11 @@ function Decisions({ data: d }) {
   </section>;
 }
 
-function Adjusted({ data }) {
+function Adjusted({ data, reason }) {
   const [chosen, setChosen] = useState("year");
   const both = data?.year && data?.all;
   const a = both ? data[chosen] : data?.year ?? data?.all;
-  if (!a) return <section className="card stock-results" aria-labelledby="risk-title"><h2 id="risk-title">Con el mismo movimiento de mercado</h2><p>Hacen falta al menos 60 días con cierres tuyos y del índice.</p></section>;
+  if (!a) return <section className="card stock-results" aria-labelledby="risk-title"><h2 id="risk-title">Con el mismo movimiento de mercado</h2><p>{reason ? `No se puede evaluar. ${reason.replace(/\.?$/, ".")}` : "Hacen falta al menos 60 días con cierres tuyos y del índice."}</p></section>;
   return <section className="card stock-results" aria-labelledby="risk-title">
     <h2 id="risk-title">Con el mismo movimiento de mercado</h2>
     {both && <div className="segmented" role="group" aria-label="Periodo de la medición">
@@ -212,7 +215,7 @@ export default function Indice() {
       <Summary data={data} />
       <Contributors data={data} />
       <Decisions data={data.decisions} />
-      <Adjusted data={data.adjusted} />
+      <Adjusted data={data.adjusted} reason={data.adjusted_reason} />
       <Blend rows={data.blend} />
     </>}
   </main>;

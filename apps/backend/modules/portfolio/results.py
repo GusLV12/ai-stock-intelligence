@@ -85,7 +85,9 @@ def _public(row: dict) -> dict:
 
 
 def _issuer(row: dict) -> dict:
-    return _public(row) | {key: row[key] for key in ("ticker", "currency", "held", "estimated", "price_at")}
+    return _public(row) | {
+        key: row[key] for key in ("instrument", "ticker", "currency", "held", "estimated", "price_at")
+    }
 
 
 def stock_results(user) -> dict:
