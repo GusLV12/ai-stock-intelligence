@@ -85,6 +85,7 @@ from modules.portfolio.sale_plan import SalePlanView
 from modules.portfolio.sales_review import SalesReviewView
 from modules.portfolio.tax_class import TaxClassesView
 from modules.portfolio.tax_years import TaxYearMarkView, TaxYearsView
+from modules.portfolio.versus_index import VersusIndexView
 from modules.portfolio.year_end import YearEndView
 from modules.pricing.api import FxRefreshView, FxView, HistoricalFixView, PriceRefreshView, PricesView
 from modules.quant.api import (
@@ -152,6 +153,7 @@ urlpatterns = [
     path("api/v1/portfolio/watchlist", WatchedView.as_view(), name="portfolio-watchlist"),
     path("api/v1/portfolio/by-year", ByYearView.as_view(), name="portfolio-by-year"),
     path("api/v1/portfolio/results", StockResultsView.as_view(), name="portfolio-results"),
+    path("api/v1/portfolio/versus-index", VersusIndexView.as_view(), name="portfolio-versus-index"),
     path("api/v1/portfolio/history", HistoryView.as_view(), name="portfolio-history"),
     path("api/v1/portfolio/summary", SummaryView.as_view(), name="summary"),
     path("api/v1/portfolio/sales", SalesView.as_view(), name="sales"),

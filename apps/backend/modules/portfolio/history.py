@@ -22,6 +22,7 @@ from modules.technical.api import _bulk_bars_for
 from modules.technical.split_view import trade_split_ratio
 
 from .benchmark import compare
+from .market_adjusted import market_adjusted
 from .models import CashEvent, StockSplit, Transaction
 from .monthly import month_by_month
 from .performance import MIN_DAYS, xirr
@@ -206,7 +207,8 @@ def _documented(account, currency: str) -> dict:
     )  # fmt: skip
     net_by_day = {start: values[start], **{d: buys[d] - sells[d] - income[d] for d in days[1:]}}
     benchmark = compare(days, net_by_day, values, CLOSE_GAP)
-    monthly = month_by_month(steps, benchmark.pop("prices", None))
+    index_prices = benchmark.pop("prices", None)
+    monthly = month_by_month(steps, index_prices)
     if not benchmark["reason"]:
         benchmark["difference"] = gain - benchmark["gain"]
         benchmark["money_pct"] = money_return(benchmark.pop("flows"))
@@ -236,6 +238,7 @@ def _documented(account, currency: str) -> dict:
         "annualized": money is not None and span >= 365,
         "benchmark": benchmark,
         "monthly": monthly,
+        "market_adjusted": market_adjusted(steps, index_prices),
         "mxn": in_pesos(flows, gain, money_return) if currency == "USD" else None,
         "reason": None,
     }  # fmt: skip
