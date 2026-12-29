@@ -3,7 +3,7 @@
 Pantalla `/indice`. Responde a «¿mis decisiones le ganan al índice y cuáles lo explican?». Código: `portfolio/versus_index.py` y
 `portfolio/market_adjusted.py` (`GET /api/v1/portfolio/versus-index`). Solo usa el libro y los cierres guardados; no descarga ni escribe.
 
-* **Total y por emisora**: es la cifra de «Cuánto has ganado con cada acción» (`ganancia-por-accion.md`).
+* **Total y por emisora**: es la comparación de «Cuánto has ganado con cada acción» (`ganancia-por-accion.md`).
 * **Por año**: cada parte de un lote cuenta desde el cierre del año anterior, o desde su compra, hasta que se vendió, hasta el cierre del
   año o hasta hoy. El mismo importe entra y sale del fondo en esas fechas, y se suman los dividendos netos cobrados ese año. Tu ganancia de
   los años suma la total. Si el último cierre de una emisora en el año es anterior al 31, el fondo se mira ese mismo día. La del fondo no exactamente, porque cada año vuelve a empezar con lo que valían tus acciones.
@@ -23,7 +23,7 @@ Pantalla `/indice`. Responde a «¿mis decisiones le ganan al índice y cuáles 
 * Muchas compras coinciden en fechas y emisoras, así que no son pruebas independientes. Con pocas, el porcentaje dice poco.
 * Lo comprado con fecha estimada entra al fondo en esa fecha, así que la ventaja de esas emisoras es aproximada y se marca.
 * El rendimiento diario da el mismo peso a los días con poco dinero que a los de mucho. No descuenta la tasa libre de riesgo.
-* El precio de lo que tienes y el último cierre del fondo pueden ser de días distintos; la pantalla dice los dos. Cada compra
+* Tus acciones y el fondo se miden al cierre del último día del fondo: lo que se hayan movido después no cuenta. Cada compra
   empieza el día en que se pagó y termina el mismo día para la acción y el fondo.
 * No incluye impuestos. Los dividendos del fondo van antes de retención y los tuyos después: favorece un poco al fondo.
 * **No evaluable** por año si hay un saldo de apertura, si faltan cierres del fondo o el cierre de una emisora al terminar un año. También

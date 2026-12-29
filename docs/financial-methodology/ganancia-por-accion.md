@@ -28,7 +28,10 @@ lo usan también la vista del libro, «Antes de cerrar el año», Inteligencia y
 Responde a «¿me habría ido mejor con ese dinero en el índice?», acción por acción. Código: `portfolio/stock_benchmark.py`.
 
 * **Método**: el costo de cada compra (con comisión) entra a VOO ese día y sale el día en que se vendió esa parte, por lotes FIFO. Lo que no
-  se ha vendido sigue en el fondo hasta su último cierre guardado. Diferencia = tu ganancia total menos la del fondo.
+  se ha vendido sigue en el fondo hasta su último cierre guardado. Diferencia = tu ganancia al cierre de ese mismo día menos la del fondo.
+* **El mismo día**: el fondo suele ir un día atrás del precio de tus acciones. Sin igualarlos, un mal día de mercado parecería una derrota
+  tuya. Lo comprado después de ese día cuenta cero en los dos, y lo vendido después se valora a ese cierre. Si una emisora no tiene cierre
+  de ese día se usa su último precio y se dice.
 * **Suma**: como va por lotes, las emisoras suman lo mismo que el total.
 * **Medida**: cierre ajustado de VOO (o SPY, o IVV), que reinvierte sus dividendos antes de impuestos y no paga comisión. Los tuyos cuentan
   netos y sin reinvertir: la comparación favorece un poco al fondo. Por eso haber tenido el propio VOO da una diferencia pequeña, no cero.

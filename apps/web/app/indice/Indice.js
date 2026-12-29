@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtSigned, plural, signClass } from "../lib/api";
+import { api, ApiError, fmtAmount, fmtDay, fmtGain, fmtSigned, plural, signClass } from "../lib/api";
 import Loading from "../lib/Loading";
 import { SortHead, sortRows, useSort } from "../lib/Sortable";
 import Value from "../lib/Value";
@@ -43,7 +43,8 @@ function Summary({ data }) {
     </table></div>}
     <p className="muted small">
       Cada compra se repite en {fund.ticker ?? "un fondo del S&P 500"} el mismo día y sale cuando vendiste. Incluye tus dividendos netos y los del fondo, no impuestos.
-      {fund.as_of && ` Cierres del fondo al ${fmtDay(fund.as_of)}`}{data.price_at && `; tu precio más antiguo, del ${fmtDateTime(data.price_at)}`}{data.price_at ? "" : "."}
+      {fund.as_of && ` Los dos se miden al cierre del ${fmtDay(fund.as_of)}: lo que tus acciones se hayan movido después no cuenta, y por eso tu ganancia no es la de Portafolio.`}
+      {fund.other_day?.length > 0 && ` ${fund.other_day.join(", ")}: sin cierre de ese día, con su último precio.`}
       {data.years.length > 1 && " Cada año empieza con lo que valían tus acciones, así que la ventaja de los años no suma exactamente la total."}
     </p>
   </section>;

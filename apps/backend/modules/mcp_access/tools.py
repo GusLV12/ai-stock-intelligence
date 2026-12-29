@@ -92,7 +92,7 @@ def portfolio_results(cred) -> dict:
         "by_currency": plain(stock_results(cred.owner)),
         "disclaimer": "Según el libro: ventas, dividendos netos y lo que se tiene al último precio guardado, con comisiones. "
         "No es ganancia fiscal. El índice supone el mismo dinero en las mismas fechas, sin comisiones y con dividendos "
-        "reinvertidos. No es asesoría de inversión.",
+        "reinvertidos; se compara con tu ganancia al cierre de ese mismo día (`compared`). No es asesoría de inversión.",
     }
 
 

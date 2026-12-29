@@ -6,6 +6,7 @@ from decimal import Decimal as D
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db.models import F
 from rest_framework.test import APIClient
 
 from modules.accounts.models import InvestmentAccount
@@ -75,7 +76,56 @@ def test_cada_parte_entra_y_sale_del_fondo_en_sus_fechas(acc):
     # Tus acciones: 200 en la venta, 180 y 40 sin vender.
     assert row["total"] == "420.00" and row["versus"] == "230.00"
     assert usd["totals"]["versus"] == "230.00"
-    assert usd["fund"] == {"ticker": "VOO", "as_of": TODAY, "reason": None}
+    assert usd["fund"] == {"ticker": "VOO", "as_of": TODAY, "reason": None, "other_day": []}
+
+
+def closes(ins, by_day):
+    DailyClose.objects.bulk_create(
+        DailyClose(instrument=ins, date=T0.date() + timedelta(days=d), close=D(p), adj_close=D(p), currency="USD",
+                   provider="T") for d, p in by_day.items()
+    )  # fmt: skip
+
+
+def test_lo_que_se_movio_hoy_no_cuenta_contra_un_fondo_de_ayer(acc):
+    a, b, c = stock("AAA"), stock("BBB"), stock("CCC")
+    fund({0: 100, 28: 110, 29: 120})  # hoy es el día 30 y el fondo se quedó en el 29
+    for ins in (a, b):
+        closes(ins, {0: 100, 29: 130})
+        buy(acc, ins, 10, 100)
+    sell(acc, a, 4, 90, 30)  # hoy se desploma: se vende una parte y el resto vale 90
+    buy(acc, c, 1, 100, 30)  # comprada hoy
+    for ins, price in ((a, 90), (b, 90), (c, 70)):
+        record_price(ins, D(price), "MANUAL", T0 + timedelta(days=30))
+    usd = stock_results(acc.owner)["USD"]
+    rows = {r["ticker"]: (r["total"], r["compared"], r["index"], r["versus"]) for r in usd["rows"]}
+    assert rows["AAA"] == ("-100.00", "300.00", "200.00", "100.00")  # al día 29: +30 % contra +20 %
+    assert rows["BBB"] == ("-100.00", "300.00", "200.00", "100.00")
+    assert rows["CCC"] == ("-30.00", "0.00", "0.00", "0.00")  # ese día ni la tenías
+    assert usd["totals"]["total"] == "-230.00" and usd["totals"]["versus"] == "200.00"
+
+
+def test_sin_cierre_de_ese_dia_usa_el_ultimo_precio_y_lo_dice(acc):
+    a = stock("AAA")
+    fund({0: 100, 29: 120})
+    buy(acc, a, 10, 100)
+    record_price(a, D(130), "MANUAL", T0 + timedelta(days=30))
+    usd = stock_results(acc.owner)["USD"]
+    assert usd["totals"]["versus"] == "100.00" and usd["fund"]["other_day"] == ["AAA"]
+    record_price(a, D(140), "GBM_REPORT", T0 + timedelta(days=30, hours=1))
+    closes(a, {29: 125})
+    usd = stock_results(acc.owner)["USD"]
+    assert usd["totals"]["versus"] == "50.00" and usd["fund"]["other_day"] == []
+
+
+def test_un_split_de_hoy_y_el_cierre_de_ayer(acc):
+    a = stock("AAA")
+    fund({0: 100, 29: 100})
+    closes(a, {0: 100, 29: 110})
+    buy(acc, a, 10, 100)
+    record_split(account=acc, instrument=a, ratio=D(2), effective_at=T0 + timedelta(days=30))
+    record_price(a, D(60), "YAHOO_UNOFFICIAL", T0 + timedelta(days=30, hours=1))
+    (row,) = stock_results(acc.owner)["USD"]["rows"]
+    assert (row["total"], row["compared"]) == ("200.00", "100.00")  # 20 × 60 y 20 × 55
 
 
 def test_sin_cierres_del_fondo_se_dice_y_no_hay_cifra(acc):
@@ -125,6 +175,7 @@ def test_si_la_accion_es_el_propio_fondo_no_hay_diferencia(acc):
     rng, prices = random.Random(7), {d: round(100 + 3 * d * random.Random(d).random(), 2) for d in range(31)}
     fund(prices)
     ins = InstrumentIdentifier.objects.get(value="VOO").instrument
+    DailyClose.objects.filter(instrument=ins).update(close=F("adj_close"))  # aquí también se tiene el fondo
     held = D(0)
     for day in range(30):
         if rng.random() < 0.6 or not held:

@@ -7,7 +7,7 @@ const horizon = (months, waiting, main) => ({ months, waiting, ...main, kinds: {
 const blend = [[0, "12.00", "-18.00"], [30, "11.00", "-16.00"], [50, "10.00", "-15.00"], [100, "8.00", "-11.00"]].map(([index_share, twr_pct, worst_fall_pct]) => ({ index_share, twr_pct, worst_fall_pct }));
 const measured = (extra) => ({ from: "2025-11-26", to: "2026-11-25", days: 251, beta: "1.20", own_pct: "12.00", index_pct: "8.00", same_risk_pct: "9.60", extra_points: "2.40", annual_low_pct: "-21.00", annual_high_pct: "27.00", clear: false, blend, ...extra });
 const DATA = {
-  available: true, currency: "USD", reason: null, fund: { ticker: "VOO", as_of: "2026-12-28", reason: null }, price_at: "2026-12-24T21:00:00Z",
+  available: true, currency: "USD", reason: null, fund: { ticker: "VOO", as_of: "2026-12-28", reason: null },
   totals: { total: "1200.00", index: "700.00", versus: "500.00" }, years_reason: null,
   years: [{ year: 2025, missing: [], own: "600.00", index: "380.00", versus: "220.00" }, { year: 2026, missing: [], own: "600.00", index: "320.00", versus: "280.00" }],
   rows: [["AAA", "700.00", "-20.00", true], ["BBB", "-200.00", "300.00", false]].map(([ticker, versus, year, held]) => ({ ticker, versus, year, held, estimated: ticker === "BBB" })),
@@ -34,6 +34,7 @@ test("ventaja, quién la explica, compras por plazo y mismo riesgo", async ({ pa
   await page.goto("/indice");
   const ahead = page.getByRole("region", { name: "Tu ventaja" });
   await expect(ahead).toContainText("+$500.00");
+  await expect(ahead).toContainText("Los dos se miden al cierre del 28 dic 2026");
   await expect(ahead.getByRole("row").nth(1)).toContainText("2026"); // el más reciente primero
 
   const who = page.getByRole("region", { name: "Quién suma y quién resta" });

@@ -206,6 +206,7 @@ def test_contra_el_indice_no_inventa_una_perdida(world):
     assert found["totals"]["versus"] is None
     assert [y["missing"] for y in found["years"]] == [["AAA"], ["AAA"]]
     split(account, ins)
+    DailyClose.objects.filter(instrument=ins, date=NOW.date()).update(close=D(51))
     assert [y["own"] for y in versus_index(user)["years"]] == ["0.00", "20.00"]
 
 

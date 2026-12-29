@@ -15,13 +15,13 @@ from .api import _positions_for
 from .contributed import contributed, public
 from .ledger_price import LedgerPrices
 from .models import CashEvent, TaxLot, Transaction
-from .stock_benchmark import index_gains
+from .stock_benchmark import index_gains, same_day_change
 
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
 CONFIRMED = Transaction.Status.CONFIRMED
 ESTIMATED = (Transaction.Origin.OPENING, Transaction.Origin.SNAPSHOT)
-PARTS = ("realized", "unrealized", "dividends", "total", "bought", "index", "versus")
+PARTS = ("realized", "unrealized", "dividends", "total", "bought", "compared", "index", "versus")
 
 
 def _pct(total, bought):
@@ -55,6 +55,7 @@ def _rows(user, fund: dict) -> list[dict]:
         .values_list("instrument_id", flat=True)
     )
     tickers = dict(InstrumentIdentifier.objects.filter(kind="TICKER").values_list("instrument_id", "value"))
+    change, without = same_day_change(user, prices, instruments, fund["as_of"])
     out = []
     for (pk, currency), row in found.items():
         if not row["bought"] and not row["dividends"]:
@@ -67,6 +68,8 @@ def _rows(user, fund: dict) -> list[dict]:
         unrealized = ZERO if not held else None if value is None else value - row["cost"]
         total = None if unrealized is None else row["realized"] + unrealized + row["dividends"]
         index = fund["gains"].get(pk) if currency == "USD" else None
+        # Lo que habías ganado al cierre del último día del fondo: es lo que se le compara, no la ganancia de hoy.
+        compared = None if total is None or index is None else total + change[pk]
         out.append(
             row
             | {
@@ -79,7 +82,9 @@ def _rows(user, fund: dict) -> list[dict]:
                 "unrealized": unrealized,
                 "total": total,
                 "index": index,
-                "versus": None if total is None or index is None else total - index,
+                "compared": compared,
+                "versus": None if compared is None else compared - index,
+                "other_day": currency == "USD" and pk in without,
                 "estimated": pk in estimated,
             }
         )
@@ -119,7 +124,10 @@ def stock_results(user) -> dict:
             "splits": [{"ticker": r["ticker"], "reason": r["split"]} for r in rows if r["split"]],
             "price_at": min((r["price_at"] for r in rows if r["price_at"]), default=None),
             "money": public(money.get(currency), totals["total"]),
-            "fund": {k: fund[k] for k in ("ticker", "as_of", "reason")} if currency == "USD" else None,
+            "fund": {k: fund[k] for k in ("ticker", "as_of", "reason")}
+            | {"other_day": [r["ticker"] for r in rows if r["other_day"] and r["versus"] is not None]}
+            if currency == "USD"
+            else None,
         }
     return out
 

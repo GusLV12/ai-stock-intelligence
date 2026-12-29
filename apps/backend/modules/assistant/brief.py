@@ -195,8 +195,9 @@ def _results(d: dict) -> list[str]:
         if totals.get("versus") is not None:
             ahead = sum(r["versus"] is not None and Decimal(r["versus"]) > 0 for r in rows)
             out.append(
-                f"El mismo dinero en el S&P 500, en las mismas fechas: {totals['index']} {cur}. Diferencia: "
-                f"{totals['versus']} {cur}. Superan al S&P 500 {ahead} de {len(rows)} emisoras."
+                f"Frente al S&P 500, los dos al cierre del {_day(found['fund']['as_of'])}: tus acciones "
+                f"{totals['compared']} {cur}; el mismo dinero en el índice, en las mismas fechas, {totals['index']} {cur}. "
+                f"Diferencia: {totals['versus']} {cur}. Superan al S&P 500 {ahead} de {len(rows)} emisoras."
             )
         known = [r for r in rows if r["total"] is not None]
         if known:

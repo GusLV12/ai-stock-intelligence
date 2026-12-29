@@ -581,17 +581,17 @@ test("cada acción se compara con el mismo dinero en el S&P 500 y dice cuándo n
     estimated: false, bought: "12345.67", currency: "USD", price_at: "2026-12-24T21:00:00Z",
   });
   const usd = {
-    totals: { realized: "-20.00", unrealized: "1234.50", dividends: "0.00", total: "1214.50", bought: "24691.34", total_pct: "4.92", index: "1300.00", versus: "-85.50" },
+    totals: { realized: "-20.00", unrealized: "1234.50", dividends: "0.00", total: "1214.50", bought: "24691.34", total_pct: "4.92", compared: "1214.50", index: "1300.00", versus: "-85.50" },
     rows: [row("XYZ", true, "1234.50", "1000.00", "234.50"), row("OLD", false, "-20.00", "300.00", "-320.00")],
-    unpriced: [], price_at: "2026-12-24T21:00:00Z", fund: { ticker: "VOO", as_of: "2026-12-24", reason: null },
+    unpriced: [], price_at: "2026-12-24T21:00:00Z", fund: { ticker: "VOO", as_of: "2026-12-24", reason: null, other_day: ["XYZ"] },
   };
   await page.route("**/api/v1/portfolio/results", (route) => route.fulfill({ json: { by_currency: { USD: usd } } }));
   await login(page);
   const card = page.getByRole("region", { name: "Cuánto has ganado con cada acción" });
   await expect(card.getByText("−$85.50")).toBeVisible();
-  await expect(card.getByText("el mismo dinero en VOO: +$1,300.00")).toBeVisible();
+  await expect(card.getByText("al 24 dic 2026: tú +$1,214.50; VOO +$1,300.00")).toBeVisible();
   await expect(card.getByText(/1 de 2 superan al S&P 500\./)).toBeVisible();
-  await expect(card.getByText(/con cierres al 24 dic 2026 y sus dividendos reinvertidos/)).toBeVisible();
+  await expect(card.getByText(/Los dos se miden al cierre del 24 dic 2026.*XYZ: sin cierre de ese día/)).toBeVisible();
   await card.getByText("Ver cada emisora (2; tienes 1)").click();
   for (const width of [320, 390, 768, 1024, 1280, 1366]) {
     await page.setViewportSize({ width, height: 900 });

@@ -27,7 +27,7 @@ from .ledger_price import LedgerPrices
 from .market_adjusted import SHARES
 from .models import CashEvent, LotDisposal, StockSplit, TaxLot, Transaction
 from .results import stock_results
-from .stock_benchmark import GAP
+from .stock_benchmark import GAP, same_day_change
 
 ZERO, CENT = Decimal(0), Decimal("0.01")
 CONFIRMED = Transaction.Status.CONFIRMED
@@ -107,7 +107,9 @@ def _parts(user, closes: _Closes) -> list[tuple]:
 
 
 def by_year(user, today: date) -> dict:
-    """{años: [{year, own, index, versus, rows: {emisora: ventaja}, missing}], reason}."""
+    """El año en curso termina en el último cierre del fondo, también para tus acciones.
+
+    {años: [{year, own, index, versus, rows: {emisora: ventaja}, missing}], reason}."""
     lots = TaxLot.objects.filter(account__owner=user, transaction__status=CONFIRMED, currency="USD")
     if lots.filter(transaction__origin=Transaction.Origin.OPENING).exists():
         return {"years": [], "reason": "hay un saldo de apertura y no se sabe cuándo se compró"}
@@ -124,7 +126,7 @@ def by_year(user, today: date) -> dict:
             if bought <= end and (sold_at is None or sold_at > end):
                 marks[instrument, bought, end] = max(bought, closes.mark(instrument, end)[0] or end)
     days = sorted({p[2] for p in parts} | {p[4] for p in parts if p[4]} | {today, *marks.values()})
-    _, prices, _ = fund_prices(days, GAP)
+    _, prices, as_of = fund_prices(days, GAP)
     if prices is None:
         return {"years": [], "reason": f"faltan cierres de {FUNDS[0]} desde tu primera compra"}
     fund = dict(zip(days, prices, strict=True))
@@ -149,6 +151,7 @@ def by_year(user, today: date) -> dict:
         price = now[account, instrument].price if day == today else closes.at(instrument, day)
         return None if units is None or price is None else units * price
 
+    change, _ = same_day_change(user, prices, Instrument.objects.in_bulk(ids), as_of)
     out = []
     for year in range(first, today.year + 1):
         before, last = date(year - 1, 12, 31), today if year == today.year else date(year, 12, 31)
@@ -168,6 +171,9 @@ def by_year(user, today: date) -> dict:
                 continue
             own[instrument] += end - begin
             index[instrument] += begin * (fund[stop] / fund[start] - 1)
+        if last == today:
+            for instrument, extra in change.items():
+                own[instrument] += extra
         for (when, instrument), amount in paid.items():
             if when == year:
                 own[instrument] += amount
@@ -340,13 +346,13 @@ def versus_index(user) -> dict:
     why = (
         history.get("reason") or documented.get("reason") or (documented.get("benchmark") or {}).get("reason")
     )
-    total, index = (None if totals[k] is None else Decimal(totals[k]) for k in ("total", "index"))
+    total, index = (None if totals[k] is None else Decimal(totals[k]) for k in ("compared", "index"))
     return {
         "available": True,
         "currency": "USD",
         "fund": results["fund"],
-        "price_at": results["price_at"],
-        "totals": {k: totals[k] for k in ("total", "index", "versus")},
+        # Tu ganancia al cierre del último día del fondo, no la de hoy.
+        "totals": {"total": totals["compared"], "index": totals["index"], "versus": totals["versus"]},
         "years": [
             {"year": y["year"], "missing": sorted(names.get(pk, "") for pk in y["missing"])}
             | {

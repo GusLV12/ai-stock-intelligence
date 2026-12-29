@@ -40,6 +40,7 @@ class LedgerPrices:
     def __init__(self, user):
         confirmed = Transaction.Status.CONFIRMED
         self._splits, self._since, self._market = defaultdict(list), {}, {}
+        self._closes: dict = {}
         for s in StockSplit.objects.filter(account__owner=user, status=confirmed):
             self._splits[s.account_id, s.instrument_id].append((_day(s.effective_at), s.ratio))
         lots = TaxLot.objects.filter(
@@ -62,6 +63,28 @@ class LedgerPrices:
         if len({q.factor for q in found}) > 1:
             return Quote(None, ONE, observed, "un split está registrado solo en una de tus cuentas")
         return found[0]
+
+    def on(self, instrument, account_id, day: date) -> Decimal | None:
+        """El cierre de ese día en la base del libro. None si ese día no hay cierre o el precio no se puede usar."""
+        if self.of(instrument, account_id).reason:
+            return None
+        if day not in self._closes:
+            from modules.technical.models import TechnicalClose  # Técnico usa las posiciones del portafolio
+
+            found = self._closes[day] = {}
+            for model in (DailyClose, TechnicalClose):  # el mismo día manda el cierre de Técnico
+                found.update(model.objects.filter(date=day).values_list("instrument_id", "close"))
+        close = self._closes[day].get(instrument.id)
+        events = self._read(instrument)[1]
+        return None if close is None else close * self._factor((account_id, instrument.id), events, day)
+
+    def _factor(self, key, events, day: date) -> Decimal:
+        factor = ONE
+        for when, ratio in self._splits.get(key, []):
+            # Si los cierres ya muestran ese split antes del precio, la fecha registrada solo va unos días tarde.
+            if when > day and not any(event <= day and when - event <= SAME_SPLIT for event, _ in events):
+                factor /= ratio
+        return factor
 
     def _read(self, instrument):
         from modules.technical.models import TechnicalClose  # Técnico usa las posiciones del portafolio
@@ -107,11 +130,7 @@ class LedgerPrices:
                 return Quote(
                     None, ONE, observed, "su último precio salta como en un split que falta confirmar con los cierres"
                 )  # fmt: skip
-        factor = ONE
-        for when, ratio in registered:
-            # Si los cierres ya muestran ese split antes del precio, la fecha registrada solo va unos días tarde.
-            if when > day and not any(event <= day and when - event <= SAME_SPLIT for event, _ in events):
-                factor /= ratio
+        factor = self._factor(key, events, day)
         return Quote(observed.price * factor, factor, observed, None)
 
 

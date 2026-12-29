@@ -255,6 +255,19 @@ def test_comprar_tras_el_ultimo_cierre_del_anio_no_retrocede_en_el_fondo(acc):
     assert [y["index"] for y in versus_index(acc.owner)["years"]] == ["0.00", "0.00"]
 
 
+def test_el_anio_en_curso_acaba_en_el_ultimo_cierre_del_fondo(acc):
+    start, yesterday = date(2025, 11, 3), NOW.date() - timedelta(1)
+    past = {d: p for d, p in daily(start, lambda i: 100 + i % 7).items() if d <= yesterday}
+    a = series("AAA", past)
+    series("VOO", past)
+    buy(acc, a, 10, past[start], start)
+    record_price(a, D(50), "MANUAL", NOW)  # hoy se desploma y el fondo todavía no tiene cierre
+    found = versus_index(acc.owner)
+    assert found["totals"]["versus"] == "0.00" and [y["versus"] for y in found["years"]] == ["0.00", "0.00"]
+    assert abs(sum(D(y["own"]) for y in found["years"]) - D(found["totals"]["total"])) <= D("0.01")
+    assert found["blend"][0]["gain"] == found["totals"]["total"] and found["rows"][0]["year"] == "0.00"
+
+
 def test_comprar_un_dia_sin_cierre_parte_del_fondo_de_ese_dia(acc):
     start = date(2026, 1, 5)
     closes = daily(start, lambda i: 100 if i < 2 else 105)

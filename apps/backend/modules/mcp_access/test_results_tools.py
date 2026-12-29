@@ -110,12 +110,14 @@ def test_que_consulta_responde_cada_pregunta(question, tool):
 def test_el_texto_dice_lo_estimado_y_si_va_arriba_o_abajo_del_indice():
     row = {"total": "5.00", "estimated": False}
     found = {
-        "totals": {"total": "10.00", "realized": "0.00", "unrealized": "10.00", "dividends": "0.00", "index": "9.00", "versus": "1.00"},
+        "totals": {"total": "10.00", "realized": "0.00", "unrealized": "10.00", "dividends": "0.00", "compared": "10.00", "index": "9.00", "versus": "1.00"},
+        "fund": {"ticker": "VOO", "as_of": "2026-12-23", "reason": None},
         "money": {"invested": "100.00", "unrecorded": "20.00", "gain_pct": "10.00"}, "price_at": "2026-12-24T20:00:00+00:00", "unpriced": [],
         "rows": [{**row, "ticker": "AAA", "versus": "3.00"}, {**row, "ticker": "BBB", "versus": "-2.00", "estimated": True}],
     }  # fmt: skip
     text = to_model_text({"ok": True, "data": {"by_currency": {"USD": found}}}, "portfolio_results")
     assert "Incluye 20.00 USD estimados" in text and "es del 2026-12-24" in text
+    assert "los dos al cierre del 2026-12-23: tus acciones 10.00 USD" in text
     assert "- AAA: 5.00 USD; 3.00 USD más que el S&P 500" in text
     assert "- BBB: 5.00 USD; 2.00 USD menos que el S&P 500 (con datos estimados)" in text
     assert "Superan al S&P 500 1 de 2 emisoras" in text
