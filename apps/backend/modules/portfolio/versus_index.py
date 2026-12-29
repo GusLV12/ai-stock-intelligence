@@ -20,10 +20,10 @@ from rest_framework.views import APIView
 
 from modules.accounts.models import InvestmentAccount
 from modules.instruments.models import Instrument, InstrumentIdentifier
-from modules.pricing.services import latest_price
 
 from .benchmark import FUNDS, fund_prices
 from .history import _day, value_history
+from .ledger_price import LedgerPrices
 from .market_adjusted import SHARES
 from .models import CashEvent, LotDisposal, StockSplit, TaxLot, Transaction
 from .results import stock_results
@@ -79,8 +79,8 @@ class _Closes:
 
 
 def _parts(user, closes: _Closes) -> list[tuple]:
-    """(emisora, títulos en la base de hoy, día de compra, costo, día de venta o None, ingreso). Títulos None si no se
-    pueden poner en esa base."""
+    """(emisora, títulos en la base de hoy, día de compra, costo, día de venta o None, ingreso, cuenta). Títulos None si
+    no se pueden poner en esa base."""
     from modules.technical.split_view import trade_split_ratio
 
     sold, out = defaultdict(list), []
@@ -99,10 +99,10 @@ def _parts(user, closes: _Closes) -> list[tuple]:
                 trade_split_ratio(d.sale.price_per_unit, close) if close and d.sale.price_per_unit else None
             )
             units = None if ratio is None else d.quantity * ratio
-            out.append((lot.instrument_id, units, bought, d.cost_basis, day, d.net_proceeds))
+            out.append((lot.instrument_id, units, bought, d.cost_basis, day, d.net_proceeds, lot.account_id))
             left -= d.cost_basis
         if lot.quantity_remaining > 0:
-            out.append((lot.instrument_id, lot.quantity_remaining, bought, left, None, None))
+            out.append((lot.instrument_id, lot.quantity_remaining, bought, left, None, None, lot.account_id))
     return out
 
 
@@ -120,7 +120,7 @@ def by_year(user, today: date) -> dict:
     # Lo que se tenía al acabar un año se valora con su último cierre: el fondo se mira ese mismo día, no el 31.
     marks = {}
     for end in (date(y, 12, 31) for y in range(first, today.year)):
-        for instrument, _, bought, _, sold_at, _ in parts:
+        for instrument, _, bought, _, sold_at, _, _ in parts:
             if bought <= end and (sold_at is None or sold_at > end):
                 marks[instrument, bought, end] = max(bought, closes.mark(instrument, end)[0] or end)
     days = sorted({p[2] for p in parts} | {p[4] for p in parts if p[4]} | {today, *marks.values()})
@@ -129,7 +129,13 @@ def by_year(user, today: date) -> dict:
         return {"years": [], "reason": f"faltan cierres de {FUNDS[0]} desde tu primera compra"}
     fund = dict(zip(days, prices, strict=True))
     held = Instrument.objects.in_bulk({p[0] for p in parts if p[4] is None})
-    now = {pk: price.price if (price := latest_price(ins)) else None for pk, ins in held.items()}
+    prices = LedgerPrices(user)
+    now = {(p[6], p[0]): prices.of(held[p[0]], p[6]) for p in parts if p[4] is None}
+    # Con un split sin registrar, los títulos del libro no sirven con los cierres de hoy, que ya están divididos.
+    parts = [
+        (p[0], None, *p[2:]) if p[4] is None and (q := now[p[6], p[0]]).observed and q.reason else p
+        for p in parts
+    ]
     paid = defaultdict(lambda: ZERO)
     for e in CashEvent.objects.filter(
         account__owner=user,
@@ -139,24 +145,24 @@ def by_year(user, today: date) -> dict:
     ):
         paid[_day(e.occurred_at).year, e.instrument_id] += e.signed_amount
 
-    def worth(units, instrument, day):
-        price = now[instrument] if day == today else closes.at(instrument, day)
+    def worth(units, account, instrument, day):
+        price = now[account, instrument].price if day == today else closes.at(instrument, day)
         return None if units is None or price is None else units * price
 
     out = []
     for year in range(first, today.year + 1):
         before, last = date(year - 1, 12, 31), today if year == today.year else date(year, 12, 31)
         own, index, missing = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO), set()
-        for instrument, units, bought, cost, sold_at, net in parts:
+        for instrument, units, bought, cost, sold_at, net, account in parts:
             if bought > last or (sold_at and sold_at <= before):
                 continue
             start = bought if bought > before else marks[instrument, bought, before]
-            begin = cost if bought > before else worth(units, instrument, before)
+            begin = cost if bought > before else worth(units, account, instrument, before)
             if sold_at and sold_at <= last:
                 stop, end = sold_at, net
             else:
                 stop = today if last == today else marks[instrument, bought, last]
-                end = worth(units, instrument, last)
+                end = worth(units, account, instrument, last)
             if begin is None or end is None:
                 missing.add(instrument)
                 continue

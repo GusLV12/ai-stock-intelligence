@@ -76,7 +76,7 @@ def make(ticker, changes=None, skip=0):
 
 def hold(account, ins, value):
     record_buy(account=account, instrument=ins, quantity=D(1), price=D(value), executed_at=NOW)
-    record_price(ins, D(value), "T", NOW)
+    record_price(ins, D(value), "MANUAL", NOW)
 
 
 # Diez días planos con vaivén, una caída de 20 % en un día y la recuperación.

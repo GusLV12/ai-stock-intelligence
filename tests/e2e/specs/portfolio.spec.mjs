@@ -388,6 +388,19 @@ test("el resumen dice cuánto has metido y cuánto llevas ganado en total", asyn
   expect(errors).toEqual([]);
 });
 
+test("si falta registrar un split se dice y no se inventa una pérdida", async ({ page }) => {
+  const row = { ticker: "AAA", held: true, estimated: false, bought: "1000.00", realized: "0.00", unrealized: null, dividends: "0.00", total: null, total_pct: null, index: null, versus: null };
+  const usd = { totals: { ...row, unrealized: null }, rows: [row], unpriced: [], splits: [{ ticker: "AAA", reason: "hubo un split el 06/07/2026 que falta registrar en tu libro" }], price_at: null };
+  await page.route("**/api/v1/portfolio/results", (route) => route.fulfill({ json: { by_currency: { USD: usd } } }));
+  await login(page);
+  const card = page.getByRole("region", { name: "Cuánto has ganado con cada acción" });
+  await expect(card).toContainText("AAA: hubo un split el 06/07/2026 que falta registrar en tu libro. Por eso no hay total.");
+  await expect(card).toContainText("falta aclarar un split");
+  await expect(card).not.toContainText("Sin precio guardado");
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 test("la ganancia por acción se actualiza cuando cambian los precios", async ({ page }) => {
   let prices = false;
   let fail = false;

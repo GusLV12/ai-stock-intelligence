@@ -119,3 +119,14 @@ def test_el_texto_dice_lo_estimado_y_si_va_arriba_o_abajo_del_indice():
     assert "- AAA: 5.00 USD; 3.00 USD más que el S&P 500" in text
     assert "- BBB: 5.00 USD; 2.00 USD menos que el S&P 500 (con datos estimados)" in text
     assert "Superan al S&P 500 1 de 2 emisoras" in text
+
+
+def test_el_texto_dice_si_falta_registrar_un_split():
+    totals = {"total": None, "realized": "0.00", "unrealized": None, "dividends": "0.00", "versus": None}
+    reason = "hubo un split el 06/07/2026 que falta registrar en tu libro"
+    found = {
+        "totals": totals, "money": None, "price_at": None, "rows": [], "unpriced": [],
+        "splits": [{"ticker": "AAA", "reason": reason}],
+    }  # fmt: skip
+    text = to_model_text({"ok": True, "data": {"by_currency": {"USD": found}}}, "portfolio_results")
+    assert f"Ganancia total en USD: no disponible; AAA: {reason}." in text and "falta el precio" not in text

@@ -44,7 +44,7 @@ export default function StockResults({ currency, results: { data, error } }) {
   if (error && !data) return <p className="notice warn" role="status">No se pudo cargar la ganancia por acción: {error}</p>;
   const found = data?.[currency];
   if (!found) return null;
-  const { totals: t, rows, unpriced, fund } = found;
+  const { totals: t, rows, unpriced, splits = [], fund } = found;
   const columns = fund?.ticker ? [...COLUMNS, { key: "versus", label: `Frente a ${fund.ticker}`, wide: true }] : COLUMNS;
   const sorted = sortRows(rows, sort, columns);
   const download = () => downloadCsv("ganancia-por-accion.csv", [[...columns.map((c) => c.label), "Moneda", "La tienes", "Estimada"], ...sorted.map((r) => [...columns.map((c) => (c.value ? c.value(r) : r[c.key])), currency, r.held ? "Sí" : "No", r.estimated ? "Sí" : "No"])]);
@@ -64,7 +64,7 @@ export default function StockResults({ currency, results: { data, error } }) {
         </p>
       </div>
       <dl>
-        <Figure label="Ganancia total" value={t.total} currency={currency} sub={t.total_pct == null ? "falta algún precio" : `${fmtSigned(t.total_pct, "%")} de todo lo que compraste`} />
+        <Figure label="Ganancia total" value={t.total} currency={currency} sub={t.total_pct == null ? (splits.length ? "falta aclarar un split" : "falta algún precio") : `${fmtSigned(t.total_pct, "%")} de todo lo que compraste`} />
         <Figure label="En ventas" value={t.realized} currency={currency} />
         <Figure label="Sin vender" value={t.unrealized} currency={currency} />
         <Figure label="Dividendos netos" value={t.dividends} currency={currency} />
@@ -102,6 +102,7 @@ export default function StockResults({ currency, results: { data, error } }) {
       </details>
       <p className="muted small">
         {unpriced.length > 0 && `Sin precio guardado: ${unpriced.join(", ")}; por eso no hay total. `}
+        {splits.length > 0 && `Sin ganancia de ${splits.map((s) => `${s.ticker}: ${s.reason}`).join("; ")}. Por eso no hay total. `}
         {estimated.length > 0 && `Con compras o ventas estimadas: ${estimated.join(", ")}. `}
         {found.price_at && `Precio más antiguo: ${fmtDateTime(found.price_at)} · `}
         El porcentaje es sobre todas tus compras, aunque hayas vuelto a invertir el dinero de una venta.

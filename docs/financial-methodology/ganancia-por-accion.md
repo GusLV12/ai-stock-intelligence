@@ -11,6 +11,18 @@ Suma, por emisora y desde el primer movimiento del libro, lo ganado en ventas, l
 Comprobación: ganancia total = ventas netas + valor de hoy + dividendos netos − todo lo comprado. Una prueba lo verifica con operaciones
 al azar, con splits incluidos.
 
+## Cuando hay un split
+
+Los títulos del libro solo cambian al registrar el split, y el precio puede ser de antes o de después. Código: `portfolio/ledger_price.py`;
+lo usan también la vista del libro, «Antes de cerrar el año», Inteligencia y «Yo contra el S&P 500».
+
+* **Registrado y con precio anterior**: el precio se divide entre la proporción del split.
+* **Los cierres muestran un split que el libro no tiene**: no hay ganancia de esa emisora ni total, y se dice que falta registrarlo. No se
+  ajusta solo, porque podría contar dos veces títulos ya registrados de otra forma.
+* **El precio salta como un split y los cierres aún no lo muestran**: tampoco hay cifra hasta tener el siguiente cierre. Una caída real de ese
+  tamaño (más o menos un 30 % o más en un día) también queda en espera. No se aplica a un precio escrito a mano ni si el último cierre tiene más
+  de 7 días.
+
 ## Frente al S&P 500
 
 Responde a «¿me habría ido mejor con ese dinero en el índice?», acción por acción. Código: `portfolio/stock_benchmark.py`.

@@ -14,11 +14,12 @@ from modules.imports.models import PositionSnapshot
 from modules.imports.snapshots import snapshot_cash
 from modules.instruments.models import InstrumentIdentifier
 from modules.pricing.models import MarketPrice
-from modules.pricing.services import FALLBACK_PROVIDERS, latest_fx, latest_price
+from modules.pricing.services import FALLBACK_PROVIDERS, latest_fx
 from modules.technical.split_view import JUMP, unexplained_jump
 
 from .api import _positions_for
 from .day_change import day_changes
+from .ledger_price import LedgerPrices
 from .models import CashEvent, Transaction
 from .performance import money_weighted_return
 from .report_lines import current_lines, ticker_ids
@@ -99,12 +100,13 @@ def build_dashboard(user, account_ids=None) -> dict:
     now = timezone.now()
     tickers = {i.instrument_id: i.value for i in InstrumentIdentifier.objects.filter(kind="TICKER")}
 
-    rows, observed = [], []
+    rows, observed, quotes = [], [], LedgerPrices(user)
     for r in _positions_for(user, account_ids=account_ids):
         closed = r["quantity"] == 0  # solo aporta resultado realizado: no necesita precio ni es una posición
-        mp = None if closed else latest_price(_instrument(r["instrument"]))
+        quote = None if closed else quotes.of(_instrument(r["instrument"]), r["account"])
+        mp = quote and quote.observed
         cost = r["cost_basis"]
-        price = mp.price if mp else None
+        price = quote and quote.price  # en la base de los títulos del libro
         value = ZERO if closed else (r["quantity"] * price) if price is not None else None
         if mp:
             observed.append(mp)
@@ -124,14 +126,17 @@ def build_dashboard(user, account_ids=None) -> dict:
                 "unrealized_pct": None if value is None or cost == 0 else (value - cost) / cost * 100,
                 "realized_pnl": r["realized_pnl"],
                 "instrument_id": r["instrument"],
+                "factor": quote.factor if quote else 1,
             }
         )
     held = [row for row in rows if row["quantity"] > 0]
     changes, day = day_changes(
         [
             {
-                **{k: row[k] for k in ("ticker", "currency", "instrument_id", "quantity")},
-                "price": row["market_price"],
+                **{k: row[k] for k in ("ticker", "currency", "instrument_id")},
+                # Contra los cierres se compara el precio observado, con los títulos en esa misma base.
+                "quantity": row["quantity"] * row["factor"],
+                "price": row["market_price"] and row["market_price"] / row["factor"],
                 "observed_at": row["price_observed_at"],
                 "from_report": row["price_provider"] == "GBM_REPORT",
             }

@@ -182,9 +182,9 @@ def _results(d: dict) -> list[str]:
         elif money.get("reason"):
             out.append(f"Dinero metido en {cur}: no disponible. {money['reason']}")
         if totals["total"] is None:
-            out.append(
-                f"Ganancia total en {cur}: no disponible; falta el precio de {', '.join(found['unpriced'])}."
-            )
+            why = [f"falta el precio de {', '.join(found['unpriced'])}"] if found["unpriced"] else []
+            why += [f"{s['ticker']}: {s['reason']}" for s in found.get("splits") or []]
+            out.append(f"Ganancia total en {cur}: no disponible; {'; '.join(why)}.")
         else:
             pct = f", {money['gain_pct']} % de lo metido" if money.get("gain_pct") else ""
             out.append(f"Ganancia o pérdida total: {totals['total']} {cur}{pct}.")

@@ -10,10 +10,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modules.instruments.models import Instrument, InstrumentIdentifier
-from modules.pricing.services import latest_price
 
 from .api import _positions_for
 from .contributed import contributed, public
+from .ledger_price import LedgerPrices
 from .models import CashEvent, TaxLot, Transaction
 from .stock_benchmark import index_gains
 
@@ -33,7 +33,12 @@ def _rows(user, fund: dict) -> list[dict]:
     found = defaultdict(
         lambda: {"quantity": ZERO, "cost": ZERO, "realized": ZERO, "dividends": ZERO, "bought": ZERO}
     )
+    prices, quotes = LedgerPrices(user), defaultdict(list)
+    instruments = Instrument.objects.in_bulk()
     for p in _positions_for(user):
+        if p["quantity"] > 0:
+            quote = prices.of(instruments[p["instrument"]], p["account"])
+            quotes[p["instrument"], p["currency"]].append((p["quantity"], quote))
         row = found[p["instrument"], p["currency"]]
         row["quantity"] += p["quantity"]
         row["cost"] += p["cost_basis"]
@@ -49,15 +54,17 @@ def _rows(user, fund: dict) -> list[dict]:
         .order_by()
         .values_list("instrument_id", flat=True)
     )
-    instruments = Instrument.objects.in_bulk({pk for pk, _ in found})
     tickers = dict(InstrumentIdentifier.objects.filter(kind="TICKER").values_list("instrument_id", "value"))
     out = []
     for (pk, currency), row in found.items():
         if not row["bought"] and not row["dividends"]:
             continue  # todo lo suyo está revertido
         held = row["quantity"] > 0
-        price = latest_price(instruments[pk]) if held else None
-        unrealized = ZERO if not held else row["quantity"] * price.price - row["cost"] if price else None
+        own = quotes[pk, currency]
+        reason = next((q.reason for _, q in own if q.reason), None)
+        price = own[0][1].observed if own else None
+        value = None if reason else sum((n * q.price for n, q in own), ZERO)
+        unrealized = ZERO if not held else None if value is None else value - row["cost"]
         total = None if unrealized is None else row["realized"] + unrealized + row["dividends"]
         index = fund["gains"].get(pk) if currency == "USD" else None
         out.append(
@@ -68,6 +75,7 @@ def _rows(user, fund: dict) -> list[dict]:
                 "ticker": tickers.get(pk, instruments[pk].name),
                 "held": held,
                 "price_at": price.observed_at if price else None,
+                "split": reason if price else None,
                 "unrealized": unrealized,
                 "total": total,
                 "index": index,
@@ -91,7 +99,7 @@ def _issuer(row: dict) -> dict:
 
 
 def stock_results(user) -> dict:
-    """{moneda: {totals, rows, unpriced, price_at, money, fund}}, de mayor a menor ganancia."""
+    """{moneda: {totals, rows, unpriced, splits, price_at, money, fund}}, de mayor a menor ganancia."""
     by_currency, fund = defaultdict(list), index_gains(user)
     for row in _rows(user, fund):
         by_currency[row["currency"]].append(row)
@@ -106,7 +114,9 @@ def stock_results(user) -> dict:
         out[currency] = {
             "totals": _public(totals),
             "rows": [_issuer(r) for r in rows],
-            "unpriced": [r["ticker"] for r in rows if r["total"] is None],
+            "unpriced": [r["ticker"] for r in rows if r["total"] is None and not r["split"]],
+            # Tienen precio, pero no se puede usar con los títulos del libro.
+            "splits": [{"ticker": r["ticker"], "reason": r["split"]} for r in rows if r["split"]],
             "price_at": min((r["price_at"] for r in rows if r["price_at"]), default=None),
             "money": public(money.get(currency), totals["total"]),
             "fund": {k: fund[k] for k in ("ticker", "as_of", "reason")} if currency == "USD" else None,

@@ -12,7 +12,7 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modules.pricing.services import latest_fx, latest_price
+from modules.pricing.services import latest_fx
 
 from .api import _stringify, fetch_banxico
 from .average_cost import (
@@ -26,6 +26,7 @@ from .average_cost import (
     update_factor,
 )
 from .fiscal import CENT, MX, ZERO
+from .ledger_price import LedgerPrices
 from .tax_class import SHARES, Rules
 
 
@@ -36,15 +37,16 @@ def _factor(bought, today, data, sale_index):
     return None if index is None or sale_index is None else update_factor(index, sale_index)
 
 
-def _open_row(instrument, quantity, layers, today, data, fx, rules) -> dict:
+def _open_row(instrument, quantity, layers, today, data, fx, rules, prices) -> dict:
     """Lo que resultaría de vender hoy toda la posición."""
-    price = latest_price(instrument)
+    quote = prices.of(instrument)
+    price = quote.observed
     rate = None if price is None else ONE if price.currency == "MXN" else fx and fx.rate
     sale_index = data.index(index_month_for_sale(today))
     parts = [(cost, _factor(bought, today, data, sale_index)) for cost, bought, _ in layers]
     reasons = []
-    if price is None:
-        reasons.append("falta el precio")
+    if quote.reason:
+        reasons.append(quote.reason)
     elif not rate or (price.currency not in ("MXN", "USD")):
         reasons.append("falta el tipo de cambio de hoy")
     if any(cost is None for cost, _ in parts):
@@ -53,7 +55,7 @@ def _open_row(instrument, quantity, layers, today, data, fx, rules) -> dict:
         reasons.append("falta algún INPC")
     value = updated = None
     if not reasons:
-        value = (quantity * price.price * rate).quantize(CENT)
+        value = (quantity * quote.price * rate).quantize(CENT)
         updated = sum((cost * factor for cost, factor in parts), ZERO).quantize(CENT)
     return {
         "instrument": instrument.id,
@@ -81,11 +83,12 @@ def year_end(user, today=None) -> dict:
     today = today or timezone.now().astimezone(MX).date()
     sold = average_cost_year(user, today.year)
     data, fx, rows, rules = _Data(), latest_fx("USD", "MXN"), [], Rules(user)
+    prices = LedgerPrices(user)
     for events in _events(user):
         _, quantity, layers = _replay(events, data)
         if quantity > 0:
             instrument = next(e.instrument for *_, e in events)
-            rows.append(_open_row(instrument, quantity, layers, today, data, fx, rules))
+            rows.append(_open_row(instrument, quantity, layers, today, data, fx, rules, prices))
     rows.sort(key=lambda r: (r["result_mxn"] is None, r["result_mxn"] or ZERO, r["ticker"]))
     shares = [r for r in sold["rows"] if r["rule"] == SHARES]
     funds = [r for r in sold["rows"] if r["rule"] != SHARES]

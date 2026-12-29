@@ -37,7 +37,7 @@ function Summary({ data }) {
       <caption className="sr">Ventaja por año, en dólares</caption>
       <thead><tr><th scope="col">Año</th><th scope="col" className="num">Tus acciones</th><th scope="col" className="num">{fund.ticker}</th><th scope="col" className="num">Ventaja</th></tr></thead>
       <tbody>{[...data.years].reverse().map((y) => <tr key={y.year}>
-        <th scope="row">{y.year}{y.missing.length > 0 && <small className="src">Faltan cierres de {y.missing.join(", ")}</small>}</th>
+        <th scope="row">{y.year}{y.missing.length > 0 && <small className="src">Sin datos suficientes de {y.missing.join(", ")}</small>}</th>
         <td className="num">{gain(y.own)}</td><td className="num">{gain(y.index)}</td><Money value={y.versus} />
       </tr>)}</tbody>
     </table></div>}

@@ -49,7 +49,7 @@ function MoneyFigures({ results, currency }) {
       <Figure
         label="Ganancia total"
         value={unit(fmtGain(totals.total, currency))}
-        sub={totals.total == null ? "Falta algún precio." : `${money.gain_pct != null ? `${fmtSigned(money.gain_pct, "%")} de lo que has metido; ` : ""}ventas, dividendos y lo que sigue sin vender`}
+        sub={totals.total == null ? (results.splits?.length ? "Falta aclarar un split." : "Falta algún precio.") : `${money.gain_pct != null ? `${fmtSigned(money.gain_pct, "%")} de lo que has metido; ` : ""}ventas, dividendos y lo que sigue sin vender`}
         tone={signClass(totals.total)}
       />
     </>

@@ -16,8 +16,9 @@ from modules.imports.snapshots import snapshot_cash
 from modules.instruments.models import Instrument, InstrumentIdentifier
 from modules.portfolio.api import _positions_for
 from modules.portfolio.dashboard import _newer_prices
+from modules.portfolio.ledger_price import LedgerPrices
 from modules.portfolio.report_lines import current_lines
-from modules.pricing.services import latest_fx, latest_price
+from modules.pricing.services import latest_fx
 
 ZERO = Decimal(0)
 BASE_CURRENCY = "USD"
@@ -77,7 +78,7 @@ def load_holdings(user, account_ids=None) -> dict:
     for ident in InstrumentIdentifier.objects.filter(kind="TICKER"):
         identifiers[ident.value.upper()].add(ident.instrument_id)
 
-    holdings, unpriced, unconverted = [], [], []
+    holdings, unpriced, unconverted, prices = [], [], [], LedgerPrices(user)
     for r in _positions_for(user, account_ids=account_ids):
         if r["account"] in reports:
             continue
@@ -85,8 +86,8 @@ def load_holdings(user, account_ids=None) -> dict:
             continue
         ins = instruments[r["instrument"]]
         acc = accounts[r["account"]]
-        mp = latest_price(ins)
-        price = mp.price if mp else None
+        quote = prices.of(ins, acc.id)
+        mp, price = quote.observed, quote.price
         value = r["quantity"] * price if price is not None else None
         base = _to_base(value, r["currency"], fx_rate) if value is not None else None
         h = Holding(
