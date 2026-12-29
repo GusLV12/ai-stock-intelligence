@@ -17,6 +17,7 @@ const GROUPS = [
     ["/historial", "Libro desde estados", "libro"],
     ["/efectivo", "Cuadre de efectivo", "efectivo"],
     ["/ventas", "Ventas por ejercicio", "ventas"],
+    ["/indice", "Yo contra el S&P 500", "indice"],
     ["/meta", "Meta de inversión", "meta"],
   ],
   [

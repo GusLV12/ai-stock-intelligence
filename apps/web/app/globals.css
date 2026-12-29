@@ -1067,3 +1067,20 @@ details > .table-download { margin-top: 10px; }
 .year-cards dd { margin: 0; font-variant-numeric: tabular-nums; }
 .year-cards .year-main dd:not(.small) { font-weight: 650; }
 .year-cards .year-main .small { flex-basis: 100%; }
+
+/* ------------------------------------------------- Yo contra el S&P 500 */
+.versus-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px 32px; }
+.versus-sides h3 { margin: 0 0 8px; font-size: var(--fs-base); }
+.versus-bars { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.versus-bars li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.versus-bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.versus-bar > span { display: block; height: 100%; border-radius: 4px; background: currentColor; }
+.versus-buys { max-height: 420px; overflow: auto; }
+.tablewrap .versus-table { min-width: 0; }
+.versus-table :is(th, td) { white-space: normal; }
+.versus-table .nowrap { white-space: nowrap; }
+.versus-table .src { display: block; font-weight: 400; }
+@media (max-width: 480px) { .versus-table :is(th, td) { padding-inline: 6px; } .versus-table .arrow { display: none; } }
+@media (max-width: 360px) { .versus-table { font-size: var(--fs-xs); } .versus-table :is(th, td) { padding-inline: 4px; } }
+.data-table .versus-table thead th:has(.sort) { padding: 0; }
+@media (max-width: 480px) { .versus-table .sort { padding-inline: 4px; gap: 2px; } }

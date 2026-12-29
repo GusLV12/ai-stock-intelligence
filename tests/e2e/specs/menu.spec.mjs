@@ -81,13 +81,13 @@ test("«Ir a…» abre emisoras, pantallas y secciones con el teclado", async ({
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/ventas$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "Tus ejercicios" })).toBeInViewport({ timeout: 15_000 });
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100); // la página crece mientras carga
 
   await page.keyboard.press("Control+k");
   await input.fill("indice"); // sin acento también encuentra
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowUp");
-  await expect(dialog.getByRole("option", { selected: true })).toContainText("Evolución");
+  await expect(dialog.getByRole("option", { selected: true })).toContainText("Tus compras contra el índice");
   await input.fill("no existe esto");
   await expect(dialog.getByText(/No encuentro «no existe esto»/)).toBeVisible();
   await page.keyboard.press("Enter"); // no hace nada

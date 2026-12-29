@@ -8,6 +8,7 @@ const SECTIONS = [
   ["/#by-year-title", "Año por año", "Portafolio", "anual resumen depositos aportaciones comisiones"],
   ["/#dividend-income-title", "Lo que pagan tus acciones", "Portafolio", "dividendos calendario"],
   ["/#watchlist-title", "En seguimiento", "Portafolio", "lista vigilar watchlist"],
+  ["/indice#buys-title", "Tus compras contra el índice", "Yo contra el S&P 500", "aciertos sp500 decisiones"],
   ["/informe", "Informe en PDF", "Portafolio", "imprimir reporte"],
   ["/movimientos#broker-costs-title", "Lo que te cobra tu broker", "Movimientos", "comisiones gbm tipo de cambio dolar"],
   ["/ventas#year-end-title", "Antes de cerrar el año", "Ventas", "impuestos perdidas probar una venta sat"],
