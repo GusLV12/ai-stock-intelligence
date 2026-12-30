@@ -53,18 +53,23 @@ Datos: FIX (`SF43718`) e INPC general mensual (`SP1`) de Banxico, guardados al p
 
 Cambia «Antes de cerrar el año», «Tus ejercicios», el aviso de fin de año y el Excel del contador, para todos los años. No toca el libro ni los dividendos. Cada cambio queda registrado. Si un ejercicio ya estaba marcado como declarado y sus cifras cambian, la app lo avisa.
 
-Por confirmar con el contador:
+Lectura del 29 de diciembre de 2026 en los textos oficiales de la LISR (reforma del 13 de noviembre de 2026), el CFF (reforma del 9 de abril de 2026) y el Anexo 7 de la RMF 2026. Es una lectura, no una resolución del SAT; antes de declarar conviene que la confirme un contador titulado.
 
-- El tipo de cambio del costo. El art. 20 del CFF pide el tipo al que se compró la moneda extranjera y, si no hubo compra, el publicado el día anterior. La app usa el segundo; quien cambió pesos para comprar podría tener que usar el suyo.
-- Los fondos. El art. 129 cubre títulos que representen índices accionarios (fracción II) y no menciona metales; el criterio 37/ISR/N solo habla de acciones de sociedades extranjeras. VOO es dudoso y GLDM y PSLV no aparecen.
-- Los ADR. El criterio habla de acciones emitidas por la sociedad extranjera, no de los certificados que las representan.
-- Si cada emisora vendida está en el listado del SIC de la BMV o de BIVA, que es el requisito del criterio. BIVA publica el suyo en biva.mx, «Emisoras inscritas» → «SIC»; dice lo vigente hoy, no lo que había el día de cada venta.
-- Si la venta cuenta por la fecha de la orden o por la de liquidación: el art. 129 habla de la fecha en que se efectúe la venta. No fija ningún plazo para volver a comprar.
-- Los saldos de apertura no tienen fecha real de compra: se usa la de la apertura y la venta queda marcada como estimada.
+| Duda | Qué dice el texto | Lectura que usa la app |
+|---|---|---|
+| Fondos de índices (VOO, VWO) | El art. 129, fracción II, cubre títulos de índices enajenados en las bolsas concesionadas en México o en mercados de derivados reconocidos; el criterio 37/ISR/N habla de acciones de sociedades, no de fondos | Si se vendieron en una bolsa extranjera, aparte. El criterio contrario existe, pero no tiene apoyo claro en el texto |
+| Fondos de metales (GLDM, PSLV) | El art. 129 no menciona metales. La BMV clasifica las mercancías con tarifa general | Aparte |
+| ADR (TSM, SAP, SONY) | La fracción I solo menciona «títulos que representen» acciones para sociedades mexicanas; para las extranjeras habla de las acciones | Sin respuesta expresa: se cuentan como acciones y quedan por confirmar |
+| Fecha de la venta | El costo se actualiza hasta el mes anterior «a la fecha en que se efectúe la venta» en la bolsa; no menciona la liquidación | La de la operación |
+| Tipo de cambio | El art. 20 del CFF pide aquel al que se compró la moneda y solo si no hubo compra, el publicado el día anterior | El publicado, porque los pesos de cada cambio no vienen en los estados. Con un cambio más caro que ese, el costo real es mayor y la ganancia, menor |
+
+Lo que queda fuera del art. 129 sigue las demás reglas de enajenación: la ganancia se suma a los otros ingresos del año con la tarifa general (arts. 119 a 126), no con el 10 %.
+
+El listado del SIC, requisito del criterio 37/ISR/N, se consulta en la BMV o en biva.mx («Emisoras inscritas» → «SIC»); dice lo vigente hoy, no lo que había el día de cada venta. La ley no fija ningún plazo para volver a comprar. Los saldos de apertura no tienen fecha real de compra: se usa la de la apertura y la venta queda marcada como estimada.
 
 ## Lo que dice la ley
 
-Consultado el 26 de diciembre de 2026 en el texto oficial de la LISR (Cámara de Diputados, última reforma del 13 de noviembre de 2026) y en el Anexo 7 de la RMF 2026 (DOF del 9 de enero de 2026). El art. 20 del CFF se leyó en una reproducción no oficial.
+Consultado el 26 de diciembre de 2026 en el texto oficial de la LISR (Cámara de Diputados, última reforma del 13 de noviembre de 2026) y en el Anexo 7 de la RMF 2026 (DOF del 9 de enero de 2026). El art. 20 del CFF se leyó en el texto oficial el 29 de diciembre.
 
 - **Tasa**: 10 % definitivo sobre la ganancia del año (art. 129). La reforma para 2027 no toca los artículos 129 ni 142.
 - **Con intermediario extranjero**: calcula la persona, no el broker, y conserva los estados de cuenta de cada mes.
