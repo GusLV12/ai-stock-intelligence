@@ -15,6 +15,11 @@ export async function loginWithForm(page) {
   await expect(page.getByRole("heading", { name: "Mi portafolio" })).toBeVisible({ timeout: 30000 });
 }
 
+/** Abre una pestaña de Portafolio. */
+export async function openTab(page, name) {
+  await page.getByRole("navigation", { name: "Secciones del portafolio" }).getByRole("button", { name, exact: true }).click();
+}
+
 /** Recoge errores de consola y de página para fallar si la pantalla rompe en silencio. */
 export function watchErrors(page) {
   const errors = [];

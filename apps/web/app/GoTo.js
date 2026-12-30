@@ -38,7 +38,7 @@ export default function GoTo({ screens }) {
     stopSeeking.current?.();
     const [path, id] = item.href.split("#");
     // Con la misma dirección el enrutador no haría nada, aunque ya hayas cambiado de pestaña a mano.
-    if (path.includes("?") && path === window.location.pathname + window.location.search) { window.location.reload(); return; }
+    if (!id && path.includes("?") && path === window.location.pathname + window.location.search) { window.location.reload(); return; }
     router.push(path);
     if (id) stopSeeking.current = seek(id);
   }

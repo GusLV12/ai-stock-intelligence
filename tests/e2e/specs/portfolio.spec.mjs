@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import os from "node:os";
 import path from "node:path";
-import { login, watchErrors } from "./helpers.mjs";
+import { login, openTab, watchErrors } from "./helpers.mjs";
 
 // La pantalla vuelve a pedir datos sola: una petición simulada que siga en curso al terminar no es un fallo.
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
@@ -225,7 +225,7 @@ test("conciliación GBM accesible en móvil con movimiento reducido", async ({ p
   await expect(panel.getByRole("button", { name: /Aplicar \d+ movimiento/ })).toBeDisabled();
   await expect(panel.getByRole("checkbox")).not.toBeChecked();
   await page.getByRole("button", { name: "Posiciones", exact: true }).click();
-  await expect(page.getByRole("rowheader", { name: "AAA", exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Posiciones" }).getByRole("rowheader", { name: "AAA", exact: true })).toBeVisible();
   expect(errors.filter((e) => !e.includes("400"))).toEqual([]);
 });
 
@@ -251,6 +251,7 @@ test("la evolución compara tus acciones con el mismo dinero en el S&P 500", asy
   };
   await page.route("**/api/v1/portfolio/history", (route) => route.fulfill({ json: { available: true, currency: "USD", documented, reports: [] } }));
   await login(page);
+  await openTab(page, "Rendimiento");
   const card = page.getByRole("region", { name: "Evolución de tus acciones" });
   await expect(card.getByText("Mismo dinero en VOO (S&P 500)")).toBeVisible();
   await expect(card.getByText("tus acciones: $60.00 más")).toBeVisible();
@@ -287,6 +288,7 @@ test("la evolución en pesos trae el INPC que falta y separa tipo de cambio e in
     return route.fulfill({ json: { ...body, documented: { ...documented, mxn: filled }, fetch_reason: null } });
   });
   await login(page);
+  await openTab(page, "Rendimiento");
   const card = page.getByRole("region", { name: "Evolución de tus acciones" });
   await expect(card.getByText("+$160.00")).toBeVisible();
   await expect(card.getByText("−$200.00")).toBeVisible();
@@ -316,6 +318,7 @@ test("la ganancia por acción suma ventas, posición y dividendos, también de l
   };
   await page.route("**/api/v1/portfolio/results", (route) => route.fulfill({ json: { by_currency: { USD: usd } } }));
   await login(page);
+  await openTab(page, "Rendimiento");
   const card = page.getByRole("region", { name: "Cuánto has ganado con cada acción" });
   await expect(card.getByText("+0.08% de todo lo que compraste")).toBeVisible();
   await expect(card.getByText(/La mejor: XYZ \(\+\$21\.50\)\. La peor: OLD \(−\$20\.00\)/)).toBeVisible();
@@ -363,7 +366,7 @@ test("el resumen dice cuánto has metido y cuánto llevas ganado en total", asyn
   await login(page);
   const summary = page.getByRole("region", { name: "Resumen" });
   await expect(summary).toContainText("≈ $850.00 USD");
-  await expect(summary).toContainText("Incluye $50.00 estimados: tus compras superan los depósitos registrados, que llegan al 25 nov 2026.");
+  await expect(summary).toContainText("incluye $50.00 estimados: tus compras superan los depósitos registrados, que llegan al 25 nov 2026.");
   await expect(summary).toContainText("Lo registrado son $14,000.00 MXN al FIX de cada día.");
   await expect(summary).toContainText("+$85.00 USD");
   await expect(summary).toContainText("+10.00% de lo que has metido");
@@ -393,6 +396,7 @@ test("si falta registrar un split se dice y no se inventa una pérdida", async (
   const usd = { totals: { ...row, unrealized: null }, rows: [row], unpriced: [], splits: [{ ticker: "AAA", reason: "hubo un split el 06/07/2026 que falta registrar en tu libro" }], price_at: null };
   await page.route("**/api/v1/portfolio/results", (route) => route.fulfill({ json: { by_currency: { USD: usd } } }));
   await login(page);
+  await openTab(page, "Rendimiento");
   const card = page.getByRole("region", { name: "Cuánto has ganado con cada acción" });
   await expect(card).toContainText("AAA: hubo un split el 06/07/2026 que falta registrar en tu libro. Por eso no hay total.");
   await expect(card).toContainText("falta aclarar un split");
@@ -414,9 +418,12 @@ test("la ganancia por acción se actualiza cuando cambian los precios", async ({
   });
   const card = page.getByRole("region", { name: "Cuánto has ganado con cada acción" });
   await login(page);
+  await openTab(page, "Rendimiento");
   await expect(card.getByText("+$7.00")).toBeVisible();
   fail = true; // un fallo posterior conserva lo que ya se veía
+  await openTab(page, "Posiciones");
   await page.getByRole("button", { name: "Libro contable" }).click();
+  await openTab(page, "Rendimiento");
   await expect(card.getByText("+$7.00")).toBeVisible();
 });
 
@@ -430,6 +437,7 @@ test("los dividendos de 12 meses se comparan con el costo y dicen lo que no se p
   };
   await page.route("**/api/v1/portfolio/dividends", (route) => route.fulfill({ json: data }));
   await login(page);
+  await openTab(page, "Dividendos y depósitos");
   const card = page.getByRole("region", { name: "Lo que pagan tus acciones" });
   await expect(card.getByText("1 de 2 emisoras pagan")).toBeVisible();
   await expect(card.getByText("2.50%", { exact: true }).first()).toBeVisible();
@@ -471,6 +479,7 @@ test("la evolución detalla cada mes frente al S&P 500 y cabe en el celular", as
   };
   await page.route("**/api/v1/portfolio/history", (route) => route.fulfill({ json: { available: true, currency: "USD", documented, reports: [] } }));
   await login(page);
+  await openTab(page, "Rendimiento");
   const card = page.getByRole("region", { name: "Evolución de tus acciones" });
   await expect(card.getByText(/Ganaste en 1 de 2 meses y le ganaste al S&P 500 en 1 de 2/)).toBeVisible();
   await expect(card.getByText(/no están completos: el periodo va del 5 dic 2025 al 20 feb 2026/)).toBeVisible();
@@ -587,6 +596,7 @@ test("cada acción se compara con el mismo dinero en el S&P 500 y dice cuándo n
   };
   await page.route("**/api/v1/portfolio/results", (route) => route.fulfill({ json: { by_currency: { USD: usd } } }));
   await login(page);
+  await openTab(page, "Rendimiento");
   const card = page.getByRole("region", { name: "Cuánto has ganado con cada acción" });
   await expect(card.getByText("−$85.50")).toBeVisible();
   await expect(card.getByText("al 24 dic 2026: tú +$1,214.50; VOO +$1,300.00")).toBeVisible();
@@ -719,6 +729,7 @@ test("año por año: cada ficha con su dinero, su periodo y sus avisos", async (
   let body = { USD: { years: [year(2026, { estimated: 2 }), year(2025), year(2024, { gain: null, twr_pct: null, index_pct: null })], from: "2025-02-10", to: "2026-11-25", pending: 3 } };
   await page.route("**/api/v1/portfolio/by-year", (route) => (body ? route.fulfill({ json: body }) : route.fulfill({ status: 500, json: { detail: "Falla de prueba." } })));
   await login(page);
+  await openTab(page, "Rendimiento");
   const card = page.getByRole("region", { name: "Año por año" });
   const now = card.getByRole("article", { name: "2026" });
   await expect(now).toContainText("+12.50%; el S&P 500, +9.10%");
@@ -737,4 +748,28 @@ test("año por año: cada ficha con su dinero, su periodo y sus avisos", async (
   body = null;
   await page.reload();
   await expect(page.getByText("No se pudo cargar tu resumen por año: Falla de prueba.")).toBeVisible();
+});
+
+test("las posiciones van justo después del resumen y cada pestaña se conserva al recargar", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.route("**/api/v1/portfolio/attention", (route) => route.fulfill({ json: { items: [{ kind: "tax_return", year: 2025 }] } }));
+  await login(page);
+  const summary = page.getByRole("region", { name: "Resumen" });
+  const positions = page.getByRole("region", { name: "Posiciones", exact: true });
+  const notices = page.getByRole("region", { name: "Qué revisar hoy" });
+  const top = async (box) => (await box.boundingBox()).y;
+  await expect(notices).toBeVisible();
+  expect(await top(summary)).toBeLessThan(await top(positions));
+  expect(await top(positions)).toBeLessThan(await top(notices));
+  await page.getByRole("link", { name: "1 aviso por revisar" }).click();
+  await expect(notices).toBeInViewport();
+  await openTab(page, "Dividendos y depósitos");
+  await expect(positions).toHaveCount(0);
+  await expect(page).toHaveURL(/\?ver=dividendos$/);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Dividendos y depósitos", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await openTab(page, "Posiciones");
+  await expect(positions).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  expect(errors).toEqual([]);
 });

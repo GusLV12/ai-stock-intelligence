@@ -415,21 +415,27 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 /* Portafolio: la moneda, la antigüedad y la conciliación acompañan cada cifra. */
 .portfolio-overview, .portfolio-import { display: flex; flex-direction: column; gap: 18px; }
 .portfolio-overview { container-type: inline-size; }
-.portfolio-summary { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); gap: 20px 32px; padding: 22px; }
+.portfolio-summary { display: grid; grid-template-columns: minmax(250px, auto) minmax(0, 1fr); gap: 16px 40px; align-items: start; padding: 20px 22px 8px; }
 .portfolio-total h2, .portfolio-breakdown h3 { margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0; }
 .portfolio-total-value { margin: 6px 0 0; font-size: 2.375rem; font-weight: 680; letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .portfolio-total-value .unit { color: var(--muted); font-size: var(--fs-md); font-weight: 600; letter-spacing: 0; }
 .portfolio-total-alt { margin: 4px 0 0; font-size: var(--fs-md); font-weight: 600; font-variant-numeric: tabular-nums; }
-.portfolio-total .small { margin-top: 10px; }
-.portfolio-breakdown dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 24px; margin: 12px 0 0; }
+.portfolio-total .small { margin: 6px 0 0; }
+.portfolio-breakdown { grid-column: 1 / -1; padding-bottom: 6px; border-top: 1px solid var(--line); }
+.portfolio-breakdown summary { padding-block: 10px; cursor: pointer; }
+.portfolio-breakdown summary h3 { display: inline; }
+.portfolio-breakdown > p { margin: 14px 0 8px; }
+.portfolio-status { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; }
+.portfolio-status p { flex: 1 1 320px; margin: 0; }
+.portfolio-breakdown dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 24px; margin: 4px 0 0; }
 .portfolio-figure dt { color: var(--muted); font-size: var(--fs-sm); }
 .portfolio-figure dd { margin: 2px 0 0; font-size: var(--fs-md); font-weight: 650; font-variant-numeric: tabular-nums; }
 .portfolio-figure dd.portfolio-figure-sub { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; line-height: 1.45; max-width: 34ch; }
 .portfolio-figure dd.pos + .portfolio-figure-sub { color: var(--pos); }
 .portfolio-figure dd.neg + .portfolio-figure-sub { color: var(--neg); }
 .icon.arrow { display: inline-block; width: .85em; height: .85em; margin-right: .2em; vertical-align: -.06em; stroke-width: 2.4; }
-@container (max-width: 860px) { .portfolio-summary { grid-template-columns: 1fr; } .portfolio-breakdown { border-top: 1px solid var(--line); padding-top: 18px; } }
-@container (max-width: 520px) { .portfolio-summary { padding: 18px; } .portfolio-breakdown dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+@container (max-width: 1000px) { .portfolio-summary { grid-template-columns: 1fr; } }
+@container (max-width: 520px) { .portfolio-summary { padding: 16px 16px 4px; } .portfolio-result dd:not(.portfolio-figure-sub) { font-size: var(--fs-md); } .portfolio-result .arrow { display: none; } .portfolio-breakdown dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
 
 /* Cambios entre reportes: plegados */
 .report-changes { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); font-size: var(--fs-sm); }
@@ -441,7 +447,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .report-changes p { padding: 0 14px 12px; margin-top: 10px; }
 
 /* ------------------------------------------------- Detalles del dashboard */
-.portfolio-result { display: grid; gap: 12px; margin: 14px 0 0; }
+.portfolio-result { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr)); gap: 14px 24px; margin: 0; }
 .multiples { display: flex; flex-direction: column; gap: 12px; }
 .multiples h2, .multiples p { margin: 0; }
 .multiples-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
@@ -480,7 +486,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .range-bar { position: relative; display: block; width: 100%; max-width: 120px; height: 4px; margin: 6px 0 4px auto; border-radius: 2px; background: var(--line); }
 .range-bar > span { position: absolute; top: -3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--accent); }
 .portfolio-result dd { font-size: var(--fs-lg); }
-.portfolio-result dd.portfolio-figure-sub { font-size: var(--fs-sm); }
+.portfolio-result dd.portfolio-figure-sub { font-size: var(--fs-xs); }
 .portfolio-fx-stale { color: var(--warn-fg); font-weight: 600; }
 .portfolio-overview[aria-busy="true"] { opacity: 0.6 !important; }
 .skeleton { flex: none; border-radius: var(--radius); background: var(--surface-2); animation: latir 1.4s ease-in-out infinite alternate; }
@@ -544,7 +550,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 
 .portfolio-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .portfolio-tabs button { min-height: 44px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; white-space: nowrap; }
-.portfolio-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.portfolio-tabs a { border-bottom: 2px solid transparent; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .portfolio-tabs a:hover { color: var(--fg); }
 .portfolio-tabs button:hover:not(:disabled) { color: var(--fg); filter: none; }
 .portfolio-tabs button[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--accent-fg); }

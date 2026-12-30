@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ApiError, fmtAge, fmtAmount, fmtDate, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
+import { api, ApiError, fmtAge, fmtAmount, fmtDate, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtQty, fmtSigned, plural, providerLabel, signClass } from "./lib/api";
 import { MotionPanel } from "./lib/Motion";
 import Icon from "./lib/Icon";
 import Live from "./lib/Live";
 import Value from "./lib/Value";
-import Attention from "./Attention";
+import Attention, { useAttention } from "./Attention";
 import BackupNotice from "./BackupNotice";
 import GbmImport from "./GbmImport";
 import PositionsTable from "./PositionsTable";
@@ -22,6 +22,9 @@ import Watchlist from "./Watchlist";
 const STALE_HOURS = 48;
 const MARKET_REFRESH_MS = 5 * 60 * 1000;
 
+/** Secciones de la pantalla; van en la dirección (`?ver=`) para que recargar o enlazar abra la misma. */
+const VIEWS = [["posiciones", "Posiciones"], ["rendimiento", "Rendimiento"], ["dividendos", "Dividendos y depósitos"], ["gbm", "Importar y exportar GBM"]];
+
 function Figure({ label, value, sub, tone }) {
   return (
     <div className="portfolio-figure">
@@ -32,28 +35,40 @@ function Figure({ label, value, sub, tone }) {
   );
 }
 
-/** Lo que has metido y lo que has ganado en total, según el libro. La ganancia no realizada sola parece una pérdida
-    cuando lo ganado en ventas la supera. */
-function MoneyFigures({ results, currency }) {
-  const { totals, money } = results;
+const withUnit = (value, currency) => (value === "—" ? value : `${value} ${currency}`);
+
+/** Todo lo ganado según el libro. La ganancia no realizada sola parece una pérdida cuando lo ganado en ventas la supera. */
+function TotalGain({ results: { totals, money, splits }, currency }) {
+  if (!money) return null;
+  return (
+    <Figure
+      label="Ganancia total"
+      value={withUnit(fmtGain(totals.total, currency), currency)}
+      sub={totals.total == null ? (splits?.length ? "Falta aclarar un split." : "Falta algún precio.") : `${money.gain_pct != null ? `${fmtSigned(money.gain_pct, "%")} de lo que has metido; ` : ""}con ventas y dividendos`}
+      tone={signClass(totals.total)}
+    />
+  );
+}
+
+function Invested({ money, currency }) {
   if (!money) return null;
   const extra = Number(money.unrecorded) > 0;
-  const unit = (value) => (value === "—" ? value : `${value} ${currency}`);
   return (
-    <>
-      <Figure
-        label="Has metido"
-        value={money.invested == null ? "No evaluable" : `${extra ? "≈ " : ""}${unit(fmtAmount(money.invested, currency))}`}
-        sub={money.reason ?? `Depósitos menos retiros.${extra ? ` Incluye ${fmtAmount(money.unrecorded, currency)} estimados: tus compras superan los depósitos registrados, que llegan al ${fmtDate(money.to)}.` : ""}${money.recorded_mxn != null ? ` Lo registrado son ${fmtAmount(money.recorded_mxn, "MXN")} MXN al FIX de cada día.` : ""}`}
-      />
-      <Figure
-        label="Ganancia total"
-        value={unit(fmtGain(totals.total, currency))}
-        sub={totals.total == null ? (results.splits?.length ? "Falta aclarar un split." : "Falta algún precio.") : `${money.gain_pct != null ? `${fmtSigned(money.gain_pct, "%")} de lo que has metido; ` : ""}ventas, dividendos y lo que sigue sin vender`}
-        tone={signClass(totals.total)}
-      />
-    </>
+    <Figure
+      label="Has metido"
+      value={money.invested == null ? "No evaluable" : `${extra ? "≈ " : ""}${withUnit(fmtAmount(money.invested, currency), currency)}`}
+      sub={money.reason ?? `depósitos menos retiros${extra ? "; una parte es estimada" : ""}`}
+    />
   );
+}
+
+/** De dónde sale lo que has metido; va en el detalle porque no cambia de un día a otro. */
+function investedNote(money, currency) {
+  if (!money || money.reason) return "";
+  return [
+    Number(money.unrecorded) > 0 && `Lo que has metido incluye ${fmtAmount(money.unrecorded, currency)} estimados: tus compras superan los depósitos registrados, que llegan al ${fmtDate(money.to)}.`,
+    money.recorded_mxn != null && `Lo registrado son ${fmtAmount(money.recorded_mxn, "MXN")} MXN al FIX de cada día.`,
+  ].filter(Boolean).join(" ");
 }
 
 /** Cuánto movió la última sesión a los títulos que tienes; si falta un cierre no da un total a medias. */
@@ -73,7 +88,7 @@ function DayFigure({ day, currency }) {
   );
 }
 
-/** Total con efectivo (en MXN si hay tipo de cambio) y, aparte, las cifras que lo componen. */
+/** Lo que se mira a diario en una franja, para que las posiciones queden a la vista; lo que lo compone va plegado. */
 function Summary({ data, currency, results }) {
   const t = data.totals_by_currency[currency];
   const perf = data.performance?.[currency];
@@ -83,6 +98,7 @@ function Summary({ data, currency, results }) {
   const realized = t.realized_pnl ?? results?.totals.realized;
   const [now] = useState(() => Date.now());
   const fxAge = inMxn ? (now - new Date(fx.observed_at).getTime()) / 3_600_000 : 0;
+  const note = investedNote(results?.money, currency);
   const missing = [
     data.unpriced_positions > 0 && "hay posiciones sin precio",
     data.report?.cash_conflict ? "los archivos difieren sobre el efectivo" : t.cash == null ? "no hay efectivo reportado" : !t.cash_complete && "el efectivo reportado está incompleto",
@@ -96,26 +112,22 @@ function Summary({ data, currency, results }) {
           <Live value={total} scope={`${data.report?.as_of ?? "libro"}-${inMxn ? "MXN" : currency}`}>{fmtAmount(total, inMxn ? "MXN" : currency)}</Live> <span className="unit">{inMxn ? "MXN" : currency}</span>
         </p>
         {inMxn && <p className="portfolio-total-alt">{fmtMoney(t.total_value, currency)}</p>}
-        <dl className="portfolio-result">
-          <DayFigure day={t.day} currency={currency} />
-          {results && <MoneyFigures results={results} currency={currency} />}
-          <Figure
-            label="Ganancia no realizada"
-            value={`${fmtGain(t.unrealized_pnl, currency)}${t.unrealized_pnl != null ? ` ${currency}` : ""}`}
-            sub={t.unrealized_pct != null ? `${fmtSigned(t.unrealized_pct, "%")} sobre el costo; solo lo que no has vendido` : null}
-            tone={signClass(t.unrealized_pnl)}
-          />
-        </dl>
+        {inMxn && fxAge > STALE_HOURS && <p className="small portfolio-fx-stale">El tipo de cambio tiene {fmtAge(fxAge)}.</p>}
         {t.total_value == null && <p className="muted small">No se suma un total: {missing.join(" y ") || "faltan datos"}.</p>}
-        {inMxn && (
-          <p className="muted small">
-            {fx.pair} {fx.rate} ({providerLabel(fx.provider)}, {fmtDateTime(fx.observed_at)}). Es una referencia, no el tipo de cambio de tu broker.
-            {fxAge > STALE_HOURS && <b className="portfolio-fx-stale"> Este tipo de cambio tiene {fmtAge(fxAge)}.</b>}
-          </p>
-        )}
       </div>
-      <div className="portfolio-breakdown">
-        <h3>Detalle en {currency}</h3>
+      <dl className="portfolio-result">
+        <DayFigure day={t.day} currency={currency} />
+        {results && <TotalGain results={results} currency={currency} />}
+        <Figure
+          label="Ganancia no realizada"
+          value={`${fmtGain(t.unrealized_pnl, currency)}${t.unrealized_pnl != null ? ` ${currency}` : ""}`}
+          sub={t.unrealized_pct != null ? `${fmtSigned(t.unrealized_pct, "%")} sobre el costo; solo lo que no has vendido` : null}
+          tone={signClass(t.unrealized_pnl)}
+        />
+        <Invested money={results?.money} currency={currency} />
+      </dl>
+      <details className="portfolio-breakdown">
+        <summary><h3>Detalle en {currency}</h3></summary>
         <dl>
           <Figure label="Posiciones" value={fmtAmount(t.market_value, currency)} />
           <Figure
@@ -141,7 +153,9 @@ function Summary({ data, currency, results }) {
             />
           )}
         </dl>
-      </div>
+        {note && <p className="muted small">{note}</p>}
+        {inMxn && <p className="muted small">{fx.pair} {fx.rate} ({providerLabel(fx.provider)}, {fmtDateTime(fx.observed_at)}). Es una referencia, no el tipo de cambio de tu broker.</p>}
+      </details>
     </section>
   );
 }
@@ -181,26 +195,25 @@ function CashFlows({ flows, currency }) {
 }
 
 /** Silueta del resumen y la tabla: al llegar los datos nada salta de lugar. */
-function Loading() {
+export function Loading() {
   return (
     <main className="wrap" aria-busy="true">
       <header className="top"><h1>Mi portafolio</h1></header>
       <p className="sr" role="status">Cargando…</p>
       <div className="skeleton" style={{ height: 44 }} />
-      <div className="skeleton" style={{ height: 232 }} />
-      <div className="skeleton" style={{ height: 120 }} />
-      <div className="skeleton" style={{ height: 320 }} />
+      <div className="skeleton" style={{ height: 176 }} />
+      <div className="skeleton" style={{ height: 480 }} />
     </main>
   );
 }
 
-/** Un solo aviso con el origen y la antigüedad de lo que se ve; se resalta si algo exige atención. */
+/** Origen y antigüedad de lo que se ve: una línea discreta, que pasa a aviso si algo exige atención. */
 function DataStatus({ data, requested }) {
   const { prices, report, unpriced_positions: unpriced } = data;
   const stale = prices.oldest_age_hours != null && prices.oldest_age_hours > STALE_HOURS;
   const attention = stale || unpriced > 0 || prices.uses_fallback || report?.cash_conflict;
   return (
-    <p className={`notice ${attention ? "warn" : ""}`} role="status">
+    <p className={attention ? "notice warn" : "muted small"} role="status">
       {report
         ? <><b>Posiciones del reporte de GBM del {fmtDateTime(report.as_of)}</b>{" "}
           {prices.updated > 0
@@ -298,12 +311,15 @@ function Allocation({ positions, currency }) {
 export default function Dashboard() {
   const router = useRouter();
   const [state, setState] = useState({ status: "loading" });
-  const [view, setView] = useState("posiciones");
+  const asked = useSearchParams().get("ver");
+  const view = VIEWS.some(([key]) => key === asked) ? asked : VIEWS[0][0];
+  const setView = (key) => window.history.replaceState(null, "", key === VIEWS[0][0] ? "/" : `/?ver=${key}`);
   const [currency, setCurrency] = useState("");
   const [source, setSource] = useState("report");
   const [notice, setNotice] = useState("");
   const [switching, setSwitching] = useState(false);
   const results = useStockResults(state.data);
+  const attention = useAttention(state.data);
 
   useEffect(() => {
     let alive = true;
@@ -405,17 +421,15 @@ export default function Dashboard() {
       </header>
 
       <nav className="portfolio-tabs" aria-label="Secciones del portafolio">
-        <button type="button" aria-pressed={view === "posiciones"} onClick={() => setView("posiciones")}>Posiciones</button>
-        <button type="button" aria-pressed={view === "gbm"} onClick={() => setView("gbm")}>Importar y exportar GBM</button>
+        {VIEWS.map(([key, label]) => <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}
         <Link href="/informe">Informe en PDF</Link>
       </nav>
 
       {notice && <p role="alert" className="notice warn">{notice}</p>}
       <BackupNotice />
-      {view === "posiciones" && t && <Attention version={data} />}
 
       {view === "gbm" ? <GbmImport onImported={reloadDashboard} /> : (
-        <MotionPanel className="portfolio-overview" aria-busy={switching}>
+        <MotionPanel key={view} className="portfolio-overview" aria-busy={switching}>
           {!t ? (
             <div className="card empty">
               <h2>Aún no hay posiciones</h2>
@@ -424,27 +438,39 @@ export default function Dashboard() {
             </div>
           ) : (
             <>
-              <DataStatus data={data} requested={source} />
               {currencies.length > 1 && <label className="portfolio-currency">Moneda del resumen
                 <select value={cur} onChange={(e) => setCurrency(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
               </label>}
-              <Summary data={data} currency={cur} results={results.data?.[cur]} />
-              <ValueHistory currency={cur} />
-              <YearByYear currency={cur} />
-              <StockResults currency={cur} results={results} />
-              <PriceRange currency={cur} version={data} />
-              <CashFlows flows={data.cash_flows?.[cur]} currency={cur} />
-              <DividendIncome currency={cur} />
-              <Omitted report={data.report} />
-              <ReportChanges report={data.report} />
-              <Allocation positions={positions} currency={cur} />
-              {positions.length > 0 && <PositionsTable positions={positions} currency={cur} origin={data.report?.as_of ?? "libro"} version={data} />}
-              <Watchlist version={data} />
+              {view === "posiciones" && <>
+                <Summary data={data} currency={cur} results={results.data?.[cur]} />
+                <div className="portfolio-status">
+                  <DataStatus data={data} requested={source} />
+                  {attention.items.length > 0 && <a className="small" href="#attention-title">{plural(attention.items.length, "aviso", "avisos")} por revisar</a>}
+                </div>
+                <Omitted report={data.report} />
+                {positions.length > 0 && <PositionsTable positions={positions} currency={cur} origin={data.report?.as_of ?? "libro"} version={data} />}
+                <ReportChanges report={data.report} />
+                <Attention attention={attention} />
+                <Allocation positions={positions} currency={cur} />
+                <PriceRange currency={cur} version={data} />
+                <Watchlist version={data} />
+              </>}
+              {view === "rendimiento" && <>
+                {results.data && !results.data[cur] && <p className="notice">Tu libro aún no tiene movimientos en {cur} para calcular tu ganancia.</p>}
+                <StockResults currency={cur} results={results} />
+                <ValueHistory currency={cur} />
+                <YearByYear currency={cur} />
+              </>}
+              {view === "dividendos" && <>
+                {!data.cash_flows?.[cur] && <p className="notice">Tu libro aún no tiene dividendos ni depósitos en {cur}.</p>}
+                <CashFlows flows={data.cash_flows?.[cur]} currency={cur} />
+                <DividendIncome currency={cur} />
+              </>}
             </>
           )}
         </MotionPanel>
       )}
-      <p className="muted small">{data.disclaimer}</p>
+      {view === "posiciones" && <p className="muted small">{data.disclaimer}</p>}
     </main>
   );
 }

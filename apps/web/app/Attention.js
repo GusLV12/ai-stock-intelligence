@@ -56,17 +56,23 @@ const NOTICES = {
   }),
 };
 
-/** Lo que merece una mirada hoy. `version` cambia cuando llegan precios nuevos. Sin avisos no ocupa espacio. */
-export default function Attention({ version }) {
+/** Avisos de hoy. `version` cambia cuando llegan precios nuevos; sin portafolio no se pide nada. */
+export function useAttention(version) {
   const [items, setItems] = useState([]);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (!version) return undefined;
     let alive = true;
     api("/api/v1/portfolio/attention")
       .then((d) => { if (alive) { setItems(d.items); setFailed(false); } })
       .catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
   }, [version]);
+  return { items, failed };
+}
+
+/** Lo que merece una mirada hoy. Sin avisos no ocupa espacio. */
+export default function Attention({ attention: { items, failed } }) {
   if (failed && !items.length) return <p className="notice" role="status">No se pudo comprobar si hay algo que revisar hoy.</p>;
   if (!items.length) return null;
   return (
