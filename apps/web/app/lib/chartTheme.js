@@ -35,6 +35,10 @@ export function chartPalette() {
 /** Cifras del eje con separador de miles, como en el resto de la app. */
 export const axisMoney = (v) => Number(v).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const compact = new Intl.NumberFormat("es-MX", { notation: "compact", maximumFractionDigits: 1 });
+/** Volumen en el eje: «120 M» en vez de «120000000.00». */
+export const volumeFormat = { type: "custom", minMove: 1, formatter: (v) => compact.format(v) };
+
 /** Opciones base compartidas por todos los gráficos. */
 export function chartOptions(p, height) {
   return {

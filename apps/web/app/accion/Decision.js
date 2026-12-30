@@ -6,8 +6,8 @@ import { api, fmtAmount, fmtDate, fmtDay, fmtMoney, fmtNumber, fmtSigned, plural
 import { ASSET_CLASSES } from "../inteligencia/shared";
 import { CONCLUSIONS } from "../lib/conclusions";
 
-const pct = (fraction) => `${fmtNumber(Number(fraction) * 100)} %`;
-const signed = (fraction) => fmtSigned(Number(fraction) * 100, " %");
+const pct = (fraction) => `${fmtNumber(Number(fraction) * 100)}\u00a0%`;
+const signed = (fraction) => fmtSigned(Number(fraction) * 100, "\u00a0%");
 const distance = (fraction, up, down) => `${pct(Math.abs(Number(fraction)))} ${Number(fraction) >= 0 ? up : down}`;
 
 function valueText(v, currency) {

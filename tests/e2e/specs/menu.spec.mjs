@@ -111,3 +111,15 @@ test("«Ir a…» cabe en el celular y funciona sin la lista de emisoras", async
   await dialog.getByRole("option", { name: /^Movimientos/ }).click();
   await expect(page).toHaveURL(/\/movimientos$/, { timeout: 30_000 });
 });
+
+test("ninguna pantalla usa letra de menos de 12 px", async ({ page }) => {
+  for (const path of ["/", "/movimientos", "/ventas", "/indice", "/meta", "/screener", "/quant", "/calculadoras"]) {
+    await page.goto(path);
+    await expect(page.locator("main h1").first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const small = await page.evaluate(() => [...document.querySelectorAll("main *")]
+      .filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12)
+      .map((e) => e.textContent.trim().slice(0, 40)));
+    expect(small, path).toEqual([]);
+  }
+});

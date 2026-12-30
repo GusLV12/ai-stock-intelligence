@@ -80,6 +80,8 @@ body {
 }
 
 ::selection { background: var(--accent-soft); color: var(--fg); }
+/* Nada por debajo de 12 px: el tamaño por defecto de <small> baja a 10.8 dentro de un texto pequeño */
+small { font-size: max(0.8333em, var(--fs-xs)); }
 input, textarea { caret-color: var(--accent-fg); }
 
 h1 { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; margin: 0; text-wrap: balance; }
@@ -388,14 +390,14 @@ tbody tr:hover th a, tbody th a:focus-visible { text-decoration-color: currentCo
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }
-.src { display: block; color: var(--muted); font-family: var(--font-sans); font-size: 0.6875rem; }
+.src { display: block; color: var(--muted); font-family: var(--font-sans); font-size: var(--fs-xs); }
 caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
 .badge.is-on { border-color: transparent; background: var(--accent); color: var(--on-accent); }
 .badge.is-off { border-style: dashed; background: transparent; color: var(--muted); }
 .badge.is-fail { border-color: transparent; background: var(--neg-soft); color: var(--neg); }
-.nowrap { white-space: nowrap; }
+.nowrap, .data-table .figure { white-space: nowrap; }
 
 /* -------------------------------------------------- Asignación del portafolio */
 .alloc { display: flex; flex-direction: column; gap: 12px; }
@@ -712,6 +714,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
   .compare-key { display: block; margin: 0 0 4px; }
   :is(.compare, .watchlist) .data-table table tr > :last-child { padding-inline: 0; }
 }
+@media (max-width: 340px) { .watchlist .data-table table :is(th, td):not(:last-child) { padding-inline: 4px; } }
 .compare-missing { margin: 0; list-style: none; }
 .compare-missing li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .quant-dot { display: inline-block; width: 16px; height: 3px; border-radius: 3px; }

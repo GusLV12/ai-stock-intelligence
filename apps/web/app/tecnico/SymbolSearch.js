@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { api } from "../lib/api";
+import { api, fmtDay } from "../lib/api";
 import Icon from "../lib/Icon";
 
 export default function SymbolSearch({ symbols, onSelect, onLoaded }) {
@@ -73,7 +73,7 @@ export default function SymbolSearch({ symbols, onSelect, onLoaded }) {
       const result = await api("/api/v1/technical/market-history", { method: "POST", body: { token: chosen.token, ...selection } });
       if (result.requires_selection) { setMatches(result.candidates); return; }
       await onLoaded(result.instrument_id);
-      setMessage(`Historial cargado · ${result.provider} · última vela ${result.last_bar}.`);
+      setMessage(`Historial cargado · ${result.provider} · última vela del ${fmtDay(result.last_bar)}.`);
       setLoaded(result); setChosen(null); setMatches(null);
     } catch (err) { setMessage(err.message); }
     finally { setBusy(false); }

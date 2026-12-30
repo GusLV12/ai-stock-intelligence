@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AreaSeries, BarSeries, CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, LineSeries } from "lightweight-charts";
 import { api, ApiError, fmtAge, fmtAmount, fmtDateTime, fmtDay, fmtExact, fmtPrice, fmtQty, fmtQuote, numText as num, plural, providerLabel } from "../lib/api";
-import { chartOptions, chartPalette } from "../lib/chartTheme";
+import { chartOptions, chartPalette, volumeFormat } from "../lib/chartTheme";
 import { useResolvedTheme } from "../lib/theme";
 import { MotionPanel } from "../lib/Motion";
 import { BrushStroke, buildLayers, describeMeasure, describeProjection, drawingSegments, fibLevels, patternShape, PATTERNS, pointsFor, projectionPath, snapper, thinStroke, DEFAULT_LAYERS, describeEvents, DRAWING_NAMES, LAYERS } from "./chartLayers";
@@ -195,7 +195,7 @@ function PriceChart({ data, overlays, panes, height = 420, drawings = [], select
     chart.subscribeCrosshairMove((param) => setHover({ candles, bar: param.time != null ? byTime.get(param.time) ?? null : null }));
     let pane = 1;
     if (panes.volume && candles.some((c) => c.volume != null)) {
-      chart.addSeries(HistogramSeries, { color: p.c, priceLineVisible: false, lastValueVisible: false }, pane)
+      chart.addSeries(HistogramSeries, { color: p.c, priceLineVisible: false, lastValueVisible: false, priceFormat: volumeFormat }, pane)
         .setData(candles.filter((c) => c.volume != null).map((c) => ({ time: c.time, value: c.volume, color: `${c.close >= c.open ? p.up : p.down}73` })));
       pane += 1;
     }
@@ -953,7 +953,7 @@ function RefreshStatus({ run }) {
   return (
     <div className={`notice refresh-status ${warn ? "warn" : ""}`}>
       <span role="status">{text}</span>
-      {run.results?.length > 0 && <details><summary>Ver resultado por emisora</summary><ul>{run.results.map((r, i) => <li key={`${r.ticker}-${i}`}>{r.ticker}: {RESULT_STATUS[r.status] ?? `error: ${r.message}`}{r.last_bar && ` · ${providerLabel(r.provider)} · última vela ${r.last_bar}`}</li>)}</ul></details>}
+      {run.results?.length > 0 && <details><summary>Ver resultado por emisora</summary><ul>{run.results.map((r, i) => <li key={`${r.ticker}-${i}`}>{r.ticker}: {RESULT_STATUS[r.status] ?? `error: ${r.message}`}{r.last_bar && ` · ${providerLabel(r.provider)} · última vela del ${fmtDay(r.last_bar)}`}</li>)}</ul></details>}
     </div>
   );
 }

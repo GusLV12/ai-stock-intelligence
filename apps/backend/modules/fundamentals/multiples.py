@@ -185,7 +185,7 @@ def for_instrument(instrument, ticker: str) -> dict:
         )
     elif fy.currency != currency:
         notes.append(
-            f"Sus estados están en {fy.currency}: precio convertido a {fx[0]:.4f} por {currency}, del {fx[1].isoformat()}."
+            f"Sus estados están en {fy.currency}: precio convertido a {fx[0]:.4f} por {currency}, del {fx[1]:%d/%m/%Y}."
         )
     return {
         **out,

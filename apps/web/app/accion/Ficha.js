@@ -11,7 +11,7 @@ import Icon from "../lib/Icon";
 import Decision from "./Decision";
 import PriceAlerts from "./PriceAlerts";
 import Loading from "../lib/Loading";
-import Value from "../lib/Value";
+import Value, { KeepSigns } from "../lib/Value";
 import { feeText, RangeBar, recoverText } from "../PriceRange";
 
 const OPERATIONS = { BUY: "Compra", SELL: "Venta" };
@@ -231,7 +231,8 @@ export default function Ficha({ ticker }) {
         <div><dt>En ventas</dt><dd>{fmtGain(d.result.realized, d.result.currency)}</dd></div>
         {d.result.held && <div><dt>Sin vender</dt><dd>{fmtGain(d.result.unrealized, d.result.currency)}</dd></div>}
         <div><dt>Dividendos netos</dt><dd>{fmtGain(d.result.dividends, d.result.currency)}</dd></div>
-        {d.result.versus != null && <div><dt>Frente al S&P 500</dt><dd className={signClass(d.result.versus)}>{fmtGain(d.result.versus, d.result.currency)} (al {fmtDay(d.result.fund_at)}: tú {fmtGain(d.result.compared, d.result.currency)}; {d.result.fund} {fmtGain(d.result.index, d.result.currency)})</dd></div>}
+        {d.result.versus != null && <div><dt>Frente al S&P 500</dt><dd className={signClass(d.result.versus)}><Value>{fmtGain(d.result.versus, d.result.currency)}</Value>
+          <small className="src"><KeepSigns>{`al ${fmtDay(d.result.fund_at)}: tú ${fmtGain(d.result.compared, d.result.currency)}; ${d.result.fund} ${fmtGain(d.result.index, d.result.currency)}`}</KeepSigns></small></dd></div>}
         <div><dt>Todo lo que compraste</dt><dd>{fmtAmount(d.result.bought, d.result.currency)}</dd></div>
       </dl>
       <p className="muted small">Según tu libro contable, con comisiones; el porcentaje es sobre todo lo que compraste. No es tu ganancia fiscal.{d.result.total == null && " Sin precio guardado no hay total."}{d.result.estimated && " Incluye compras o ventas estimadas."}</p>

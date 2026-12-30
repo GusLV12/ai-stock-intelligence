@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, apiUpload, fmtAmount, plural } from "../lib/api";
+import { KeepSigns } from "../lib/Value";
 
 const PATH = "/api/v1/imports/statement-cash";
 const monthFmt = new Intl.DateTimeFormat("es-MX", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -22,9 +23,9 @@ function Detail({ row, currency }) {
   const wait = row.pending;
   return <>
     {row.reason && <small className="src">{row.reason}</small>}
-    {row.parts.map((p) => <small key={p.name} className="src">{p.name}: el estado dice {fmtAmount(p.statement, currency)} y tu libro {fmtAmount(p.book, currency)}.</small>)}
-    {wait?.explains && wait.awaits && <small className="src">Este estado ya está cargado. Tu libro tiene de {wait.tickers.join(" y ")} una cifra estimada que junta compras de este mes con otras posteriores. Las {wait.count} operaciones de este mes ({fmtAmount(wait.amount, currency)}, justo la diferencia) entrarán cuando subas el estado de {month(wait.awaits)}.</small>}
-    {wait && !(wait.explains && wait.awaits) && <small className="src">{plural(wait.count, "operación de tus PDF sigue", "operaciones de tus PDF siguen")} sin cargar ({wait.tickers.join(", ")}): {fmtAmount(wait.amount, currency)}{wait.explains ? ". Explican la diferencia." : "."}</small>}
+    {row.parts.map((p) => <small key={p.name} className="src">{p.name}: el estado dice <KeepSigns>{fmtAmount(p.statement, currency)}</KeepSigns> y tu libro <KeepSigns>{fmtAmount(p.book, currency)}</KeepSigns>.</small>)}
+    {wait?.explains && wait.awaits && <small className="src">Este estado ya está cargado. Tu libro tiene de {wait.tickers.join(" y ")} una cifra estimada que junta compras de este mes con otras posteriores. Las {wait.count} operaciones de este mes (<KeepSigns>{fmtAmount(wait.amount, currency)}</KeepSigns>, justo la diferencia) entrarán cuando subas el estado de {month(wait.awaits)}.</small>}
+    {wait && !(wait.explains && wait.awaits) && <small className="src">{plural(wait.count, "operación de tus PDF sigue", "operaciones de tus PDF siguen")} sin cargar ({wait.tickers.join(", ")}): <KeepSigns>{fmtAmount(wait.amount, currency)}</KeepSigns>{wait.explains ? ". Explican la diferencia." : "."}</small>}
     {row.estimated > 0 && <small className="src">Incluye {plural(row.estimated, "movimiento estimado", "movimientos estimados")}.</small>}
   </>;
 }
@@ -120,8 +121,8 @@ export default function EfectivoEstados() {
                 <td className="num col-wide">{fmtAmount(row.statement, data.currency)}</td>
                 <td className="num col-wide">{fmtAmount(row.book, data.currency)}</td>
                 <td className="num">{row.difference == null ? "—" : signed(row.difference, data.currency)}
-                  <small className="src col-narrow">Estado {fmtAmount(row.statement, data.currency)}</small>
-                  <small className="src col-narrow">Libro {fmtAmount(row.book, data.currency)}</small></td>
+                  <small className="src col-narrow">Estado <span className="nowrap">{fmtAmount(row.statement, data.currency)}</span></small>
+                  <small className="src col-narrow">Libro <span className="nowrap">{fmtAmount(row.book, data.currency)}</span></small></td>
                 <td><span className={tone}>{label}</span><Detail row={row} currency={data.currency} /></td>
               </tr>;
             })}</tbody>

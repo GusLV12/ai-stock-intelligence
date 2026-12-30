@@ -386,7 +386,7 @@ function Risk() {
             {loss && <Stat label="Un día malo (VaR 95%)" value={usd(loss.var_95_usd)} sub={`${pct(loss.var_95)}: 1 de cada 20 días perdió eso o más`} />}
             {loss && <Stat label="Promedio de los peores días" value={usd(loss.expected_shortfall_95_usd)} sub={`${pct(loss.expected_shortfall_95)}: media del peor 5% (${plural(loss.tail_days, "día", "días")})`} />}
             {loss && <Stat label="Peor día" value={pct(loss.worst_day.return)} sub={fmtDay(loss.worst_day.date)} />}
-            <Stat label="Correlación promedio" value={d.average_pairwise_correlation == null ? "—" : Number(d.average_pairwise_correlation).toFixed(2)} sub={`ventana ${d.window.from} → ${d.window.to}`} />
+            <Stat label="Correlación promedio" value={d.average_pairwise_correlation == null ? "—" : Number(d.average_pairwise_correlation).toFixed(2)} sub={`del ${fmtDay(d.window.from)} al ${fmtDay(d.window.to)}`} />
           </div>
           {fall?.limit_pct != null && <p role="status" className={fall.over_limit ? "error" : "muted"}>{fall.over_limit ? `Tu cartera de hoy habría caído ${pct(-fall.value)} en esta ventana, más que el ${pctRaw(fall.limit_pct)} que pusiste como tolerable en tu política.` : `La mayor caída de esta ventana no supera el ${pctRaw(fall.limit_pct)} que pusiste como tolerable en tu política.`}</p>}
           <div className="tablewrap">
