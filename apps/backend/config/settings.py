@@ -104,6 +104,9 @@ else:
         }
     }
 
+# `dumpdata --format exacto`: para pasar la base de SQLite a PostgreSQL sin recortar las horas.
+SERIALIZATION_MODULES = {"exacto": "modules.core.exact_jsonl"}
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
