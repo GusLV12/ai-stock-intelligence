@@ -1,7 +1,7 @@
 # PostgreSQL en Azure: subir la base desde la PC y conectar el backend
 
 Estado al 2026-12-29: en Azure solo hay una **base de ensayo con datos ficticios**. La base real sigue en la PC (`db.sqlite3`) y no se
-ha subido. `iniciar.ps1` usa la base local, como siempre; `iniciar-azure.ps1` usa la de Azure.
+ha subido. Para subirla: «Subir la base real». `iniciar.ps1` usa la base local, como siempre; `iniciar-azure.ps1` usa la de Azure.
 
 ## Qué se creó
 
@@ -15,15 +15,39 @@ ha subido. `iniciar.ps1` usa la base local, como siempre; `iniciar-azure.ps1` us
 
 Lo gratuito (750 horas y 32 GB al mes) termina el **2027-09-06**. Hay que usar solo la suscripción de estudiante y no pulsar «Upgrade».
 
-## Cómo se subió desde la PC
+## Subir la base real
+
+Con la app cerrada, desde la raíz del proyecto:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\subir-azure.ps1 -BorrarEnsayo
+```
+
+Pide la contraseña de PostgreSQL, crea la base `asi_real`, copia los datos en bloque (COPY) y compara las dos bases celda por celda. Todo
+va en una transacción: si se corta o algo no coincide, no se guarda ningún dato y se puede repetir. La base de la PC solo se lee y, si
+`asi_real` ya tiene datos, no se toca. Las sesiones no se pasan: hay que volver a entrar.
+
+`-BorrarEnsayo` borra después `asi_ensayo`, `asi_interfaz` y `asi_video`, solo si la comparación salió bien y se escribe BORRAR.
+
+* La base queda guardada fuera de la PC, en Canadá, con el usuario de la app y el hash de su contraseña.
+* **No se sincronizan**: es una copia de ese momento. Lo que se registre en una no aparece en la otra.
+* Los respaldos (`respaldar.ps1`) y las alertas (`avisos.ps1`) siguen usando la base de la PC.
+
+**Ensayado el 2026-12-30** contra un PostgreSQL 16 local con contraseña y certificado, y una copia de la base real: 62 tablas y 163,491 filas
+idénticas. De 85 rutas de la app, 82 responden igual con las dos bases; las otras 3 cambian el orden de una lista, los ceros finales
+de un número y la hora dentro de un Excel. En Azure tardará más, sobre todo al crear las tablas.
+
+## Cómo se subió la base de ensayo
 
 El camino fue SQLite → PostgreSQL temporal en la PC → archivo `.dump` → Azure. Así los errores aparecen en la PC y no en el servidor.
 
 1. Exportar sin recortar las horas (Django las recorta a milisegundos con el formato normal):
 
 ```powershell
-python manage.py dumpdata --format exacto --natural-foreign --exclude contenttypes --exclude auth.permission --exclude sessions -o datos.exacto
+python -X utf8 manage.py dumpdata --format exacto --natural-foreign --exclude contenttypes --exclude auth.permission --exclude sessions -o datos.exacto
 ```
+
+`-X utf8` hace falta en Windows: sin eso los acentos se guardan en otra codificación y la carga falla.
 
 2. En un PostgreSQL 16 local y vacío, con `DB_HOST`, `DB_NAME`, `DB_USER` y `DB_PASSWORD` apuntando a él:
 
@@ -45,7 +69,7 @@ pg_restore --no-owner --no-acl --exit-on-error -d asi_ensayo asi.dump
 La misma carga se repitió de otras dos formas para aprender: con pgAdmin (base `asi_interfaz`) y con Cloud Shell (base `asi_video`).
 
 **Comprobado:** las 66 tablas y 426 filas del archivo llegaron en las dos repeticiones; en `asi_ensayo`, el contenido de las 62 tablas de la
-app es idéntico al de SQLite. Son datos ficticios: falta repetir la comparación con el volumen real.
+app es idéntico al de SQLite. Con el volumen real, `loaddata` tarda demasiado: por eso existe `subir-azure.ps1`.
 
 ## Conectar el backend
 
@@ -83,13 +107,11 @@ Desde la PC, cada consulta tarda 93 ms y abrir una conexión, 858 ms; Django abr
 La estimación usa 97 ms por consulta, la conexión y unos 2.4 MB/s de descarga. El conteo real se hizo en la PC, sobre una copia temporal.
 
 **Conclusión:** con la app en la PC y la base en Canadá, varias pantallas quedan demasiado lentas para el uso diario. Antes de mover la base
-real hay que reducir las consultas repetidas (traer juntas las que hoy se piden por emisora) o tener la app y la base en la misma región.
+real al uso diario hay que reducir las consultas repetidas (traer juntas las que hoy se piden por emisora) o tener la app y la base en la misma región.
 
-## Antes de subir la base real
+## Antes de usarla a diario
 
-* Autorización expresa: quedaría guardada fuera de la PC, en Canadá.
-* Respaldo reciente y verificado, y app detenida mientras se exporta.
-* Repetir la comparación tabla por tabla y probar la restauración de un respaldo.
+* Respaldo reciente y verificado.
 * Decidir los respaldos periódicos (`backup_db`): `copy_db` solo copia SQLite.
 
 ## Apagar o borrar
