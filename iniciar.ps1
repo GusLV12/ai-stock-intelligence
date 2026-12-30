@@ -61,7 +61,7 @@ function Esperar-Servicio($url, $proceso, $nombre) {
     for ($intento = 0; $intento -lt 60; $intento++) {
         if ($proceso.HasExited) { throw "$nombre termino antes de estar disponible. Revisa los registros en $registros" }
         try {
-            $respuesta = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 2
+            $respuesta = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10
             if ($respuesta.StatusCode -eq 200) { return }
         } catch { }
         Start-Sleep -Seconds 1
