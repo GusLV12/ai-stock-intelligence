@@ -8,12 +8,18 @@ param(
     [switch]$Probar,
     [switch]$Programar,
     [switch]$Quitar,
+    [switch]$Automatico,   # lo usa la tarea: anota el fallo en $registro
     [string]$Mensaje,   # muestra este texto; lo usa respaldar.ps1
     [ValidateRange(5, 1440)][int]$Minutos = 30
 )
 
 $ErrorActionPreference = 'Stop'
 $tarea = 'AI Stock Intelligence - avisos'
+$registro = Join-Path ([System.IO.Path]::GetTempPath()) 'ai-stock-avisos-error.txt'   # solo el ultimo fallo
+trap {
+    if ($Automatico) { "$(Get-Date -Format 'yyyy-MM-dd HH:mm') $_" | Out-File $registro -Encoding utf8 }
+    break
+}
 
 if ($Quitar) {
     Unregister-ScheduledTask -TaskName $tarea -Confirm:$false
@@ -23,8 +29,11 @@ if ($Quitar) {
 if ($Programar) {
     # Windows PowerShell: su ruta no cambia con las actualizaciones (la de PowerShell 7 lleva la version)
     $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $accion = New-ScheduledTaskAction -Execute $shell -WorkingDirectory $PSScriptRoot `
-        -Argument "-NoProfile -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File `"$PSCommandPath`""
+    # conhost --headless: sin el, Windows abre una ventana de consola cada vez, aunque se pida oculta.
+    # No devuelve el codigo de salida: en el Programador la tarea siempre sale como correcta; los fallos van a $registro.
+    $consola = Join-Path $env:SystemRoot 'System32\conhost.exe'
+    $accion = New-ScheduledTaskAction -Execute $consola -WorkingDirectory $PSScriptRoot `
+        -Argument "--headless `"$shell`" -NoProfile -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File `"$PSCommandPath`" -Automatico"
     $cada = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes $Minutos)
     $ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     Register-ScheduledTask -TaskName $tarea -Action $accion -Trigger $cada -Settings $ajustes -Force | Out-Null

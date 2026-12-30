@@ -27,8 +27,11 @@ if ($Programar) {
     }
     # Windows PowerShell: su ruta no cambia con las actualizaciones (la de PowerShell 7 lleva la version)
     $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $accion = New-ScheduledTaskAction -Execute $shell -WorkingDirectory $PSScriptRoot `
-        -Argument "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File `"$PSCommandPath`" -Automatico -Destino `"$Destino`""
+    # conhost --headless: sin el, Windows abre una ventana de consola cada vez, aunque se pida oculta.
+    # No devuelve el codigo de salida: en el Programador la tarea siempre sale como correcta; si falla, avisa la notificacion.
+    $consola = Join-Path $env:SystemRoot 'System32\conhost.exe'
+    $accion = New-ScheduledTaskAction -Execute $consola -WorkingDirectory $PSScriptRoot `
+        -Argument "--headless `"$shell`" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File `"$PSCommandPath`" -Automatico -Destino `"$Destino`""
     $cada = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At '12:00'
     $ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     Register-ScheduledTask -TaskName $tarea -Action $accion -Trigger $cada -Settings $ajustes -Force | Out-Null
@@ -37,7 +40,7 @@ if ($Programar) {
 }
 trap {
     if ($Automatico) { & (Join-Path $PSScriptRoot 'avisos.ps1') -Mensaje "El respaldo automatico fallo: $_" }
-    break   # el error sigue su curso: la tarea queda marcada como fallida
+    break   # el error sigue su curso
 }
 
 $backend = Join-Path $PSScriptRoot 'apps\backend'
