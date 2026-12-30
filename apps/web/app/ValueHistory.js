@@ -38,7 +38,7 @@ function Chart({ documented, reports }) {
     };
     add(documented.points ?? [], "value", { color: p.a, title: "Valor" });
     add(documented.points ?? [], "invested", { color: p.c, lineWidth: 1, title: "Aportado" });
-    add(documented.benchmark?.points ?? [], "value", { color: p.text, lineWidth: 1, lineStyle: 2, title: documented.benchmark?.ticker });
+    add(documented.benchmark?.points ?? [], "value", { color: p.muted, lineWidth: 2, lineStyle: 2, title: documented.benchmark?.ticker });
     const byDate = new Map(calendar(documented, reports).map((date) => [date, { time: date }]));
     for (const r of reports) byDate.set(r.date, { time: r.date, value: Number(r.value) });
     if (reports.length) {

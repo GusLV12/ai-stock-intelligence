@@ -43,9 +43,9 @@ test("la barra del teléfono sigue el tema elegido, también al recargar", async
   await page.getByRole("button", { name: "Tema: automático" }).click();
   await page.getByRole("button", { name: "Tema: claro" }).click();
   await expect(page.getByRole("button", { name: "Tema: oscuro" })).toBeVisible();
-  await expect.poll(bar).toBe("#0b0c12");
+  await expect.poll(bar).toBe("#0b0b0b");
   await page.reload();
-  await expect.poll(bar).toBe("#0b0c12");
+  await expect.poll(bar).toBe("#0b0b0b");
   await page.getByRole("button", { name: "Tema: oscuro" }).click();
   await expect(page.locator("#theme-bar")).toHaveCount(0);
 });

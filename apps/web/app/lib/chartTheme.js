@@ -5,12 +5,13 @@ import { isDark } from "./theme";
  * si cambias allí --card, --fg, --line, --pos, --neg o --series-*, actualízalos aquí.
  */
 const DARK = {
-  bg: "#13151e",
-  text: "#eceef4",
-  grid: "#252937",
-  up: "#35d6a1",
-  down: "#ff6b7d",
-  a: "#a79cff",
+  bg: "#131313",
+  text: "#f2f2f2",
+  muted: "#969696", // referencia que acompaña a la serie principal
+  grid: "#2b2b2b",
+  up: "#4ad496",
+  down: "#f96f74",
+  a: "#f2f2f2",
   b: "#f0c36a",
   c: "#5fd0e8",
   compare: ["#7c6cff", "#e8761e", "#22a6c9", "#c93a8f"],
@@ -18,11 +19,12 @@ const DARK = {
 
 const LIGHT = {
   bg: "#ffffff",
-  text: "#14151f",
-  grid: "#e0e2ec",
-  up: "#0b7a52",
-  down: "#c0283f",
-  a: "#4c3dd0",
+  text: "#141414",
+  muted: "#757575",
+  grid: "#dedede",
+  up: "#067649",
+  down: "#b82131",
+  a: "#181818",
   b: "#8a5a00",
   c: "#0a7ea4",
   compare: ["#4c3dd0", "#c2540a", "#0a7ea4", "#b0186f"],
@@ -43,7 +45,7 @@ export const volumeFormat = { type: "custom", minMove: 1, formatter: (v) => comp
 export function chartOptions(p, height) {
   return {
     height,
-    layout: { background: { color: p.bg }, textColor: p.text, fontFamily: "'Segoe UI Variable Text', system-ui, -apple-system, 'Segoe UI', sans-serif" },
+    layout: { background: { color: p.bg }, textColor: p.text, fontFamily: getComputedStyle(document.body).fontFamily },
     grid: { vertLines: { color: p.grid }, horzLines: { color: p.grid } },
     rightPriceScale: { borderColor: p.grid },
     timeScale: { borderColor: p.grid },
