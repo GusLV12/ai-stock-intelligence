@@ -592,6 +592,7 @@ caption.sr, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden;
 .sales-breakdown div:last-child { border-bottom: 0; }
 .sales-breakdown dd { margin: 0; text-align: right; font-weight: 650; }
 .sales-breakdown dd small { font-weight: 400; white-space: nowrap; }
+.sales-breakdown dd small.src { white-space: normal; }
 /* En una tarjeta ancha, etiqueta y cifra van juntas en columnas; en el cajón y en el teléfono siguen en renglones. */
 @media (min-width: 701px) {
   .card > .sales-breakdown { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 24px; }
