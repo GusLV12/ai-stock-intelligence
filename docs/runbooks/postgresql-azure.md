@@ -56,8 +56,9 @@ app es idéntico al de SQLite. Son datos ficticios: falta repetir la comparació
 powershell -ExecutionPolicy Bypass -File .\iniciar-azure.ps1
 ```
 
-La primera vez agrega `-MismaClave demo`: en la base de ensayo podrás entrar a la app como `demo` con la misma contraseña del servidor.
-Con una base real no se permite; ahí usa `-CambiarClave <usuario>`, que pide una contraseña distinta para la app.
+La primera vez agrega `-UsuarioLocal <usuario>`: en la base de ensayo, el usuario `demo` toma el nombre y la contraseña de tu usuario
+local. Copia solo el nombre y el hash de la contraseña; verás los datos ficticios, no tu portafolio. Con `-NoArrancar` lo aplica sin
+reiniciar la app. `-CambiarClave <usuario>` pide una contraseña nueva.
 
 3. Para volver a la base local, detén los servicios con el comando que muestra al final y usa `iniciar.ps1`.
 
