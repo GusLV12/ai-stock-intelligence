@@ -26,6 +26,10 @@ class TransferError(Exception):
     pass
 
 
+class NotEmpty(TransferError):
+    pass
+
+
 def _utc(v):
     v = datetime.fromisoformat(v) if isinstance(v, str) else v
     return v.replace(tzinfo=UTC) if v.tzinfo is None else v.astimezone(UTC)
@@ -100,7 +104,7 @@ def load(path) -> int:
         for table, _, names, _ in tables:
             cur.execute(f"SELECT EXISTS (SELECT 1 FROM {q(table)})")  # nosec B608
             if cur.fetchone()[0]:
-                raise TransferError("La base de destino ya tiene datos. No se tocó.")
+                raise NotEmpty("La base de destino ya tiene datos.")
             if LINKED & set(names) and source.execute(f"SELECT 1 FROM {q(table)} LIMIT 1").fetchone():  # nosec B608
                 raise TransferError(
                     f"{table} tiene permisos o bitácora del administrador: eso no se sabe pasar."
@@ -126,8 +130,14 @@ def compare(path) -> tuple[int, int]:
             cur.execute(query)
             there = Counter(_clean(cur.fetchall(), rules))
             total += there.total()
-            if there != Counter(_clean(source.execute(query), rules)):
-                wrong.append(table)
+            here = Counter(_clean(source.execute(query), rules))
+            if there != here:
+                wrong.append(
+                    f"{table} (de {here.total()} filas de SQLite faltan {(here - there).total()};"
+                    f" sobran {(there - here).total()})"
+                )
     if wrong:
-        raise TransferError(f"No coinciden: {', '.join(wrong)}.")
+        raise TransferError(
+            f"No coinciden: {', '.join(wrong)}. Una fila modificada cuenta como faltante y sobrante."
+        )
     return len(tables), total

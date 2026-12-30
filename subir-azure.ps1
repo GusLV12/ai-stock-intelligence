@@ -1,5 +1,5 @@
 # Sube la base real de esta PC a PostgreSQL en Azure, como base nueva, y la compara celda por celda con la local.
-# La base local solo se lee. Pide la contrasena de PostgreSQL y no la guarda.
+# Si ya estaba subida, no la modifica: solo la compara. La base local solo se lee. Pide la contrasena de PostgreSQL y no la guarda.
 #   .\subir-azure.ps1                 sube la base a "asi_real"
 #   .\subir-azure.ps1 -BorrarEnsayo   ademas borra las bases de ensayo, solo si la comparacion salio bien
 param(
@@ -66,7 +66,8 @@ try {
     Correr 'crear las tablas' $python @('manage.py', 'migrate', '--verbosity', '0')
 
     Write-Host '4/4 Subiendo los datos y comparando...'
-    Correr 'subir la base. Si se corto, puedes repetirlo' $python @('manage.py', 'sqlite_to_postgres', $copia)
+    Correr 'subir o comparar la base. No se guardo nada; puedes repetirlo' $python @('manage.py', 'sqlite_to_postgres', $copia)
+    Correr 'medir la conexion' $python @('manage.py', 'check_db')
     Write-Host "Listo: tu base real esta en Azure como $Base. La de esta PC no cambio."
 
     if ($BorrarEnsayo) {

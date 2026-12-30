@@ -1,9 +1,11 @@
-"""Pasa un archivo SQLite a la base PostgreSQL configurada, que debe estar migrada y vacía, y compara las dos."""
+"""Pasa un archivo SQLite a la base PostgreSQL configurada, que debe estar migrada, y compara las dos.
+
+Si el destino ya tiene datos no escribe nada: solo compara."""
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from modules.core.sqlite_to_postgres import TransferError, compare, load
+from modules.core.sqlite_to_postgres import NotEmpty, TransferError, compare, load
 
 
 class Command(BaseCommand):
@@ -17,7 +19,10 @@ class Command(BaseCommand):
         try:
             with transaction.atomic():  # si no coinciden, no se guarda nada
                 if not solo_comparar:
-                    load(sqlite)
+                    try:
+                        load(sqlite)
+                    except NotEmpty as exc:
+                        self.stdout.write(f"{exc} No se escribe nada: solo se compara.")
                 tables, rows = compare(sqlite)
         except TransferError as exc:
             raise CommandError(str(exc)) from exc

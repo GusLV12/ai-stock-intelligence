@@ -24,8 +24,8 @@ powershell -ExecutionPolicy Bypass -File .\subir-azure.ps1 -BorrarEnsayo
 ```
 
 Pide la contraseña de PostgreSQL, crea la base `asi_real`, copia los datos en bloque (COPY) y compara las dos bases celda por celda. Todo
-va en una transacción: si se corta o algo no coincide, no se guarda ningún dato y se puede repetir. La base de la PC solo se lee y, si
-`asi_real` ya tiene datos, no se toca. Las sesiones no se pasan: hay que volver a entrar.
+va en una transacción: si se corta o algo no coincide, no se guarda ningún dato y se puede repetir. La base de la PC solo se lee. Si
+`asi_real` ya tiene datos, no se modifica: solo se compara, y dice qué tablas y cuántas filas cambian. Sirve para auditarla después. Las sesiones no se pasan: hay que volver a entrar.
 
 `-BorrarEnsayo` borra después `asi_ensayo`, `asi_interfaz` y `asi_video`, solo si la comparación salió bien y se escribe BORRAR.
 
