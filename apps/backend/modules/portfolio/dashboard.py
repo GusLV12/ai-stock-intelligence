@@ -515,5 +515,7 @@ class DashboardView(APIView):
         if request.query_params.get("source") == "report":
             data = report_dashboard(request.user)
             if data is not None:
-                return Response(data)
+                # Dividendos y depósitos salen del libro también en esta vista: no dependen de la fotografía.
+                accounts = InvestmentAccount.objects.filter(owner=request.user)
+                return Response({**data, "cash_flows": cash_flows(accounts)})
         return Response(build_dashboard(request.user))

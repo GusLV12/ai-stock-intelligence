@@ -138,3 +138,27 @@ def test_el_libro_resume_dividendos_y_depositos_sin_contar_lo_revertido():
         "9.00",
     )
     assert flows["by_issuer"] == [{"ticker": "AAA", "net": "9.00"}] and flows["to"].day == 3
+
+
+@pytest.mark.django_db
+def test_la_vista_del_reporte_incluye_los_depositos_y_dividendos_del_libro():
+    from modules.portfolio.models import CashEvent
+
+    user = get_user_model().objects.create_user("flujos", password="x")
+    account = InvestmentAccount.objects.create(owner=user, name="GBM", broker="GBM_USA")
+    other = InvestmentAccount.objects.create(
+        owner=get_user_model().objects.create_user("ajena", password="x"), name="Otra", broker="GBM_USA"
+    )
+    for holder, amount in ((account, "100"), (other, "999")):
+        CashEvent.objects.create(
+            account=holder, kind="DEPOSIT", amount=D(amount), currency="USD", status="CONFIRMED",
+            occurred_at=datetime(2026, 6, 1, tzinfo=UTC),
+        )  # fmt: skip
+    snapshot = PositionSnapshot.objects.create(
+        account=account, as_of=datetime(2026, 6, 9, tzinfo=UTC), file_sha256="c" * 64
+    )
+    SnapshotLine.objects.create(snapshot=snapshot, ticker="AAA", quantity=D(1), market_price=D(10), raw=[])
+    client = APIClient()
+    client.force_login(user)
+    data = client.get("/api/v1/portfolio/dashboard?source=report").json()
+    assert data["report"] and data["cash_flows"]["USD"]["deposits"] == "100.00"
