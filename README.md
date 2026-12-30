@@ -174,6 +174,8 @@ cp .env.example .env       # define DB_PASSWORD y DB_HOST=localhost
 docker compose -f infra/compose.yaml --env-file .env up -d
 ```
 
+Para usar una base PostgreSQL en Azure en lugar de la local: `docs/runbooks/postgresql-azure.md` e `iniciar-azure.ps1`.
+
 ---
 
 ## 3. Pruebas y calidad

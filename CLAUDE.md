@@ -97,4 +97,4 @@ Resultados reales del Quant Lab (80 emisoras, 5 años): sin señal, `NO_PROMOVID
 
 ## Documentación
 
-`docs/runbooks/` (asistente-local, quant-lab, paper-trading, despliegue-remoto), `docs/adr/`, `docs/financial-methodology/` (incluye `liquidez.md`, `composicion-fondos.md` y `estados-financieros.md`), `apps/mcp_server/README.md`, `workers/qlib/README.md`.
+`docs/runbooks/` (asistente-local, quant-lab, paper-trading, despliegue-remoto, postgresql-azure), `docs/adr/`, `docs/financial-methodology/` (incluye `liquidez.md`, `composicion-fondos.md` y `estados-financieros.md`), `apps/mcp_server/README.md`, `workers/qlib/README.md`.
