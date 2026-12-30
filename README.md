@@ -93,7 +93,7 @@ python manage.py backup_db --dest ..\..\infra\backups  # respaldo cifrado (requi
 Para recibir tus alertas como notificación de Windows, sin abrir la app (desde la raíz del proyecto):
 
 ```powershell
-.\avisos.ps1 -Programar   # cada 30 minutos; -Probar muestra un ejemplo y -Quitar lo desactiva
+.\avisos.ps1 -Programar   # cada 30 minutos con la bolsa de Nueva York abierta; -Probar muestra un ejemplo y -Quitar lo desactiva
 ```
 
 ### 1.4 Base de demostración (datos ficticios)
