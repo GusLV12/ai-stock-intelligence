@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { api, fmtAge, fmtAmount, fmtGain, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
+import { useMemo } from "react";
+import { fmtAge, fmtAmount, fmtGain, fmtQty, fmtSigned, providerLabel, signClass } from "./lib/api";
 import { ColumnPicker, useColumns } from "./lib/columns";
 import Icon from "./lib/Icon";
 import Live from "./lib/Live";
 import { downloadCsv } from "./lib/csv";
 import { SortHead, sortRows, useSort } from "./lib/Sortable";
 import Value from "./lib/Value";
+import PositionFilters, { FilterSummary, usePositionFilters } from "./PositionFilters";
 import { recoverText } from "./PriceRange";
 
 const Source = ({ p, className = "" }) => <small className={`src ${className}`}>{providerLabel(p.price_provider)} · {fmtAge(p.price_age_hours)}</small>;
@@ -19,7 +20,7 @@ const COLUMNS = [
   { key: "ticker", label: "Emisora", text: true, fixed: true },
   { key: "sector", label: "Sector", text: true, wide: true, extra: true, range: true, cell: (p) => p.sector ?? "—" },
   { key: "quantity", label: "Títulos", wide: true, cell: (p) => fmtQty(p.quantity) },
-  { key: "average_cost", label: "Costo prom.", wide: true, cell: (p, { currency }) => fmtAmount(p.average_cost, currency) },
+  { key: "average_cost", label: "Costo promedio", wide: true, cell: (p, { currency }) => fmtAmount(p.average_cost, currency) },
   { key: "cost_basis", label: "Costo total", wide: true, extra: true, cell: (p, { currency }) => fmtAmount(p.cost_basis, currency) },
   { key: "market_price", label: "Precio", wide: true, cell: (p, { currency, origin, shared }) => <>
     <Live value={p.market_price} scope={origin}>{fmtAmount(p.market_price, currency)}</Live>
@@ -46,25 +47,14 @@ const COLUMNS = [
 ];
 const DEFAULT_SORT = { key: "market_value", dir: "desc" };
 
-/** Rango y sector de cada emisora; solo se piden si alguna columna elegida los usa. */
-function useRanges(needed, version) {
-  const [state, setState] = useState({ rows: [] });
-  useEffect(() => {
-    if (!needed) return undefined;
-    let alive = true;
-    api("/api/v1/portfolio/price-range")
-      .then((d) => { if (alive) setState({ rows: d.rows }); })
-      .catch((e) => { if (alive) setState((old) => ({ ...old, error: e.message })); });
-    return () => { alive = false; };
-  }, [needed, version]);
-  return state;
-}
+const NUMERIC = COLUMNS.filter((c) => !c.text);
+const NO_RANGES = [];
+const ROOMY = 10; // con más columnas la tabla se compacta para que no se corten las últimas
 
-export default function PositionsTable({ positions, currency, origin, version }) {
+export default function PositionsTable({ positions, currency, origin, ranges: { rows: ranges = NO_RANGES, error } }) {
   const [chosen, toggle] = useSort(DEFAULT_SORT.key);
   const picker = useColumns("posiciones", COLUMNS);
   const { shown } = picker;
-  const { rows: ranges, error } = useRanges(shown.some((c) => c.range), version);
   // Si todos los precios comparten origen y hora se dice una sola vez; si no, cada fila lleva el suyo.
   const origins = new Set(positions.map((p) => `${p.price_provider}|${p.price_observed_at}`));
   const shared = origins.size === 1 && positions[0].price_provider ? positions[0] : null;
@@ -77,7 +67,8 @@ export default function PositionsTable({ positions, currency, origin, version })
   });
   // No se ordena por una columna que ya no se ve.
   const sort = shown.some((c) => c.key === chosen.key) ? chosen : DEFAULT_SORT;
-  const rows = sortRows(full, sort, COLUMNS);
+  const control = usePositionFilters(full);
+  const rows = sortRows(control.visible, sort, COLUMNS);
   const download = () => downloadCsv("posiciones.csv", [[...shown.map((c) => c.label), "Moneda", "Precio del"], ...rows.map((p) => [...shown.map((c) => p[c.csv ?? c.key]), currency, p.price_observed_at])]);
 
   return (
@@ -86,16 +77,19 @@ export default function PositionsTable({ positions, currency, origin, version })
         <h2 id="positions-title">Posiciones</h2>
         <p className="muted small">
           {positions.length} {positions.length === 1 ? "emisora" : "emisoras"} · importes en {currency}
-          {shared && ` · precios: ${providerLabel(shared.price_provider)}, hace ${fmtAge(shared.price_age_hours)}`}
         </p>
         <button type="button" className="ghost table-download" onClick={download}><Icon name="download" /> Descargar CSV</button>
       </div>
-      <ColumnPicker columns={COLUMNS} picker={picker} />
+      <PositionFilters rows={full} columns={NUMERIC} control={control}>
+        <ColumnPicker columns={COLUMNS} picker={picker} />
+      </PositionFilters>
+      <FilterSummary control={control} total={full.length} currency={currency} />
       {error && shown.some((c) => c.range) && <p className="notice warn" role="status">No se pudieron cargar el sector y el rango de precio: {error}</p>}
       <div className="tablewrap">
-        <table aria-labelledby="positions-title">
+        <table aria-labelledby="positions-title" className={shown.length > ROOMY ? "dense" : undefined}>
           <SortHead columns={shown} sort={sort} onSort={toggle} />
           <tbody>
+            {!rows.length && <tr><td colSpan={shown.length} className="filter-empty">Ninguna posición cumple estos filtros.</td></tr>}
             {rows.map((p, index) => (
               <tr key={`${p.ticker}-${index}`}>
                 <th scope="row"><Link href={`/accion/${encodeURIComponent(p.ticker)}`}>{p.ticker}</Link>{p.split_ratio && <small className="src">Ajustada por un split posterior al reporte</small>}</th>

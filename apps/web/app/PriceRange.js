@@ -36,18 +36,23 @@ export const feeText = (row) => Number(row.fee_pct) > 0
 
 const names = (rows) => rows.map((r) => r.ticker).join(", ");
 
-/** Rango de 52 semanas y precio en que se recupera el costo de cada posición. `version` cambia con los precios. */
-export default function PriceRange({ currency, version }) {
+/** Rango y sector de cada posición, para la tabla y esta sección. `version` cambia con los precios; sin portafolio no se pide. */
+export function usePriceRange(version) {
   const [state, setState] = useState({});
-  const [sort, toggle] = useSort("from_high_pct", "asc");
   useEffect(() => {
+    if (!version) return undefined;
     let alive = true;
     api("/api/v1/portfolio/price-range")
       .then((d) => { if (alive) setState({ rows: d.rows }); })
       .catch((e) => { if (alive) setState((old) => ({ ...old, error: e.message })); });
     return () => { alive = false; };
   }, [version]);
+  return state;
+}
 
+/** Rango de 52 semanas y precio en que se recupera el costo de cada posición. */
+export default function PriceRange({ currency, ranges: state }) {
+  const [sort, toggle] = useSort("from_high_pct", "asc");
   if (state.error && !state.rows) return <p className="notice warn" role="status">No se pudo cargar dónde está el precio de cada acción: {state.error}</p>;
   const rows = (state.rows ?? []).filter((r) => r.currency === currency);
   if (!rows.length) return null;
@@ -92,7 +97,6 @@ export default function PriceRange({ currency, version }) {
         {partial.length > 0 && `Con menos de 52 semanas de historial: ${partial.map((r) => `${r.ticker} (desde el ${fmtDay(r.since)})`).join(", ")}. `}
         {ranged.length > 0 && `Precios de cierre de ${providers.join(" y ")}, no máximos dentro del día. `}
         {costed.length > 0 && `Recuperas tu costo ${feeText(costed[0])}; no incluye impuestos ni el cambio a pesos. `}
-        Describe el pasado: que un precio esté lejos de su máximo no significa que vaya a volver.
       </p>
     </section>
   );

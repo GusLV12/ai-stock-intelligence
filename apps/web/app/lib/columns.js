@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
+import DropPanel from "./DropPanel";
 
 const EVENT = "asi-columns-change";
 
@@ -39,13 +40,12 @@ export function useColumns(name, columns) {
 /** Menú de casillas para elegir columnas. */
 export function ColumnPicker({ columns, picker }) {
   const visible = new Set(picker.shown.map((c) => c.key));
-  return <details className="column-picker">
-    <summary>Columnas</summary>
+  return <DropPanel className="column-picker" label="Columnas">
     <fieldset>
       <legend className="sr">Columnas de la tabla</legend>
       {columns.filter((c) => !c.fixed).map((c) => <label key={c.key}><input type="checkbox" checked={visible.has(c.key)} onChange={() => picker.toggle(c.key)} /> {c.label}</label>)}
       {picker.custom && <button type="button" className="ghost" onClick={picker.reset}>Volver a las de siempre</button>}
       <p className="muted small">Se guarda en este navegador. En pantallas angostas la tabla muestra solo lo principal.</p>
     </fieldset>
-  </details>;
+  </DropPanel>;
 }

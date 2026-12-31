@@ -13,7 +13,7 @@ import BackupNotice from "./BackupNotice";
 import GbmImport from "./GbmImport";
 import PositionsTable from "./PositionsTable";
 import DividendIncome from "./DividendIncome";
-import PriceRange from "./PriceRange";
+import PriceRange, { usePriceRange } from "./PriceRange";
 import StockResults, { useStockResults } from "./StockResults";
 import ValueHistory from "./ValueHistory";
 import YearByYear from "./YearByYear";
@@ -268,46 +268,6 @@ function ReportChanges({ report }) {
   );
 }
 
-const ALLOC_TOP = 5;
-
-/** Peso de cada emisora (el mismo `weight_pct` de la tabla) en una barra apilada; el resto se agrupa. */
-function Allocation({ positions, currency }) {
-  const weights = new Map();
-  for (const p of positions) {
-    if (p.weight_pct == null || Number(p.weight_pct) <= 0) continue;
-    weights.set(p.ticker, (weights.get(p.ticker) ?? 0) + Number(p.weight_pct));
-  }
-  const rows = [...weights].map(([ticker, pct]) => ({ ticker, pct })).sort((a, b) => b.pct - a.pct);
-  if (rows.length < 2) return null;
-  const parts = rows.slice(0, ALLOC_TOP).map((r, i) => ({ ...r, color: `var(--cat-${i + 1})` }));
-  const others = rows.slice(ALLOC_TOP);
-  const rest = others.reduce((s, r) => s + r.pct, 0);
-  if (rest > 0) parts.push({ ticker: `Otras ${others.length}`, pct: rest, color: "var(--cat-rest)" });
-  const summary = parts.map((r) => `${r.ticker} ${r.pct.toFixed(1)}%`).join(", ");
-  return (
-    <section className="card alloc" aria-labelledby="alloc-title">
-      <div>
-        <h2 id="alloc-title">Dónde está tu dinero</h2>
-        <p className="muted small">Peso sobre las posiciones con precio en {currency}, sin efectivo. No es una recomendación.</p>
-      </div>
-      <div className="alloc-bar" role="img" aria-label={`Distribución: ${summary}`}>
-        {parts.map((r) => (
-          <span key={r.ticker} style={{ flexGrow: r.pct, background: r.color }} />
-        ))}
-      </div>
-      <ul className="alloc-legend" aria-hidden="true">
-        {parts.map((r) => (
-          <li key={r.ticker}>
-            <i style={{ background: r.color }} />
-            <b>{r.ticker}</b>
-            <span>{r.pct.toFixed(1)}%</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 export default function Dashboard() {
   const router = useRouter();
   const [state, setState] = useState({ status: "loading" });
@@ -320,6 +280,7 @@ export default function Dashboard() {
   const [switching, setSwitching] = useState(false);
   const results = useStockResults(state.data);
   const attention = useAttention(state.data);
+  const ranges = usePriceRange(state.data);
 
   useEffect(() => {
     let alive = true;
@@ -426,10 +387,10 @@ export default function Dashboard() {
       </nav>
 
       {notice && <p role="alert" className="notice warn">{notice}</p>}
-      <BackupNotice />
+      {view === "posiciones" && <BackupNotice />}
 
       {view === "gbm" ? <GbmImport onImported={reloadDashboard} /> : (
-        <MotionPanel key={view} className="portfolio-overview" aria-busy={switching}>
+        <MotionPanel key={view} className="portfolio-overview" aria-busy={switching} initial={{ opacity: 0.6 }} transition={{ duration: 0.12 }}>
           {!t ? (
             <div className="card empty">
               <h2>Aún no hay posiciones</h2>
@@ -448,11 +409,10 @@ export default function Dashboard() {
                   {attention.items.length > 0 && <a className="small" href="#attention-title">{plural(attention.items.length, "aviso", "avisos")} por revisar</a>}
                 </div>
                 <Omitted report={data.report} />
-                {positions.length > 0 && <PositionsTable positions={positions} currency={cur} origin={data.report?.as_of ?? "libro"} version={data} />}
+                {positions.length > 0 && <PositionsTable key={cur} positions={positions} currency={cur} origin={data.report?.as_of ?? "libro"} ranges={ranges} />}
                 <ReportChanges report={data.report} />
                 <Attention attention={attention} />
-                <Allocation positions={positions} currency={cur} />
-                <PriceRange currency={cur} version={data} />
+                <PriceRange currency={cur} ranges={ranges} />
                 <Watchlist version={data} />
               </>}
               {view === "rendimiento" && <>
@@ -470,7 +430,7 @@ export default function Dashboard() {
           )}
         </MotionPanel>
       )}
-      {view === "posiciones" && <p className="muted small">{data.disclaimer}</p>}
+      {view === "posiciones" && !data.report && <p className="muted small">{data.disclaimer}</p>}
     </main>
   );
 }
