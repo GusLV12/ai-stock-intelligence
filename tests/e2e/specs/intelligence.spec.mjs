@@ -5,13 +5,12 @@ test("guía, exposición y secciones con teclado y movimiento reducido", async (
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/inteligencia");
-  await expect(page.getByRole("heading", { name: "¿Para qué sirve esta vista?" })).toBeVisible();
-  await expect(page.getByText("Los escenarios son hipotéticos", { exact: false })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inteligencia de portafolio" })).toBeVisible();
   const exposure = page.getByRole("tab", { name: "Exposición" });
   await expect(exposure).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("table", { name: "Por emisora" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Por clase de activo" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "¿Para qué sirve la política?" })).toBeVisible();
+  await page.getByText("Cómo funciona la política").click();
   await expect(page.getByText("Los porcentajes que dejes vacíos", { exact: false })).toBeVisible();
   await page.getByText("Fuentes y antigüedad de los datos").click();
   await expect(page.getByText("Efectivo reportado")).toBeVisible();

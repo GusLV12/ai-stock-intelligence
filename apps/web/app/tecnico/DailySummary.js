@@ -48,7 +48,7 @@ export function Signals({ signals }) {
     <section className="signals" aria-labelledby="signals-title">
       <div className="data-table-head">
         <h2 id="signals-title">Señales</h2>
-        <p className="muted small">{active} de {evaluable.length} evaluables {active === 1 ? "activa" : "activas"} · eventos reproducibles, no recomendaciones</p>
+        <p className="muted small">{active} de {evaluable.length} evaluables {active === 1 ? "activa" : "activas"}</p>
       </div>
       <ul>
         {sorted.map((s) => {

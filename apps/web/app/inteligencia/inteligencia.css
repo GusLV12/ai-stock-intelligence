@@ -1,11 +1,3 @@
-.intel-guide > p, .intel-policy-guide p { margin: 4px 0 0; color: var(--muted); max-width: 90ch; }
-.intel-guide h2, .intel-policy-guide h2 { margin: 0; }
-.intel-guide dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px 24px; margin: 16px 0 0; }
-.intel-guide dt { font-size: var(--fs-sm); font-weight: 650; }
-.intel-guide dd { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
-.intel-guide .intel-disclaimer { margin-top: 14px; font-size: var(--fs-sm); }
-.intel-policy-guide p { font-size: var(--fs-sm); }
-.intel-policy-guide p + p { margin-top: 8px; }
 .intel-provenance-wrap { display: flex; flex-direction: column; gap: 10px; }
 .intel-panel { min-width: 0; }
 .intel-exposure > header h2 { margin: 0; }
@@ -19,7 +11,7 @@
 .intel-weight p { margin: -6px 0 12px; }
 .intel-weight .intel-issuer-table { max-height: 320px; overflow: auto; }
 .intel-issuer-table th, .intel-issuer-table td { padding: 7px 10px; }
-.intel-issuer-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); }
+.intel-issuer-table thead th { position: sticky; top: 0; z-index: 1; background: var(--bg); }
 .intel-issuer-table:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .intel-funds h3, .intel-funds p, .intel-funds ul { margin: 0; }
 .intel-funds > div > h3 + p { margin-top: 4px; }

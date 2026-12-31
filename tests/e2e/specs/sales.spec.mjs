@@ -29,13 +29,13 @@ test("desglose por venta accesible y exportación del ejercicio", async ({ page 
   await expect(page.getByRole("dialog")).toContainText("BBB");
   await page.getByRole("button", { name: "Cerrar", exact: true }).click();
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Exportar resumen CSV" }).click();
+  await page.getByRole("button", { name: "CSV de este ejercicio" }).click();
   expect((await download).suggestedFilename()).toBe("ventas-2026.csv");
   const excel = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Exportar a Excel" }).click();
+  await page.getByRole("button", { name: "Excel de este ejercicio" }).click();
   expect((await excel).suggestedFilename()).toBe("ventas-2026.xlsx");
   const summary = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Descargar resumen" }).click();
+  await page.getByRole("button", { name: "Excel de todos los años" }).click();
   expect((await summary).suggestedFilename()).toBe("resumen-contador.xlsx");
   // En papel salen todas las ventas aunque la búsqueda filtre la pantalla, y no salen menú ni botones.
   await page.getByRole("searchbox", { name: "Buscar emisora" }).fill("no existe");
@@ -43,7 +43,7 @@ test("desglose por venta accesible y exportación del ejercicio", async ({ page 
   await expect(page.locator(".print-only")).toContainText("Ventas del ejercicio 2026");
   await expect(page.locator(".print-only tbody tr").first()).toBeVisible();
   await expect(page.locator(".sidebar")).toBeHidden();
-  await expect(page.getByRole("button", { name: "Exportar a Excel" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Excel de este ejercicio" })).toBeHidden();
   await page.emulateMedia({ media: "screen" });
   expect(errors).toEqual([]);
 });

@@ -89,7 +89,7 @@ function Positions({ data }) {
   if (!data.positions.length) return <p>Sin posiciones.</p>;
   return <div className="tablewrap"><table>
     <caption className="sr">Posiciones</caption>
-    <thead><tr><th scope="col">Emisora</th><th scope="col" className="num">Títulos</th><th scope="col" className="num">Costo prom.</th><th scope="col" className="num">Precio</th><th scope="col" className="num">Valor</th><th scope="col" className="num">Ganancia</th><th scope="col" className="num">%</th><th scope="col" className="num">Peso</th></tr></thead>
+    <thead><tr><th scope="col">Emisora</th><th scope="col" className="num">Títulos</th><th scope="col" className="num">Costo promedio</th><th scope="col" className="num">Precio</th><th scope="col" className="num">Valor</th><th scope="col" className="num">Ganancia</th><th scope="col" className="num">%</th><th scope="col" className="num">Peso</th></tr></thead>
     <tbody>{data.positions.map((p, i) => <tr key={`${p.ticker}-${i}`}>
       <th scope="row">{p.ticker}{p.currency !== "USD" && ` (${p.currency})`}</th><td className="num">{fmtQty(p.quantity)}</td><td className="num">{fmtAmount(p.average_cost, p.currency)}</td><td className="num">{fmtAmount(p.market_price, p.currency)}</td><td className="num">{fmtAmount(p.market_value, p.currency)}</td><td className="num">{fmtGain(p.unrealized_pnl, p.currency)}</td><td className="num">{fmtSigned(p.unrealized_pct)}</td><td className="num">{p.weight_pct == null ? "—" : `${Number(p.weight_pct).toFixed(1)}%`}</td>
     </tr>)}</tbody>
@@ -161,7 +161,7 @@ function Origins({ data }) {
     {report?.cash_conflict && <li>Los archivos de la misma fecha difieren sobre el efectivo.</li>}
     {report?.omitted?.length > 0 && <li>Filas del reporte que quedaron fuera: {report.omitted.join("; ")}.</li>}
     {fx && <li>{fx.pair} {fx.rate}, {providerLabel(fx.provider)}, {fmtDateTime(fx.observed_at)}; es una referencia, no el de tu broker.</li>}
-    <li>{report ? "Los costos son los aproximados del reporte de GBM. No es ganancia fiscal ni asesoría de inversión." : data.disclaimer}</li>
+    <li>{report ? "Los costos son los aproximados del reporte de GBM. No es ganancia fiscal." : data.disclaimer}</li>
   </ul>;
 }
 
@@ -196,7 +196,7 @@ export default function Informe() {
   return <main className="wrap report-page">
     <header className="top">
       <div><h1>Informe de cartera</h1>
-        <p className="muted">{report ? `Generado: ${fmtDateTime(report.at)} · ` : ""}No es asesoría de inversión</p></div>
+        <p className="muted">{report ? `Generado: ${fmtDateTime(report.at)}` : ""}</p></div>
       <div className="report-actions">
         <button type="button" disabled={!report} onClick={print}><Icon name="print" /> Guardar como PDF</button>
         <Link className="btn ghost" href="/">Volver al portafolio</Link>

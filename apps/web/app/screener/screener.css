@@ -1,6 +1,6 @@
-.screener-layout { display: grid; grid-template-columns: minmax(290px, 370px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.screener-layout { display: grid; grid-template-columns: minmax(290px, 370px) minmax(0, 1fr); gap: 18px 40px; align-items: start; }
 .screener-sidebar { padding: 0; overflow: hidden; }
-.screener-data, .screener-filters { padding: 20px; }
+.screener-data, .screener-filters { padding: 18px 0; }
 .screener-data { border-bottom: 1px solid var(--line); }
 .screener-data h2, .screener-results h2, .screener-initial h2 { margin: 0; }
 .screener-data p { font-size: var(--fs-sm); line-height: 1.5; }
@@ -28,13 +28,12 @@
 .screener-results .tablewrap { width: 100%; }
 .screener-results table { min-width: 820px; }
 /* La emisora queda a la vista al desplazar la tabla. */
-.screener-results :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--card); }
-.screener-results thead th:first-child { background: var(--surface-2); }
+.screener-results :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--bg); }
 @media (max-width: 1600px) and (min-width: 851px) { .screener-layout { grid-template-columns: 274px minmax(0, 1fr); } .screener-results table { min-width: 740px; } .screener-results :is(th, td) { padding-inline: 5px; } .screener-results td:last-child { min-width: 84px; white-space: normal; } .screener-results :is(th, td):first-child { padding-left: 14px; } }
-.screener-status { display: inline-flex; border-radius: 999px; padding: 3px 9px; font-size: var(--fs-xs); font-weight: 650; white-space: nowrap; }
-.screener-status.is-passed { color: var(--pos); background: var(--pos-soft); }
-.screener-status.is-failed { color: var(--neg); background: var(--neg-soft); }
+.screener-status { font-size: var(--fs-xs); font-weight: 650; white-space: nowrap; }
+.screener-status.is-passed { color: var(--pos); }
+.screener-status.is-failed { color: var(--neg); }
 @media (max-width: 1200px) { .screener-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
-@media (max-width: 850px) { .screener-layout { grid-template-columns: 1fr; } .screener-data, .screener-filters { padding: 16px; } }
+@media (max-width: 850px) { .screener-layout { grid-template-columns: 1fr; } }
 .screener-order { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .screener-order select { max-width: 100%; }

@@ -84,7 +84,7 @@ export default function Decision({ data }) {
   return <section className="card decision" aria-labelledby="sheet-decision">
     <h2 id="sheet-decision">Resumen para decidir</h2>
     <dl>{rows.map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}</dl>
-    <p className="muted small">Reúne lo que ya está en esta ficha; no califica ni recomienda. No hacer nada también es una decisión. <Link href={`/inteligencia?tab=trade&ticker=${encodeURIComponent(ticker)}`}>Simular una compra o venta</Link></p>
+    <p className="muted small">No hacer nada también es una decisión. <Link href={`/inteligencia?tab=trade&ticker=${encodeURIComponent(ticker)}`}>Simular una compra o venta</Link></p>
     <h3 id="sheet-conclusion">Tu conclusión</h3>
     <form onSubmit={save} aria-labelledby="sheet-conclusion">
       <label className="field"><span>Qué harás</span>

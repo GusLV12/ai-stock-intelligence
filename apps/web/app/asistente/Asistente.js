@@ -61,7 +61,7 @@ export default function Asistente() {
       </header>
 
       <p className="notice" role="note">
-        No es asesoría de inversión. Revisa siempre la fuente y la fecha de los precios: no son tiempo real.
+        Revisa siempre la fuente y la fecha de los precios: no son tiempo real.
       </p>
 
       <Documentos />

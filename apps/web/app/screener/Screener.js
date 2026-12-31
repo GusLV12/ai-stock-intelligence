@@ -165,7 +165,7 @@ export default function Screener() {
       <header className="top">
         <div>
           <h1>Screener</h1>
-          <p className="muted">Lista de empresas para INVESTIGAR. No es una recomendación de compra.</p>
+          <p className="muted">Empresas que cumplen tus filtros, para investigarlas.</p>
         </div>
         <nav className="actions" aria-label="Principal">
           <Link className="btn ghost" href="/fair-value">Fair Value</Link>
@@ -246,7 +246,7 @@ export default function Screener() {
         <MotionPanel className="stack screener-results" role="region" aria-label="Resultados">
           <h2>Resultados del screener</h2>
           <p className="notice" role="note">
-            {data.disclaimer} Corrida #{data.id} guardada ({data.model_version}). {data.consensus.reason}
+            Corrida #{data.id} guardada ({data.model_version}). {data.consensus.reason}
           </p>
           <div className="stats screener-stats">
             <div className="card stat"><span className="label">Universo (acciones y ADR)</span><strong>{data.coverage.universe}</strong></div>
@@ -274,7 +274,7 @@ export default function Screener() {
                   <tr>
                     <th scope="col">Emisora</th><th scope="col">Estado</th><th scope="col" className="num">F-Score</th>
                     <th scope="col" className="num">Margen</th><th scope="col" className="num">FCF</th>
-                    <th scope="col">Valoración</th><th scope="col">Calidad</th><th scope="col">Crecim.</th>
+                    <th scope="col">Valoración</th><th scope="col">Calidad</th><th scope="col">Crecimiento</th>
                     <th scope="col">Riesgo</th><th scope="col">Datos</th><th scope="col">Por qué</th>
                   </tr>
                 </thead>

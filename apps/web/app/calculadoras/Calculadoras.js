@@ -175,7 +175,7 @@ export default function Calculadoras({ askedTicker = "" }) {
       <header className="top">
         <div>
           <h1>Calculadoras</h1>
-          <p className="muted">CAGR, precio máximo de compra, pesos e inflación. Las proyecciones son escenarios, no pronósticos.</p>
+          <p className="muted">Las proyecciones son escenarios, no pronósticos.</p>
         </div>
         <nav className="actions" aria-label="Principal">
           <Link className="btn ghost" href="/">Portafolio</Link>

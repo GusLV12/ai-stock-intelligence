@@ -26,16 +26,6 @@ const TABS = [
   ["theses", "Tesis"],
 ];
 
-const GUIDE = [
-  ["Exposición", "Distribución por emisora, clase, sector y moneda."],
-  ["Aportar y rebalancear", "Cómo repartir una aportación o acercarte a tus pesos objetivo."],
-  ["Escenarios", "Tu cartera en caídas pasadas del mercado o con cambios que tú elijas."],
-  ["Simular operación", "Qué cambia en tu cartera si compras o vendes."],
-  ["Riesgo histórico", "Volatilidad, caídas y correlaciones históricas."],
-  ["Rango posible", "Entre cuánto y cuánto podría valer tu cartera, con altibajos como los pasados."],
-  ["Perfil", "País, tamaño, valor, crecimiento e impulso de tus empresas."],
-  ["Tesis", "Ideas de inversión, riesgos y seguimientos."],
-];
 const THESIS_STATUS = { OPEN: "Abierta", CONFIRMED: "Confirmada", INVALIDATED: "Invalidada", CLOSED: "Cerrada" };
 const STRATEGIES = { long_term: "Largo plazo", swing: "Swing", day_trading: "Day trading" };
 // Se decide por la clase y no por el símbolo: existe una emisora que cotiza como CASH.
@@ -146,15 +136,9 @@ function Exposure() {
       <Notes items={[...(d.warnings ?? []), d.disclaimer]} />
       <Provenance data={d} />
 
-      <section className="card intel-policy-guide" aria-labelledby="intel-policy-guide-title">
-        <h2 id="intel-policy-guide-title">¿Para qué sirve la política?</h2>
-        <p>Define límites de referencia para revisar la concentración de tu cartera. El análisis avisa si una posición, un sector o una clase supera su máximo, o si el efectivo queda por debajo del mínimo indicado. La caída máxima tolerable se compara en «Riesgo histórico». Si pones cada cuánto revisarla, te lo recuerda en «Qué revisar hoy»; el horizonte y las restricciones son notas tuyas, la app no los evalúa.</p>
-        <p>Los porcentajes que dejes vacíos no establecen un límite. Los valores de ejemplo en gris no se guardan como datos. El formulario trae los límites que tienes hoy: cambia solo lo que quieras. Cada guardado crea una versión nueva; no compra, vende ni modifica tus posiciones.</p>
-        <p className="muted small">Para máximos por clase escribe pares como <strong>CRYPTO:10, ETF:30</strong>. Clases admitidas: STOCK (acciones), ADR, ETF, CRYPTO (cripto) y CASH (efectivo). Los límites por clase no son objetivos de rebalanceo.</p>
-      </section>
       <form key={policy?.id ?? "nueva"} className="card form" onSubmit={savePolicy}>
         <fieldset>
-          <legend>Política (se guarda una versión nueva)</legend>
+          <legend>Tu política de inversión</legend>
           <label className="field"><span>Nombre</span><input name="name" placeholder="Prudente" defaultValue={policy?.name ?? ""} /></label>
           <label className="field"><span>Objetivo</span>
             <select name="objective" defaultValue={policy?.objective ?? "mixed"}><option value="growth">Crecimiento</option><option value="dividends">Dividendos</option><option value="mixed">Mixta</option></select></label>
@@ -168,6 +152,11 @@ function Exposure() {
           <label className="field"><span>Restricciones personales</span><textarea name="restrictions" rows={2} maxLength={500} placeholder="Lo que no quieres tener, en tus palabras" defaultValue={policy?.restrictions ?? ""} /></label>
         </fieldset>
         <div className="row-actions"><button type="submit">Guardar política</button>{saved && <span role="status">{saved}</span>}</div>
+        <details className="form-more"><summary>Cómo funciona la política</summary>
+          <p>Define límites de referencia para revisar la concentración de tu cartera. El análisis avisa si una posición, un sector o una clase supera su máximo, o si el efectivo queda por debajo del mínimo indicado. La caída máxima tolerable se compara en «Riesgo histórico». Si pones cada cuánto revisarla, te lo recuerda en «Qué revisar hoy»; el horizonte y las restricciones son notas tuyas, la app no los evalúa.</p>
+          <p>Los porcentajes que dejes vacíos no establecen un límite. Los valores de ejemplo en gris no se guardan como datos. El formulario trae los límites que tienes hoy: cambia solo lo que quieras. Cada guardado crea una versión nueva; no compra, vende ni modifica tus posiciones.</p>
+          <p className="muted small">Para máximos por clase escribe pares como <strong>CRYPTO:10, ETF:30</strong>. Clases admitidas: STOCK (acciones), ADR, ETF, CRYPTO (cripto) y CASH (efectivo). Los límites por clase no son objetivos de rebalanceo.</p>
+        </details>
       </form>
     </div>
   );
@@ -404,7 +393,7 @@ function Risk() {
             <div className="tablewrap">
               <table>
                 <caption className="sr">Matriz de correlaciones</caption>
-                <thead><tr><th scope="col">Correl.</th>{tickers.map((t) => (<th key={t} scope="col" className="num">{t}</th>))}</tr></thead>
+                <thead><tr><th scope="col">Correlación</th>{tickers.map((t) => (<th key={t} scope="col" className="num">{t}</th>))}</tr></thead>
                 <tbody>
                   {tickers.map((a) => (
                     <tr key={a}><th scope="row">{a}</th>{tickers.map((b) => (<td key={b} className="num">{d.correlation_matrix[a][b] == null ? "—" : Number(d.correlation_matrix[a][b]).toFixed(2)}</td>))}</tr>
@@ -579,16 +568,9 @@ export default function Inteligencia({ askedTab = "", askedTicker = "" }) {
       <header className="top">
         <div>
           <h1>Inteligencia de portafolio</h1>
-          <p className="muted">Exposición, rebalanceo, escenarios, simulación de operaciones, riesgo histórico, rango posible, perfil y diario de tesis. No es asesoría de inversión.</p>
         </div>
         <nav className="actions" aria-label="Principal"><Link className="btn ghost" href="/">Portafolio</Link></nav>
       </header>
-      <section className="card intel-guide" aria-labelledby="intel-guide-title">
-        <h2 id="intel-guide-title">¿Para qué sirve esta vista?</h2>
-        <p>Explora la composición de tu cartera y analiza alternativas con ocho herramientas.</p>
-        <dl>{GUIDE.map(([title, description]) => <div key={title}><dt>{title}</dt><dd>{description}</dd></div>)}</dl>
-        <p className="intel-disclaimer">Investigación personal · No es asesoría de inversión. Los escenarios son hipotéticos, no predicciones; el rebalanceo no ejecuta operaciones.</p>
-      </section>
       <div className="intel-tabs" role="tablist" aria-label="Secciones">
         {TABS.map(([key, label], index) => (
           <button key={key} id={`intel-tab-${key}`} ref={(node) => { tabsRef.current[key] = node; }} role="tab" aria-selected={tab === key} aria-controls="intel-panel" tabIndex={tab === key ? 0 : -1} className={tab === key ? "" : "ghost"} onKeyDown={(event) => navigateTabs(event, index)} onClick={() => setTab(key)}>{label}</button>

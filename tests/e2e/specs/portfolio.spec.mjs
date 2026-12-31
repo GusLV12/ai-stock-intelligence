@@ -130,7 +130,7 @@ test("las tablas se descargan en CSV con el orden que se ve en pantalla", async 
   const file = await download;
   expect(file.suggestedFilename()).toBe("posiciones.csv");
   const lines = (await readFile(await file.path(), "utf8")).trim().split("\r\n");
-  expect(lines[0]).toContain('"Emisora","Títulos","Costo prom."');
+  expect(lines[0]).toContain('"Emisora","Títulos","Costo promedio"');
   expect(lines.slice(1).map((l) => l.split(",")[0])).toEqual(['"AAA"', '"BBB"', '"CCC"', '"DDD"']);
 });
 
@@ -153,6 +153,7 @@ test("las columnas de Posiciones se eligen, se recuerdan y se descargan", async 
   const row = region.getByRole("row", { name: /AAA/ });
   await expect(row).toContainText("Semiconductores");
   await expect(row).toContainText("$120.30tiene que subir 9.36%");
+  await page.keyboard.press("Escape");
   await region.getByRole("columnheader", { name: "Sector" }).getByRole("button").click();
   await expect(region.getByRole("rowheader").first()).toContainText("AAA"); // las que no tienen sector van al final
   if (process.env.VER) await region.screenshot({ path: `${process.env.VER}/columnas1280.png` });
@@ -205,7 +206,6 @@ test("conciliación GBM accesible en móvil con movimiento reducido", async ({ p
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await login(page);
-  await expect(page.getByRole("heading", { name: "Dónde está tu dinero" })).toBeVisible();
   // En móvil la tabla cabe sin desplazarse de lado.
   const wrap = page.getByRole("region", { name: "Posiciones" }).locator(".tablewrap");
   expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
@@ -256,6 +256,13 @@ test("la evolución compara tus acciones con el mismo dinero en el S&P 500", asy
   await expect(card.getByText("Mismo dinero en VOO (S&P 500)")).toBeVisible();
   await expect(card.getByText("tus acciones: $60.00 más")).toBeVisible();
   await expect(card.getByText(/su TWR es .*4\.00/)).toBeVisible();
+  // Leyenda con el último valor de cada línea o el del día señalado; sin el logo de la librería.
+  await expect(card.getByRole("listitem").filter({ hasText: "Tus acciones" })).toContainText("$1,100.00");
+  await expect(card.getByText(/^Al 3 jun 2026\. Señala un punto/)).toBeVisible();
+  await expect(card.locator('a[href*="tradingview"]')).toHaveCount(0);
+  await card.locator(".chartbox").hover({ position: { x: 4, y: 100 } });
+  await expect(card.getByRole("listitem").filter({ hasText: "Tus acciones" })).toContainText("$1,000.00");
+  await page.mouse.move(0, 0);
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -771,5 +778,66 @@ test("las posiciones van justo después del resumen y cada pestaña se conserva 
   await openTab(page, "Posiciones");
   await expect(positions).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
+  expect(errors).toEqual([]);
+});
+
+test("las posiciones se filtran por emisora, resultado, sector y cifras, y el CSV baja lo que se ve", async ({ page }) => {
+  const errors = watchErrors(page);
+  const rows = [["AAA", "10", "5", "300", "1"], ["BBB", "-50", "-20", "200", "-2"], ["CCC", "-8", "-4", "100", "0.5"], ["DDD", null, null, "50", null]];
+  await page.route("**/api/v1/portfolio/dashboard*", async (route) => {
+    const body = await (await route.fetch()).json();
+    body.positions = rows.map(([ticker, unrealized_pnl, unrealized_pct, market_value, day_change_pct]) => ({ ...body.positions[0], ticker, unrealized_pnl, unrealized_pct, market_value, day_change_pct }));
+    await route.fulfill({ json: body });
+  });
+  await page.route("**/api/v1/portfolio/price-range", (route) => route.fulfill({ json: { rows: [["AAA", "Semiconductores"], ["BBB", "Software"], ["CCC", "Software"]].map(([ticker, sector]) => ({
+    ticker, currency: "USD", price: "110", sector, reason: "sin historial", from_high_pct: null, break_even: null, to_break_even_pct: null })) } }));
+  await login(page);
+  const region = page.getByRole("region", { name: "Posiciones", exact: true });
+  const tickers = () => region.getByRole("rowheader").allTextContents();
+  await expect.poll(tickers).toEqual(["AAA", "BBB", "CCC", "DDD"]);
+  await expect(region.getByRole("button", { name: "Quitar filtros" })).toHaveCount(0);
+
+  await region.getByRole("button", { name: "Con pérdida" }).click();
+  expect(await tickers()).toEqual(["BBB", "CCC"]);
+  await expect(region.getByText("2 de 4 · valor $300.00 · ganancia −$58.00")).toBeVisible();
+  await region.getByText("Más filtros").click();
+  await region.getByLabel("Condición").selectOption("max");
+  await region.getByLabel("Valor", { exact: true }).fill("-10");
+  await region.getByRole("button", { name: "Añadir condición" }).click();
+  expect(await tickers()).toEqual(["BBB"]);
+  await page.keyboard.press("Escape");
+  await expect(region.getByLabel("Condición")).toBeHidden();
+  const download = page.waitForEvent("download");
+  await region.getByRole("button", { name: "Descargar CSV" }).click();
+  expect((await readFile(await (await download).path(), "utf8")).trim().split("\r\n")).toHaveLength(2);
+  await region.getByRole("button", { name: "Quitar Ganancia % ≤ −10 %" }).click();
+  expect(await tickers()).toEqual(["BBB", "CCC"]);
+  await region.getByRole("button", { name: "Quitar filtros" }).click();
+
+  await region.getByRole("combobox", { name: "Sector" }).selectOption("Semiconductores");
+  expect(await tickers()).toEqual(["AAA"]);
+  await region.getByLabel("Buscar emisora").fill("bbb");
+  await expect(region.getByText("Ninguna posición cumple estos filtros.")).toBeVisible();
+  await region.getByRole("button", { name: "Quitar filtros" }).click();
+  expect(await tickers()).toEqual(["AAA", "BBB", "CCC", "DDD"]);
+
+  // Con todas las columnas no se corta ninguna a este ancho, y cada panel cabe en la pantalla.
+  for (const width of [1526, 1280, 820, 375, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const name of ["Más filtros", "Columnas"]) {
+      await region.getByText(name, { exact: true }).click();
+      const panel = region.locator(".drop-panel[open] > :not(summary)");
+      const box = await panel.boundingBox();
+      const area = await region.boundingBox();
+      expect(box.x, `${name} a ${width} px`).toBeGreaterThanOrEqual(area.x - 1);
+      expect(box.x + box.width, `${name} a ${width} px`).toBeLessThanOrEqual(area.x + area.width + 1);
+      if (width === 1526 && name === "Columnas") {
+        for (const extra of ["Sector", "Costo total", "Cambio del día", "Desde su máximo", "Recuperas tu costo en"]) await region.getByRole("checkbox", { name: extra }).check();
+        expect(await region.locator(".tablewrap").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+      }
+      await page.keyboard.press("Escape");
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `página a ${width} px`).toBeLessThanOrEqual(0);
+  }
   expect(errors).toEqual([]);
 });

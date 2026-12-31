@@ -122,7 +122,7 @@ function Result({ r, saved }) {
   const residual = r.methods.find((m) => m.method === "residual" && m.applicable);
   return (
     <section className="stack" aria-label="Resultado">
-      <p className="notice" role="note">{r.disclaimer} {saved ? `Guardada como valoración #${r.id}` : "Cálculo sin guardar"} (versión {r.assumptions_version ?? r.model_version}).</p>
+      <p className="notice" role="note">Depende de tus supuestos: con otros, el valor cambia. {saved ? `Guardada como valoración #${r.id}` : "Cálculo sin guardar"} (versión {r.assumptions_version ?? r.model_version}).</p>
       {!r.evaluable && <p className="notice warn" role="alert">No evaluable con estos supuestos y este tipo de instrumento.</p>}
 
       <div className="stats">

@@ -11,7 +11,7 @@ Cálculo aparte del libro y de su costo FIFO. Vive en `modules/portfolio/average
 
 Datos: FIX (`SF43718`) e INPC general mensual (`SP1`) de Banxico, guardados al pulsar «Traer INPC y tipos de cambio». Solo se envían fechas. Si falta un dato no hay cifra.
 
-«Descargar resumen», en «Ventas por ejercicio», reúne en un Excel todos los ejercicios y cuentas: esta referencia (B), la de primeras entradas con el FIX de cada fecha (A), las compras de cada venta, los dividendos y las preguntas pendientes. Lo genera `modules/portfolio/accountant_export.py` con las mismas cifras de la pantalla, como números y sin nombres de cuentas.
+«Excel de todos los años», en «Ventas por ejercicio», reúne en un Excel todos los ejercicios y cuentas: esta referencia (B), la de primeras entradas con el FIX de cada fecha (A), las compras de cada venta, los dividendos y las preguntas pendientes. Lo genera `modules/portfolio/accountant_export.py` con las mismas cifras de la pantalla, como números y sin nombres de cuentas.
 
 ## Antes de cerrar el año
 

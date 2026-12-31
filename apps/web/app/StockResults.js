@@ -106,7 +106,7 @@ export default function StockResults({ currency, results: { data, error } }) {
         {estimated.length > 0 && `Con compras o ventas estimadas: ${estimated.join(", ")}. `}
         {found.price_at && `Precio más antiguo: ${fmtDateTime(found.price_at)} · `}
         El porcentaje es sobre todas tus compras, aunque hayas vuelto a invertir el dinero de una venta.
-        {fund?.ticker && ` Frente a ${fund.ticker}: cada compra se repite en ese fondo el mismo día y sale cuando vendiste, con sus dividendos reinvertidos. Los dos se miden al cierre del ${fmtDay(fund.as_of)}, así que no incluye lo que tus acciones se hayan movido después.${fund.other_day?.length ? ` ${fund.other_day.join(", ")}: sin cierre de ese día, con su último precio.` : ""} Describe el pasado; no dice qué conviene.`}
+        {fund?.ticker && ` Frente a ${fund.ticker}: cada compra se repite en ese fondo el mismo día y sale cuando vendiste, con sus dividendos reinvertidos. Los dos se miden al cierre del ${fmtDay(fund.as_of)}, así que no incluye lo que tus acciones se hayan movido después.${fund.other_day?.length ? ` ${fund.other_day.join(", ")}: sin cierre de ese día, con su último precio.` : ""}`}
         {fund?.reason && ` Sin comparación con el S&P 500: ${fund.reason}.`}
       </p>
     </section>

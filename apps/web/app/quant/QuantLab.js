@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { createChart, LineSeries } from "lightweight-charts";
-import { api, ApiError, fmtDay } from "../lib/api";
-import { chartOptions, chartPalette } from "../lib/chartTheme";
-import { useResolvedTheme } from "../lib/theme";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, ApiError, fmtDateTime, fmtDay } from "../lib/api";
+import LineChart from "../lib/LineChart";
 import { MotionPanel } from "../lib/Motion";
 import Icon from "../lib/Icon";
 import Loading from "../lib/Loading";
@@ -17,12 +15,11 @@ const num = (v) => (typeof v !== "number" ? "—" : Number.isInteger(v) ? String
 const ic = (v) => (v == null ? "—" : `${Number(v) >= 0 ? "+" : ""}${Number(v).toFixed(3)}`);
 const sign = (op) => String(op).replaceAll(">=", "≥").replaceAll("<=", "≤");
 const VERDICTS = {
-  PROMOVER_A_SEGUIMIENTO: ["Merece seguimiento", "Cumple todos los criterios. No es una recomendación ni autoriza operar."],
+  PROMOVER_A_SEGUIMIENTO: ["Merece seguimiento", "Cumple todos los criterios."],
   NO_PROMOVIDO: ["No promovido", "No cumple al menos un criterio."],
   DATOS_INSUFICIENTES: ["Datos insuficientes", "La muestra es demasiado chica para concluir algo."],
 };
 
-const palette = chartPalette;
 const MODEL_HELP = {
   momentum_20: "Ordena por rendimiento de las últimas 20 sesiones.",
   momentum_60: "Ordena por rendimiento de las últimas 60 sesiones.",
@@ -44,7 +41,7 @@ const RESULT_ITEMS = [
   ["Simulación", "La estrategia frente al universo en partes iguales y a comprar y mantener, neta de costos y con base 100."],
   ["Capacidad por modelo", "Qué tan bien ordenó cada modelo a las emisoras, junto a las referencias simples que incluyas."],
   ["Bloques", "Las fechas con las que se entrenó, se validó y se probó, para ver si la señal se repite."],
-  ["Ranking más reciente", "Las emisoras con mayor puntaje del modelo candidato. No es una señal de compra."],
+  ["Ranking más reciente", "Las emisoras con mayor puntaje del modelo candidato."],
   ["Reproducibilidad", "Las huellas de los datos y del resultado, y un botón para volver a correrlo y compararlo."],
 ];
 
@@ -68,27 +65,18 @@ function Segment({ value: [from, to, dates] }) {
 }
 
 /** Curvas de capital (base 100) de la estrategia y sus dos referencias. */
+const base100 = (v) => Number(v).toFixed(1);
+
 function EquityChart({ bt }) {
-  const theme = useResolvedTheme();
-  const ref = useRef(null);
-  useEffect(() => {
-    if (!ref.current || !bt?.dates) return undefined;
-    const p = palette();
-    const chart = createChart(ref.current, chartOptions(p, 300));
-    const draw = (key, color, width) => {
-      const eq = bt[key].equity;
-      chart.addSeries(LineSeries, { color, lineWidth: width, priceLineVisible: false, title: "" }).setData(bt.dates.map((t, i) => ({ time: t, value: (eq[i] / bt.config.capital) * 100 })));
-    };
-    draw("benchmark_buy_hold", p.c, 1);
-    draw("benchmark_equal_weight", p.b, 2);
-    draw("strategy", p.a, 2);
-    chart.timeScale().fitContent();
-    const resize = () => chart.applyOptions({ width: ref.current?.clientWidth ?? 600 });
-    resize();
-    window.addEventListener("resize", resize);
-    return () => { window.removeEventListener("resize", resize); chart.remove(); };
-  }, [bt, theme]);
-  return <div ref={ref} className="chartbox" role="img" aria-label="Curvas de capital de la estrategia y sus referencias" />;
+  const series = useMemo(() => {
+    const rows = (key) => (bt?.dates ?? []).map((time, i) => ({ time, value: (bt[key].equity[i] / bt.config.capital) * 100 }));
+    return [
+      { name: "Estrategia", tone: "a", area: true, rows: rows("strategy") },
+      { name: "Universo igual", tone: "b", rows: rows("benchmark_equal_weight") },
+      { name: "Compra y mantén", tone: "c", width: 1, rows: rows("benchmark_buy_hold") },
+    ];
+  }, [bt]);
+  return <LineChart series={series} label="Curvas de capital de la estrategia y sus referencias" format={base100} height={320} ranges />;
 }
 
 function Detail({ id, onVerified }) {
@@ -155,7 +143,6 @@ function Detail({ id, onVerified }) {
           <h2>Simulación fuera de muestra · base 100</h2>
           <p className="muted small">Periodo de prueba, neto de costos. No representa una inversión real.</p>
           <EquityChart bt={bt} />
-          <div className="quant-legend"><span><i className="quant-dot strategy" /> Estrategia</span><span><i className="quant-dot equal" /> Universo igual</span><span><i className="quant-dot hold" /> Compra y mantén</span></div>
           <p className="muted small">Top-{bt.config.top_k}, rebalanceo cada {bt.config.rebalance_days} sesiones. Costos por lado: {bt.config.costs.commission_bps + bt.config.costs.half_spread_bps + bt.config.costs.slippage_bps} pb. Rotación anual {pct(bt.strategy.turnover_one_way_annual, 0)}; costos pagados {pct(bt.strategy.cost_drag_pct_capital, 2)} del capital; caída máxima {pct(bt.strategy.max_drawdown)}.</p>
           <ul className="pending-list">{bt.notes.map((n) => (<li key={n}>{n}</li>))}</ul>
         </div>
@@ -206,7 +193,7 @@ function Detail({ id, onVerified }) {
       {r.latest_scores.length > 0 && (
         <div className="card">
           <h2>Ranking más reciente del candidato ({fmtDay(r.meta.live_date)})</h2>
-          <p className="muted small">Orden de investigación, sin etiqueta de retorno aún. No es una señal de compra.</p>
+          <p className="muted small">Orden de investigación, sin etiqueta de retorno aún.</p>
           <div className="tablewrap">
             <table><thead><tr><th>#</th><th>Emisora</th><th className="num">Puntaje</th></tr></thead>
               <tbody>{r.latest_scores.slice(0, 10).map((s, i) => (<tr key={s.instrument}><td>{i + 1}</td><td>{tick(s.instrument)}</td><td className="num">{s.score.toFixed(4)}</td></tr>))}</tbody></table>
@@ -279,9 +266,9 @@ export default function QuantLab() {
     <main className="wrap quant-page">
       <header className="top quant-heading">
         <div><h1>Quant Lab</h1><p className="muted">Diseña, evalúa y compara experimentos históricos fuera de muestra.</p></div>
-        <nav className="actions" aria-label="Accesos de Quant Lab"><a className="quant-guide-link" href="#guia-quant">Guía de uso</a><Link className="btn ghost" href="/">Portafolio</Link></nav>
+        <nav className="actions" aria-label="Accesos de Quant Lab"><Link className="btn ghost" href="/">Portafolio</Link></nav>
       </header>
-      <p className="notice">{overview?.disclaimer ?? "Laboratorio de investigación: no es una recomendación de inversión."}</p>
+      <p className="notice">{overview?.disclaimer ?? "Laboratorio de investigación con datos pasados."}</p>
       {error && <p role="alert" className="error">{error}</p>}
       {!overview && !error && <Loading label="Cargando datos del laboratorio…" rows={[96]} />}
       {overview && <section className="quant-overview" aria-label="Universo de datos">
@@ -294,7 +281,7 @@ export default function QuantLab() {
       {small && <p className="notice warn">Con {overview.universe.length} emisoras el laboratorio solo puede decir «datos insuficientes»: se necesitan al menos {overview.criteria.min_universe} emisoras para evaluar.</p>}
       <div className="quant-workspace">
         <section className="card quant-config" aria-label="Nuevo experimento">
-          <div className="quant-panel-title"><span className="quant-symbol"><Icon name="quant" size={18} /></span><div><h2>Nuevo experimento</h2><p className="muted small">Define el horizonte, la evaluación y los modelos.</p></div></div>
+          <div className="quant-panel-title"><h2>Nuevo experimento</h2></div>
           <form onSubmit={run} className="quant-form">
             <label className="quant-field"><span><strong>Horizonte</strong><small>Sesiones para medir el retorno posterior.</small></span><select value={horizon} onChange={(e) => setHorizon(Number(e.target.value))}>{(overview?.horizons ?? [5, 20]).map((h) => (<option key={h} value={h}>{h} sesiones</option>))}</select></label>
             <label className="quant-field"><span><strong>Bloques walk-forward</strong><small>Periodos consecutivos de evaluación.</small></span><input type="number" min="1" max={overview?.max_folds ?? 8} value={folds} onChange={(e) => setFolds(e.target.value)} /></label>
@@ -313,12 +300,12 @@ export default function QuantLab() {
         </section>
         <aside className="quant-aside">
           <section className="card quant-experiments" aria-label="Experimentos"><h2>Experimentos</h2><p className="muted small">Selecciona uno para ver su resultado.</p>
-            {list.length === 0 ? <p className="muted">Aún no hay experimentos.</p> : <ul>{list.map((e) => <li key={e.id}><button type="button" className={selected === e.id ? "quant-experiment active" : "quant-experiment"} aria-pressed={selected === e.id} onClick={() => setSelected(e.id)}><span><strong>{e.name}</strong><small>{e.horizon} sesiones · {e.candidate_label}</small></span><span><strong>{(VERDICTS[e.verdict] ?? [e.verdict])[0]}</strong><small>Rank IC {ic(e.test_rank_ic)}</small></span></button></li>)}</ul>}
+            {list.length === 0 ? <p className="muted">Aún no hay experimentos.</p> : <ul>{list.map((e) => <li key={e.id}><button type="button" className={selected === e.id ? "quant-experiment active" : "quant-experiment"} aria-pressed={selected === e.id} onClick={() => setSelected(e.id)}><span><strong>{e.name}</strong><small>{fmtDateTime(e.created_at)} · {e.horizon} sesiones · {e.candidate_label}</small></span><span><strong>{(VERDICTS[e.verdict] ?? [e.verdict])[0]}</strong><small>Rank IC {ic(e.test_rank_ic)}</small></span></button></li>)}</ul>}
           </section>
-          <section id="guia-quant" className="card quant-guide"><div className="quant-panel-title"><span className="quant-symbol"><Icon name="info" size={18} /></span><div><h2>Guía rápida</h2><p className="muted small">Entiende cada paso antes de comenzar.</p></div></div>
+          <section id="guia-quant" className="card quant-guide"><details><summary><h2>Guía rápida</h2></summary>
             <dl><dt>Horizonte</dt><dd>Sesiones posteriores sobre las que se mide el retorno.</dd><dt>Walk-forward</dt><dd>Entrena y valida con datos anteriores a cada bloque de prueba.</dd><dt>Top-K</dt><dd>Número de emisoras elegidas en cada rebalanceo simulado.</dd><dt>Rank IC</dt><dd>Relación entre el orden de los puntajes y el de los retornos posteriores. Cerca de cero indica poca señal.</dd></dl>
-            <details className="quant-guide-more"><summary>Ver guía completa</summary><ol><li><strong>Revisa los datos.</strong> Comprueba cuántas emisoras hay y la fecha del último cierre; los datos pueden tener retraso.</li><li><strong>Configura el experimento.</strong> Elige horizonte, bloques, posiciones y modelos; Qlib es opcional y tarda más.</li><li><strong>Compara con referencias.</strong> El candidato se elige en validación; la prueba y la simulación muestran resultados históricos fuera de muestra, con costos.</li><li><strong>Lee el veredicto.</strong> Abre sus criterios y limitaciones: un resultado favorable solo significa que merece seguimiento.</li><li><strong>Verifica reproducibilidad.</strong> Repite y compara las huellas para identificar si los datos o el resultado cambiaron.</li></ol><p>Las señales y rankings son de investigación, no instrucciones de compra. El rendimiento pasado no garantiza resultados futuros.</p></details>
-          </section>
+            <details className="quant-guide-more"><summary>Ver guía completa</summary><ol><li><strong>Revisa los datos.</strong> Comprueba cuántas emisoras hay y la fecha del último cierre; los datos pueden tener retraso.</li><li><strong>Configura el experimento.</strong> Elige horizonte, bloques, posiciones y modelos; Qlib es opcional y tarda más.</li><li><strong>Compara con referencias.</strong> El candidato se elige en validación; la prueba y la simulación muestran resultados históricos fuera de muestra, con costos.</li><li><strong>Lee el veredicto.</strong> Abre sus criterios y limitaciones: un resultado favorable solo significa que merece seguimiento.</li><li><strong>Verifica reproducibilidad.</strong> Repite y compara las huellas para identificar si los datos o el resultado cambiaron.</li></ol></details>
+          </details></section>
         </aside>
       </div>
     </main>

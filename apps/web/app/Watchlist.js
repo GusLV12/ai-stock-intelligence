@@ -51,7 +51,7 @@ export default function Watchlist({ version }) {
     <section className="card watchlist" aria-labelledby="watchlist-title">
       <div>
         <h2 id="watchlist-title">En seguimiento</h2>
-        <p className="muted small">Emisoras que quieres vigilar aunque no las tengas. No es una recomendación de compra.</p>
+        <p className="muted small">Emisoras que quieres vigilar aunque no las tengas.</p>
       </div>
       <form onSubmit={add}>
         <label htmlFor="watch-ticker">Símbolo</label>

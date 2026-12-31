@@ -39,7 +39,7 @@ export default function YearEnd({ revision }) {
   return <section className="card stock-results sales-review" aria-labelledby="year-end-title">
     <div className="sales-section-head"><div>
       <h2 id="year-end-title">Antes de cerrar {year}</h2>
-      <p className="muted small">Las pérdidas de acciones que vendas antes de que acabe el año podrían restarse de lo que ganaste con otras. Aquí ves las dos cifras en pesos, con el costo promedio actualizado. No calcula tu impuesto ni dice qué conviene vender.</p>
+      <p className="muted small">Las pérdidas de acciones que vendas antes de que acabe el año podrían restarse de lo que ganaste con otras. Aquí ves las dos cifras en pesos, con el costo promedio actualizado. No calcula tu impuesto.</p>
     </div>{missing > 0 && <button type="button" onClick={fetchMissing} disabled={busy}>{busy ? "Consultando Banxico…" : "Traer INPC y tipos de cambio"}</button>}</div>
     {message && <p className="notice warn" role="status">{message}</p>}
     <dl>

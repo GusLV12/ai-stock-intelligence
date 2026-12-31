@@ -207,7 +207,7 @@ export default function Indice() {
   return <main className="wrap">
     <header className="top"><div>
       <h1>Yo contra el S&P 500</h1>
-      <p className="muted">Si tus decisiones le ganan al índice, cuáles lo explican y cuánto pudo ser suerte. Describe el pasado: no dice qué comprar ni asegura que se repita.</p>
+      <p className="muted">Si tus decisiones le ganan al índice, cuáles lo explican y cuánto pudo ser suerte.</p>
     </div></header>
     {!data && !error && <Loading label="Comparando con el índice…" rows={[220, 260, 260]} />}
     {error && <p role="alert" className="notice warn">{error}</p>}

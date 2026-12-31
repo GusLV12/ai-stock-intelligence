@@ -1016,7 +1016,7 @@ export default function Terminal({ askedTicker = "", askedTab = "" }) {
       <header className="top">
         <div>
           <h1>Terminal técnica</h1>
-          <p className="muted">Indicadores y señales sobre cierres diarios. No es tiempo real ni asesoría de inversión.</p>
+          <p className="muted">Indicadores y señales sobre cierres diarios. No es tiempo real.</p>
         </div>
         {tab === "daily" && <button type="button" className="ghost" onClick={refreshPortfolio} disabled={refreshRun?.status === "running"}>{refreshRun?.status === "running" ? "Actualizando…" : "Actualizar acciones de mi cartera"}</button>}
       </header>

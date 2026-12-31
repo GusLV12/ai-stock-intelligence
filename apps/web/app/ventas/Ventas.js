@@ -160,12 +160,12 @@ export default function Ventas() {
   return <main className="wrap sales-page">
     <header className="top"><div><h1>Ventas por ejercicio</h1><p className="muted">Resumen contable preliminar; no es declaración ni cálculo de impuestos.</p></div>
       <div className="actions"><button type="button" className="ghost" onClick={() => setImporting((value) => !value)} aria-expanded={importing} aria-controls="sales-import-region"><Icon name="upload" /> Importar movimientos</button>
-        <button type="button" className="ghost" onClick={() => download("csv")} disabled={state.status !== "ready"}><Icon name="download" /> Exportar resumen CSV</button>
+        <button type="button" className="ghost" onClick={() => download("csv")} disabled={state.status !== "ready"}><Icon name="download" /> CSV de este ejercicio</button>
         <button type="button" className="ghost" onClick={() => window.print()} disabled={state.status !== "ready"}><Icon name="print" /> Imprimir o guardar PDF</button>
-        <button type="button" onClick={() => download("xlsx")} disabled={state.status !== "ready"}><Icon name="download" /> Exportar a Excel</button></div></header>
+        <button type="button" onClick={() => download("xlsx")} disabled={state.status !== "ready"}><Icon name="download" /> Excel de este ejercicio</button></div></header>
     <section className="card sales-accountant" aria-labelledby="accountant-title"><div className="sales-section-head"><div><h2 id="accountant-title">Resumen para tu contador</h2>
       <p className="muted small">Un Excel con todos los ejercicios y todas las cuentas: ventas, compras de cada venta, dividendos y dudas por resolver. Incluye todas tus ventas; no lleva tu nombre ni el de tus cuentas.</p></div>
-      <button type="button" className="ghost" onClick={downloadForAccountant} disabled={preparing}><Icon name="download" /> {preparing ? "Preparando…" : "Descargar resumen"}</button></div></section>
+      <button type="button" className="ghost" onClick={downloadForAccountant} disabled={preparing}><Icon name="download" /> {preparing ? "Preparando…" : "Excel de todos los años"}</button></div></section>
     <YearEnd revision={revision} />
     <TaxYears revision={revision} />
     <TaxClasses revision={revision} onChange={() => setRevision((x) => x + 1)} />

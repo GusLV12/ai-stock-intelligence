@@ -22,7 +22,7 @@ test("Screener: lee estados con origen SEC, calcula el F-Score y declara la fuen
   await page.getByLabel("Ordenar por").selectOption({ label: "F-Score, mayor primero" });
   expect((await primeras())[0]).toBe("AAA"); // la única con estados
   await expect(fila).toContainText("Parcial"); // estados de 2024 frente a la fecha actual: desactualizados (> 15 meses)
-  await expect(page.getByText(/no es una recomendación de compra/).first()).toBeVisible();
+  await expect(page.getByText("Empresas que cumplen tus filtros, para investigarlas.")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
