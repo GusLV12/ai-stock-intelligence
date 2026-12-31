@@ -119,7 +119,7 @@ def evaluate(
         "limits": lim,
         "warnings": [
             "El stop no garantiza el precio de salida: en gaps o mercados rápidos puede ejecutarse mucho peor.",
-            "Es aritmética sobre tus datos; no es una orden ni una recomendación.",
+            "Es aritmética sobre tus datos; no es una orden.",
             *([] if commission_per_trade else ["No incluye comisiones."]),
             *([] if slippage_pct else ["No incluye deslizamiento (slippage)."]),
         ],

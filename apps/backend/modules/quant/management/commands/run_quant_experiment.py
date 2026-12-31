@@ -68,4 +68,3 @@ class Command(BaseCommand):
         self.stdout.write(f"Candidato: {r['candidate']} -> {p['verdict']}")
         for reason in p["reasons"]:
             self.stdout.write(f"  - {reason}")
-        self.stdout.write("Investigación: no es una recomendación de inversión ni autoriza operar.")

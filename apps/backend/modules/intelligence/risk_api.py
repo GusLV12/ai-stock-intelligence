@@ -110,7 +110,7 @@ def risk_report(user, window: int, account_ids=None) -> dict:
         evaluable=bool(result["assets"]), requested_window_days=window,
         provenance=loaded["provenance"], fx=loaded["fx"],
         providers=providers,
-        disclaimer="Métricas históricas, no predicen el riesgo futuro ni son asesoría de inversión.",
+        disclaimer="Métricas históricas; no predicen el riesgo futuro.",
     )  # fmt: skip
     return plain(_floats_to_decimal(result))
 

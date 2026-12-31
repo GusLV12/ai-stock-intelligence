@@ -321,11 +321,7 @@ class ScanView(APIView):
                     "rsi": res["context"].get("rsi"), "last_close": res["context"]["last_close"],
                 }
             )  # fmt: skip
-        return Response(
-            plain(
-                {"rows": rows, "note": "Eventos reproducibles sobre cierres diarios; no son recomendaciones."}
-            )
-        )
+        return Response(plain({"rows": rows, "note": "Eventos reproducibles sobre cierres diarios."}))
 
 
 def _dec(data, key, default=None, required=False):

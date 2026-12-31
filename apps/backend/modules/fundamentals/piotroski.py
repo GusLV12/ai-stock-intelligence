@@ -133,7 +133,7 @@ def evaluate(
         "evaluable_criteria": evaluable,
         "status": status,
         "criteria": criteria,
-        "note": "Filtro de investigación, no una recomendación; las definiciones aplicadas están documentadas.",
+        "note": "Las definiciones aplicadas están documentadas.",
     }
 
 

@@ -278,10 +278,7 @@ def build_dashboard(user, account_ids=None) -> dict:
         "cash_flows": cash_flows(accounts, tickers),
         "positions": positions,
         "unpriced_positions": sum(1 for r in rows if r["market_value"] is None),
-        "disclaimer": (
-            f"Resultados contables en moneda original. {opening_note}"
-            "No es ganancia fiscal ni asesoría de inversión."
-        ),
+        "disclaimer": (f"Resultados contables en moneda original. {opening_note}No es ganancia fiscal."),
     }
 
 

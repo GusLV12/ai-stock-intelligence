@@ -9,10 +9,7 @@ from . import indicators as ind
 DEFAULTS = {"breakout_days": 20, "ma_days": 20, "rsi_days": 14, "rsi_oversold": 30.0, "rvol_days": 20,
             "rvol_threshold": 2.0, "ema_fast": 50, "ema_slow": 200, "atr_days": 14, "stop_atr": 2.0, "reward_r": 2.0,
             "level_atr_distance": 1.0}  # fmt: skip
-NOTE = (
-    "Los indicadores derivan de los mismos precios: no son pruebas independientes entre sí. "
-    "Una señal es un evento reproducible, no una predicción ni una recomendación."
-)
+NOTE = "Los indicadores derivan de los mismos precios: no son pruebas independientes entre sí. Una señal es un evento reproducible, no una predicción."
 
 
 class SignalError(ValueError):
@@ -183,7 +180,7 @@ def analyze(bars: list[dict], overrides: dict | None = None) -> dict:
                                    [{"text": "Niveles cercanos", "value": [(lv["kind"], round(lv["price"], 4), lv["touches"]) for lv in near]}]))  # fmt: skip
             risk = p["stop_atr"] * atr[-1]
             plan = {"side": "BUY", "entry": last, "stop": last - risk, "target": last + p["reward_r"] * risk,
-                    "basis": f"Stop a {p['stop_atr']:g}×ATR y objetivo a {p['reward_r']:g}R. Aritmética de ejemplo, no una recomendación."}  # fmt: skip
+                    "basis": f"Stop a {p['stop_atr']:g}×ATR y objetivo a {p['reward_r']:g}R. Aritmética de ejemplo."}  # fmt: skip
         else:
             signals.append(
                 _unavailable(

@@ -142,7 +142,7 @@ def test_scan_y_symbols(world):
     scan = c.get("/api/v1/technical/scan").json()
     rows = {r["ticker"]: r for r in scan["rows"]}
     assert rows["AAA"]["evaluable"] and "fired" in rows["AAA"] and rows["BBB"]["evaluable"] is False
-    assert "no son recomendaciones" in scan["note"]
+    assert "cierres diarios" in scan["note"]
     syms = {s["ticker"]: s for s in c.get("/api/v1/technical/symbols").json()}
     assert syms["AAA"]["bars"] == 260 and syms["AAA"]["has_ohlc"] is True and syms["AAA"]["held"] is True
     assert syms["BBB"]["bars"] == 0 and syms["BBB"]["last_bar"] is None

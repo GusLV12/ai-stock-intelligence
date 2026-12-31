@@ -536,9 +536,7 @@ def propose_from_experiment(
 
     now = now or timezone.now()
     ranking = experiment.result.get("latest_scores", [])[:top_k]
-    warnings = [
-        "Ranking de investigación, no una recomendación: las propuestas son para practicar y medir si la señal sirve."
-    ]
+    warnings = ["Ranking de investigación: las propuestas son para practicar y medir si la señal sirve."]
     if experiment.verdict != "PROMOVER_A_SEGUIMIENTO":
         warnings.append(
             f"Este experimento NO fue promovido (veredicto {experiment.verdict}): úsalo solo como ensayo, sin esperar ventaja."

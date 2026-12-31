@@ -117,7 +117,7 @@ class IntradayView(APIView):
                     ],
                     "orb": orb,
                     "freshness": _freshness(cleaned, data["timezone"]),
-                    "note": "Análisis descriptivo; no es una recomendación."
+                    "note": "Análisis descriptivo."
                     + (
                         " La sesión tiene velas faltantes: no se considera usable."
                         if not cleaned["usable"]

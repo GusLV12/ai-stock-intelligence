@@ -38,7 +38,7 @@ def test_dcf_con_escenarios_y_margen_de_seguridad():
     assert round(r["margin_of_safety_base"], 6) == D("0.2")  # (100 − 80) / 100
     assert round(r["upside_to_value"], 6) == D("0.25")
     assert r["reverse_dcf"]["solved"] is True and "sensitivity" in m
-    assert r["assumptions_version"] == "valuation-v1" and "asesoría" in r["disclaimer"]
+    assert r["assumptions_version"] == "valuation-v1" and "supuestos" in r["disclaimer"]
 
 
 def test_varios_metodos_compatibles_dan_valor_central_por_mediana():

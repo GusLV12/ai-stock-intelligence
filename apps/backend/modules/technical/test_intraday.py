@@ -224,7 +224,7 @@ def test_api_intradia_con_vwap_orb_e_higiene(client, monkeypatch):
         d["freshness"]["state"] in ("mercado_cerrado", "reciente", "retrasado")
         and d["freshness"]["age_minutes"] is not None
     )
-    assert "no oficial" in d["freshness"]["note"] and "no es una recomendación" in d["note"]
+    assert "no oficial" in d["freshness"]["note"] and "descriptivo" in d["note"]
 
 
 def test_api_marca_sesion_con_huecos(client, monkeypatch):

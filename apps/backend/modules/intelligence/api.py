@@ -152,7 +152,5 @@ class ExposureView(APIView):
                 "El efectivo no está disponible para todas las cuentas; el valor calculado puede ser parcial y no se evalúa el mínimo de efectivo."
             )
         result["fx"] = loaded["fx"]
-        result["disclaimer"] = (
-            "Exposición calculada con precios observados (no tiempo real). No es asesoría de inversión."
-        )
+        result["disclaimer"] = "Exposición calculada con precios observados (no tiempo real)."
         return Response(plain(result))

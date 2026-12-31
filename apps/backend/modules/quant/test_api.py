@@ -68,7 +68,7 @@ def test_resumen_del_laboratorio(ctx):
     assert (
         o["horizons"] == [5, 20]
         and o["criteria"]["min_test_dates"] == 60
-        and "No es una recomendación" in o["disclaimer"]
+        and "datos pasados" in o["disclaimer"]
     )
     assert {m["id"] for m in o["models"]} >= {"ridge", "lightgbm", "random"}
 
@@ -250,7 +250,7 @@ def test_comando_corre_un_experimento(ctx):
         stdout=out,
     )
     s = out.getvalue()
-    assert "PROMOVER_A_SEGUIMIENTO" in s and "Rank IC" in s and "no es una recomendación" in s.lower()
+    assert "PROMOVER_A_SEGUIMIENTO" in s and "Rank IC" in s
     assert QuantExperiment.objects.filter(user=user).count() == 1
 
 

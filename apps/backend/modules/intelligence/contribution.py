@@ -15,7 +15,7 @@ from .trade_impact import crossed_limits
 
 ZERO, HUNDRED = Decimal(0), Decimal(100)
 MODES = ("current", "equal", "smallest")
-DISCLAIMER = "Es un cálculo con los precios guardados, no una orden ni una recomendación de compra. Repartir así no evita pérdidas."
+DISCLAIMER = "Es un cálculo con los precios guardados y no envía órdenes. Repartir así no evita pérdidas."
 
 
 class ContributionError(ValueError):

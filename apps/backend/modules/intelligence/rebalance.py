@@ -168,5 +168,5 @@ def propose(
             "max_residual_drift_pct": max(drifts) if drifts else ZERO,
         },
         "warnings": warnings,
-        "disclaimer": "Propuesta teórica con precios observados (no tiempo real); no es una orden ni asesoría de inversión.",
+        "disclaimer": "Propuesta teórica con precios observados (no tiempo real); no es una orden.",
     }

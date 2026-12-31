@@ -100,5 +100,5 @@ class PortfolioLiquidityView(APIView):
                 "size_visible": flags.count("visible"),
                 "not_evaluable": [r["ticker"] for r in rows if not r.get("evaluable")],
             },
-            "disclaimer": "Liquidez histórica estimada con cierres diarios; no es una garantía de ejecución ni asesoría de inversión.",
+            "disclaimer": "Liquidez histórica estimada con cierres diarios; no es una garantía de ejecución.",
         }))  # fmt: skip

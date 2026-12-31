@@ -126,6 +126,6 @@ class TradeImpactView(APIView):
         result.update(
             price_provider=target.price_provider, price_age_hours=target.price_age_hours, window_days=DEFAULT_WINDOW,
             tax=tax, has_policy=policy is not None, warnings=warnings, provenance=loaded["provenance"], fx=loaded["fx"],
-            disclaimer="Simulación con precios observados. No registra ni envía operaciones y no es asesoría de inversión.",
+            disclaimer="Simulación con precios observados. No registra ni envía operaciones.",
         )  # fmt: skip
         return Response(plain(_floats_to_decimal(result)))

@@ -136,7 +136,7 @@ def test_universo_cobertura_y_solo_acciones(world):
     assert res["coverage"]["with_financials"] == 3 and res["coverage"]["without_financials"] == ["NOD"]
     assert "ETF1" not in by_ticker(res)
     assert res["consensus"]["enabled"] is False and "licencia" in res["consensus"]["reason"]
-    assert "no es una recomendación" in res["disclaimer"]
+    assert "investigar" in res["disclaimer"]
 
 
 def test_ratings_por_dimension_sin_puntaje_agregado(world):

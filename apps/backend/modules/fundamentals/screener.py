@@ -482,6 +482,6 @@ def run_screen(user, raw_params: dict) -> dict:
             "candidates": [r["ticker"] for r in candidates],
             "rows": rows,
             "consensus": {"enabled": False, "reason": CONSENSUS_NOTE},
-            "disclaimer": "Lista para INVESTIGAR; no es una recomendación de compra ni asesoría de inversión.",
+            "disclaimer": "Lista de empresas para investigar.",
         }
     )

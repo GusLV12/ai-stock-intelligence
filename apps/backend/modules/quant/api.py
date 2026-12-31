@@ -31,7 +31,7 @@ from .services import MIN_BARS, create_experiment, series_summary, verify
 
 DISCLAIMER = (
     "Laboratorio de investigación: mide si una señal habría tenido capacidad predictiva con datos pasados. "
-    "No es una recomendación de inversión ni autoriza operar; un resultado positivo solo significa 'seguir observando'."
+    "Un resultado positivo solo significa 'seguir observando'."
 )
 
 

@@ -135,7 +135,7 @@ class ExplorerView(APIView):
             {
                 "rows": rows,
                 "unavailable": unavailable,
-                "note": "Cierres históricos; no son tiempo real ni recomendaciones.",
+                "note": "Cierres históricos; no son tiempo real.",
             }
         )
 

@@ -107,7 +107,7 @@ def test_plan_por_atr_y_niveles():
     assert plan["entry"] == 100.0 and plan["stop"] == pytest.approx(100 - 2 * res["context"]["atr"])
     assert (
         plan["target"] == pytest.approx(100 + 2 * 2 * res["context"]["atr"])
-        and "no una recomendación" in plan["basis"]
+        and "Aritmética de ejemplo" in plan["basis"]
     )
     sin_hl = [{**b, "high": None, "low": None} for b in bars]
     assert analyze(sin_hl)["plan_suggestion"] is None and sig(analyze(sin_hl))["near_level"]["fired"] is None

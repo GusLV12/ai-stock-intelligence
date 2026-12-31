@@ -28,10 +28,7 @@ CONFIG_KEYS = {
     "max_trade_loss_pct": (0.001, 1),
 }
 WHOLE = ("max_price_age_days", "max_open_positions")
-DISCLAIMER = (
-    "Paper trading: cuenta virtual de práctica. Ninguna ruta de esta sección envía órdenes a un broker ni mueve dinero real; "
-    "no es una recomendación de inversión."
-)
+DISCLAIMER = "Paper trading: cuenta virtual de práctica. Ninguna ruta de esta sección envía órdenes a un broker ni mueve dinero real."
 
 
 def _dec(data, key, required=True):

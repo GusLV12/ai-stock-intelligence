@@ -11,9 +11,7 @@ from .engine import ValuationError
 MODEL_VERSION = "valuation-v1"
 COMPATIBLE_RATIO = Decimal("1.5")  # máx/mín entre métodos para hablar de un valor central
 STALE_MONTHS = 15
-DISCLAIMER = (
-    "Escenarios ilustrativos condicionados a los supuestos; no es predicción ni asesoría de inversión."
-)
+DISCLAIMER = "Escenarios condicionados a tus supuestos: con otros, el valor cambia."
 
 CLASSES = {"STOCK", "ADR", "ETF", "CRYPTO"}
 SECTORS = {"non_financial", "bank"}
