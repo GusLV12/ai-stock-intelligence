@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modules.instruments.known import peers_of
+from modules.instruments.known import UNGROUPED, asset_class_for, industry_of
 from modules.portfolio.broker_costs import fee_rates
 from modules.portfolio.dashboard import _q, build_dashboard, report_dashboard, ticker_ids
 from modules.technical.api import _bulk_bars_for
@@ -123,6 +123,12 @@ def held_row(row: dict, instrument_id) -> dict:
     }
 
 
+def _sector(ticker: str) -> str | None:
+    """El mismo giro que usa Inteligencia, también en los fondos; None si la app no la tiene agrupada."""
+    group = industry_of(ticker, asset_class_for(ticker))
+    return None if group == UNGROUPED else group
+
+
 def price_ranges(user) -> list[dict]:
     """Las emisoras que tienes, con los mismos precios y costos que muestra Portafolio, y su sector (agrupación propia)."""
     positions = (report_dashboard(user) or build_dashboard(user))["positions"]
@@ -134,7 +140,7 @@ def price_ranges(user) -> list[dict]:
     for (ticker, _), same in groups.items():
         found = ids.get(ticker.upper(), set())
         rows.append(held_row(combined(same), next(iter(found)) if len(found) == 1 else None))
-    return [shown(r) | {"sector": peers_of(r["ticker"])[0]} for r in locate(rows, fee_rates(user))]
+    return [shown(r) | {"sector": _sector(r["ticker"])} for r in locate(rows, fee_rates(user))]
 
 
 class PriceRangeView(APIView):

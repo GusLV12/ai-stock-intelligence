@@ -109,6 +109,10 @@ def test_cada_posicion_dice_su_sector(client):
     InstrumentIdentifier.objects.filter(value="AAA").update(value="NVDA")
     rows = {r["ticker"]: r["sector"] for r in client.get("/api/v1/portfolio/price-range").json()["rows"]}
     assert rows == {"NVDA": "Semiconductores", "BBB": None}
+    # Un fondo de metales lleva el mismo nombre que en Inteligencia.
+    InstrumentIdentifier.objects.filter(value="BBB").update(value="GLDM")
+    rows = {r["ticker"]: r["sector"] for r in client.get("/api/v1/portfolio/price-range").json()["rows"]}
+    assert rows["GLDM"] == "Oro y plata"
 
 
 def test_la_ficha_de_una_que_no_tienes_solo_da_el_rango(client):
