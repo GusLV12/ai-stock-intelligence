@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { createChart, LineSeries } from "lightweight-charts";
 import { api, fmtAmount, fmtDay, fmtGain, fmtSigned, fromPdfNote, notCountedNote, plural, signClass } from "./lib/api";
 import Value from "./lib/Value";
 import MonthlyResults from "./MonthlyResults";
-import { chartOptions, chartPalette } from "./lib/chartTheme";
-import { useResolvedTheme } from "./lib/theme";
+import { axisCurrency } from "./lib/chartTheme";
+import LineChart from "./lib/LineChart";
 
 const percent = (v) => fmtSigned(v, "%");
 const monthName = new Intl.DateTimeFormat("es-MX", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -25,32 +24,23 @@ function calendar(documented, reports) {
   return days;
 }
 
-function Chart({ documented, reports }) {
-  const theme = useResolvedTheme();
-  const ref = useRef(null);
-  useEffect(() => {
-    const box = ref.current;
-    if (!box) return undefined;
-    const p = chartPalette();
-    const chart = createChart(box, { ...chartOptions(p, 260), width: box.clientWidth });
-    const add = (rows, key, options) => {
-      if (rows.length) chart.addSeries(LineSeries, { lineWidth: 2, priceLineVisible: false, ...options }).setData(rows.map((r) => ({ time: r.date, value: Number(r[key]) })));
-    };
-    add(documented.points ?? [], "value", { color: p.a, title: "Valor" });
-    add(documented.points ?? [], "invested", { color: p.c, lineWidth: 1, title: "Aportado" });
-    add(documented.benchmark?.points ?? [], "value", { color: p.muted, lineWidth: 2, lineStyle: 2, title: documented.benchmark?.ticker });
+const line = (rows, key) => (rows ?? []).map((r) => ({ time: r.date, value: Number(r[key]) }));
+
+/** Tu valor contra lo aportado y contra el mismo dinero en el índice; el color dice si vas arriba de lo aportado. */
+function Chart({ documented, reports, currency }) {
+  const series = useMemo(() => {
+    const { points = [], benchmark } = documented;
     const byDate = new Map(calendar(documented, reports).map((date) => [date, { time: date }]));
     for (const r of reports) byDate.set(r.date, { time: r.date, value: Number(r.value) });
-    if (reports.length) {
-      chart.addSeries(LineSeries, { color: p.b, lineWidth: 2, lineStyle: 1, pointMarkersVisible: true, priceLineVisible: false, title: "GBM" })
-        .setData([...byDate.values()].sort((a, b) => (a.time < b.time ? -1 : 1)));
-    }
-    chart.timeScale().fitContent();
-    const observer = new ResizeObserver(() => { chart.applyOptions({ width: box.clientWidth }); chart.timeScale().fitContent(); });
-    observer.observe(box);
-    return () => { observer.disconnect(); chart.remove(); };
-  }, [documented, reports, theme]);
-  return <div ref={ref} className="chartbox" role="img" aria-label="Evolución del valor de tus acciones" />;
+    const end = points.at(-1);
+    return [
+      points.length && { name: "Tus acciones", tone: Number(end.value) >= Number(end.invested) ? "up" : "down", area: true, rows: line(points, "value") },
+      points.length && { name: "Aportado", tone: "muted", width: 1, stepped: true, rows: line(points, "invested") },
+      benchmark?.points?.length && { name: `Mismo dinero en ${benchmark.ticker}`, tone: "c", dashed: true, rows: line(benchmark.points, "value") },
+      reports.length && { name: "Reportes de GBM", tone: "b", dots: true, rows: [...byDate.values()].sort((a, b) => (a.time < b.time ? -1 : 1)) },
+    ].filter(Boolean);
+  }, [documented, reports]);
+  return <LineChart series={series} label="Evolución del valor de tus acciones" format={(v) => fmtAmount(v, currency)} axis={axisCurrency} height={320} ranges />;
 }
 
 /** El mismo resultado para quien gasta en pesos: con el tipo de cambio de cada día y después de la inflación. */
@@ -128,7 +118,7 @@ export default function ValueHistory({ currency }) {
         </dl>
       )}
       {single && <dl><div><dt className="muted small">Único reporte de GBM</dt><dd>{fmtAmount(last.value, currency)}</dd><dd className="muted small">al {fmtDay(last.date)}</dd></div></dl>}
-      {!single && <><Chart documented={doc} reports={reports} />
+      {!single && <><Chart documented={doc} reports={reports} currency={currency} />
       <p className="muted small">
         {doc.points && `Valor: de ${fmtAmount(doc.start_value, currency)} a ${fmtAmount(doc.end_value, currency)}. Aportado: el valor inicial más lo comprado (${fmtAmount(doc.bought, currency)}) menos lo vendido (${fmtAmount(doc.sold, currency)}). `}
         {index?.points && `${index.ticker}: aporta lo mismo cada día y retira la misma proporción, con sus dividendos reinvertidos antes de impuestos; su TWR es ${percent(index.twr_pct)}. `}

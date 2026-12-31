@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { createChart, LineSeries } from "lightweight-charts";
+import { useEffect, useMemo, useState } from "react";
 import { api, ApiError, basisLabel, fmtAmount, fmtDateTime, fmtDay, fmtGain, fmtMoney, fmtNumber, fmtQty, fmtSigned, providerLabel, signClass } from "../lib/api";
-import { chartOptions, chartPalette } from "../lib/chartTheme";
-import { useResolvedTheme } from "../lib/theme";
+import { axisCurrency } from "../lib/chartTheme";
+import LineChart from "../lib/LineChart";
 import Icon from "../lib/Icon";
 import Decision from "./Decision";
 import PriceAlerts from "./PriceAlerts";
@@ -69,21 +68,12 @@ function Quality({ rows }) {
 
 const STATUS = { OPEN: "Abierta", CONFIRMED: "Confirmada", INVALIDATED: "Invalidada", CLOSED: "Cerrada" };
 
+const quote = (v) => Number(v).toLocaleString("es-MX", { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol" });
+
+/** El color dice si el precio subió o bajó en el periodo elegido. */
 function PriceChart({ candles }) {
-  const theme = useResolvedTheme();
-  const ref = useRef(null);
-  useEffect(() => {
-    const box = ref.current;
-    const p = chartPalette();
-    // Gráfico fijo: la rueda del ratón debe desplazar la página, no acercar la serie.
-    const chart = createChart(box, { ...chartOptions(p, 260), width: box.clientWidth, handleScroll: false, handleScale: false });
-    chart.addSeries(LineSeries, { color: p.a, lineWidth: 2 }).setData(candles.map((c) => ({ time: c.time, value: c.close })));
-    chart.timeScale().fitContent();
-    const observer = new ResizeObserver(() => { chart.applyOptions({ width: box.clientWidth }); chart.timeScale().fitContent(); });
-    observer.observe(box);
-    return () => { observer.disconnect(); chart.remove(); };
-  }, [candles, theme]);
-  return <div ref={ref} className="chartbox" role="img" aria-label="Precio de cierre del último año" />;
+  const series = useMemo(() => [{ name: "Cierre", tone: "trend", area: true, rows: candles.map((c) => ({ time: c.time, value: c.close })) }], [candles]);
+  return <LineChart series={series} label="Precio de cierre del último año" format={quote} axis={axisCurrency} height={280} ranges />;
 }
 
 function History({ ticker, instrumentId }) {
@@ -107,7 +97,7 @@ function History({ ticker, instrumentId }) {
       <p className="muted small">Cierres diarios de {providerLabel(data.freshness.provider)}; última vela del {fmtDay(data.freshness.last_bar)}{data.freshness.stale ? " (atrasada)" : ""}.</p>
       <p>{fired.length ? `Señales activas: ${fired.map((s) => s.name).join(", ")}.` : "Sin señales activas en la última vela."}</p>
     </>}
-    <p className="muted small">Indicadores reproducibles; no son predicciones. <Link href="/tecnico">Abrir Técnico</Link></p>
+    <p className="muted small"><Link href="/tecnico">Abrir Técnico</Link></p>
   </section>;
 }
 
@@ -161,7 +151,7 @@ function Range({ data: r }) {
       {r.reason ? `Sin rango de 52 semanas: ${r.reason}. ` : `Con precios de cierre de ${providerLabel(r.provider)}. `}
       {!r.reason && !r.complete && `El historial empieza el ${fmtDay(r.since)}: son menos de 52 semanas. `}
       {r.break_even != null && `Recuperas tu costo ${feeText(r)}; no incluye impuestos ni el cambio a pesos. `}
-      Describe el pasado; no dice a dónde irá el precio.</p>
+    </p>
   </section>;
 }
 

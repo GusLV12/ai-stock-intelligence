@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { createChart, LineSeries } from "lightweight-charts";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { fmtAmount, api, ApiError, fmtAge, fmtDateTime, fmtDay, fmtGain, fmtQty, numText, pctToDecimal, plural, providerLabel, signClass } from "../lib/api";
-import { axisMoney, chartOptions, chartPalette } from "../lib/chartTheme";
-import { useResolvedTheme } from "../lib/theme";
+import { axisMoney } from "../lib/chartTheme";
+import LineChart from "../lib/LineChart";
 import Loading from "../lib/Loading";
 
 const money = (v) => fmtAmount(v, "USD"); // las cuentas virtuales siempre se crean en dólares
@@ -31,8 +30,6 @@ function useGuard() {
   );
 }
 
-const palette = chartPalette;
-
 /** Proveedor de un precio y, debajo, cuándo se observó. */
 function PriceSource({ source }) {
   if (!source?.provider) return "—";
@@ -40,20 +37,11 @@ function PriceSource({ source }) {
 }
 
 function EquityChart({ curve }) {
-  const theme = useResolvedTheme();
-  const ref = useRef(null);
-  useEffect(() => {
-    if (!ref.current || !curve?.length) return undefined;
-    const p = palette();
-    const chart = createChart(ref.current, { ...chartOptions(p, 260), localization: { locale: "es-MX", priceFormatter: axisMoney } });
-    chart.addSeries(LineSeries, { color: p.a, lineWidth: 2, priceLineVisible: false }).setData([...new Map(curve.map((c) => [c.date, { time: c.date, value: Number(c.equity) }])).values()]);
-    chart.timeScale().fitContent();
-    const resize = () => chart.applyOptions({ width: ref.current?.clientWidth ?? 600 });
-    resize();
-    window.addEventListener("resize", resize);
-    return () => { window.removeEventListener("resize", resize); chart.remove(); };
-  }, [curve, theme]);
-  return <div ref={ref} className="chartbox" role="img" aria-label="Curva de capital de la cuenta virtual" />;
+  const series = useMemo(() => {
+    const rows = [...new Map((curve ?? []).map((c) => [c.date, { time: c.date, value: Number(c.equity) }])).values()];
+    return [{ name: "Cuenta virtual", tone: "trend", area: true, rows }];
+  }, [curve]);
+  return <LineChart series={series} label="Curva de capital de la cuenta virtual" format={axisMoney} height={280} ranges />;
 }
 
 /** Lo que el usuario se pone como tope. El servidor lo hace respetar en cada compra; vender siempre se puede. */
